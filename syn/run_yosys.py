@@ -41,6 +41,8 @@ RESOURCE_CLASSES: dict[str, str] = {
     r"DP16K|PDP16K|SP16K|PDPSC16K|LRAM)$",
     "LUTRAM": r"^(RAM\d+[XM]\w*|TRELLIS_DPR16X4|DPR16X4)$",
     "CARRY": r"^(CARRY[48]|CCU2C|CCU2|SB_CARRY)$",
+    # Pads / clock buffers inserted on the top-level ports (absent once embedded).
+    "IO": r"^(IBUF|OBUF|IOBUF|OBUFT|BUFG\w*|IB|OB|BB|SB_IO|TRELLIS_IO|VHI|VLO)$",
 }
 _CLASS_RE = {k: re.compile(v) for k, v in RESOURCE_CLASSES.items()}
 COLUMNS = [*RESOURCE_CLASSES, "other", "total"]

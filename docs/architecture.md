@@ -25,9 +25,12 @@ At a (hypothetical) 200 MHz that is 0.1 TOPS; real Fmax is measured after synthe
 
 Computes `C[M×P] = A[M×K] · W[K×P]` tile by tile, tile = N×N weights.
 
-- **Preload**: PE(r, c) holds `W[k0 + r][p0 + c]`. Weights shift in down the
-  columns over N cycles. A shadow weight register per PE (decided in stage 1)
-  allows loading the next tile while the current one computes.
+- **Preload**: PE(r, c) holds `W[k0 + r][p0 + c]`. Weights shift down the
+  columns into per-PE shadow registers over N cycles (rows injected in reverse
+  order) while the current tile computes. A `flip` token carried by the first
+  activation of a tile swaps shadow → active as it passes each PE
+  ([ADR-0003](decisions/0003-pe-weight-double-buffering.md)); full overlap needs
+  `M ≥ 3N − 2` rows per tile.
 - **Stream**: row r of the array receives `A[m][k0 + r]`, skewed by r cycles,
   moving left → right.
 - **Reduce**: partial sums move top → bottom; column c emits
@@ -89,7 +92,6 @@ active-high reset (`rst_i`). See ADR-0002.
 
 | topic                                                 | stage |
 |-------------------------------------------------------|-------|
-| PE weight double-buffering (shadow register) and preload path | 1 |
 | Output de-skew: in the array vs in the accumulator write path | 2 |
 | im2col: explicit (DMA/compiler materializes) vs implicit (address generator) | 3 |
 | Requantization rounding and bit-exactness vs ONNX Runtime | 3 |

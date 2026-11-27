@@ -7,7 +7,7 @@ weight-stationary systolic array with on-chip scratchpads, a post-processing
 unit and a small ISA, plus everything around it — RTL, simulator, compiler and
 benchmarks — in one open repository.
 
-> Status: **Stage 0 — repository skeleton.** No RTL yet.
+> Status: **Stage 1 — processing element done** (bit-exact vs golden model, 3 parameter sets).
 
 ## Goals
 
@@ -62,7 +62,7 @@ Details: [docs/architecture.md](docs/architecture.md) · ISA draft: [docs/isa.md
 | stage | deliverable                                                              | status |
 |-------|--------------------------------------------------------------------------|--------|
 | 0     | Repo skeleton, Makefile, CI (lint, tests, resource report), docs         | done   |
-| 1     | Processing element (PE) + tests                                          | —      |
+| 1     | Processing element (PE) + tests                                          | done   |
 | 2     | N×N systolic array, GEMM vs NumPy on random + INT8-corner matrices       | —      |
 | 3     | Scratchpads, DMA, controller, post-proc; executes ISA programs           | —      |
 | 4     | Python compiler: quantized ONNX → PULSAR binary (MNIST-CNN, then ResNet-18) | —   |

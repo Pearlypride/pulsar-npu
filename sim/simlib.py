@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 The PULSAR Authors
+
+"""Shared helpers for PULSAR cocotb testbenches.
+
+* ``run()``   — pytest side: build a toplevel with Verilator and run a cocotb module.
+* ``get_seed()`` / ``int_rng()`` / ``corners()`` — reproducible stimulus.
+* ``drive()`` / ``read_signed()`` — cocotb side: signed-safe signal access.
+"""
+from __future__ import annotations
+
+import os
+import random
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+FILELIST = ROOT / "rtl" / "pulsar.f"
+BUILD_ROOT = ROOT / "build" / "sim"
+
+
+# --------------------------------------------------------------------------- pytest side
+def rtl_sources(filelist: Path = FILELIST) -> list[Path]:
+    """Sources listed in a Verilator-style .f file (// comments, relative paths)."""
+    out = []
+    for raw in filelist.read_text().splitlines():
+        line = raw.split("//", 1)[0].strip()
+        if line and not line.startswith("+"):
+            out.append((filelist.parent / line).resolve())
+    return out
+
+
+def get_seed() -> int:
+    """Seed from PULSAR_SEED, else a fresh random one (always printed by the tests)."""
+    env = os.environ.get("PULSAR_SEED")
+    return int(env) if env else random.SystemRandom().randrange(2**31)
+
+
+def run(toplevel: str, test_module: str, parameters: dict[str, int], *,
+        block: str, extra_env: dict[str, str] | None = None) -> None:
+    """Build ``toplevel`` with ``parameters`` and run cocotb tests from ``test_module``.
+
+    Every parameter is also exported as ``PULSAR_P_<NAME>`` so the cocotb module
+    sees the same values the RTL was elaborated with.
+    """
+    from cocotb_tools.runner import get_runner
+
+    tag = "_".join(f"{k}{v}" for k, v in parameters.items()) or "default"
+    build_dir = BUILD_ROOT / block / tag
+    seed = get_seed()
+    env = {f"PULSAR_P_{k}": str(v) for k, v in parameters.items()}
+    env["PULSAR_SEED"] = str(seed)
+    env.update(extra_env or {})
+
+    runner = get_runner("verilator")
+    runner.build(
+        sources=rtl_sources(),
+        hdl_toplevel=toplevel,
+        parameters=parameters,
+        build_dir=build_dir,
+        # Randomize uninitialized state so missing resets show up as mismatches.
+        build_args=["--x-assign", "unique", "--x-initial", "unique"],
+        always=True,
+    )
+    runner.test(
+        hdl_toplevel=toplevel,
+        test_module=test_module,
+        build_dir=build_dir,
+        test_dir=build_dir,
+        extra_env=env,
+        seed=seed,
+        plusargs=["+verilator+rand+reset+2", f"+verilator+seed+{seed % (2**31 - 1) + 1}"],
+    )
+
+
+# --------------------------------------------------------------------------- cocotb side
+def param(name: str, default: int) -> int:
+    return int(os.environ.get(f"PULSAR_P_{name}", default))
+
+
+def seed_from_env() -> int:
+    return int(os.environ.get("PULSAR_SEED", "1"))
+
+
+def int_rng() -> random.Random:
+    return random.Random(seed_from_env())
+
+
+def corners(bits: int) -> list[int]:
+    """Signed corner values of a ``bits``-wide integer."""
+    lo, hi = -(1 << (bits - 1)), (1 << (bits - 1)) - 1
+    return sorted({lo, lo + 1, -1, 0, 1, hi - 1, hi})
+
+
+def rand_signed(rng: random.Random, bits: int, corner_prob: float = 0.3) -> int:
+    if rng.random() < corner_prob:
+        return rng.choice(corners(bits))
+    return rng.randrange(-(1 << (bits - 1)), 1 << (bits - 1))
+
+
+def drive(handle, value: int) -> None:
+    """Assign a (possibly negative) int to a signal as its two's-complement bit pattern."""
+    handle.value = value & ((1 << len(handle)) - 1)
+
+
+def read_signed(handle) -> int:
+    return handle.value.to_signed()
