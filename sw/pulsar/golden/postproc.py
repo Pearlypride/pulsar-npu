@@ -51,8 +51,8 @@ def requant(acc, bias, mult, shift, zp, func, lut=None) -> np.ndarray:
 def quantize_multiplier(scale: float) -> tuple[int, int]:
     """Real scale -> (mult, shift) with mult in [2**(W-1), 2**W) (W = RQ_MULT_W).
 
-    ``acc * scale ~= (acc * mult) >> shift``. Scales so large or small that shift
-    leaves [0, 63] are rejected.
+    ``acc * scale ~= (acc * mult) >> shift``. Scales below 2**-40 use shift 63 with a
+    denormalized multiplier; scales that would need a negative shift are rejected.
     """
     if not scale > 0:
         raise ValueError("scale must be positive")
@@ -62,8 +62,12 @@ def quantize_multiplier(scale: float) -> tuple[int, int]:
     if mult == 1 << RQ_MULT_W:             # rounding overflow
         mult >>= 1
         shift -= 1
-    if not 0 <= shift <= SHIFT_MAX:
-        raise ValueError(f"scale {scale} needs shift {shift} outside [0, {SHIFT_MAX}]")
+    if shift > SHIFT_MAX:
+        # Tiny scales (e.g. dead channels with ~zero weights): keep the largest shift and
+        # a denormalized multiplier; |acc * scale| stays far below one LSB anyway.
+        mult, shift = round(scale * 2.0 ** SHIFT_MAX), SHIFT_MAX
+    if shift < 0:
+        raise ValueError(f"scale {scale} >= 2**{RQ_MULT_W - 1} cannot be represented")
     return mult, shift
 
 

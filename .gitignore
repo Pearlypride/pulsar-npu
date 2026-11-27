@@ -25,4 +25,6 @@ vivado*.str
 
 # Models and datasets are fetched by scripts, never committed
 benchmarks/models/*.onnx
+benchmarks/models/*.pth
+benchmarks/models/*.json
 benchmarks/data/

@@ -30,5 +30,25 @@
     "BRAM18": 288,
     "URAM": 64,
     "source": "AMD DS987 v1.2 (2022-03-15), K26 PL resources: 117,120 CLB LUTs, 234,240 CLB FFs, 1,248 DSP, 144 x 36Kb BRAM, 64 URAM"
+  },
+  "colorlight_5a75b": {
+    "name": "Colorlight 5A-75B",
+    "device": "LFE5U-25F",
+    "target": "ecp5",
+    "LUT": 24288,
+    "FF": 24288,
+    "DSP": 28,
+    "BRAM18": 56,
+    "source": "nextpnr-ecp5 --25k device database (TRELLIS_COMB/TRELLIS_FF 24,288, MULT18X18D 28, DP16KD 56), checked 2026-11-28"
+  },
+  "colorlight_i9": {
+    "name": "Colorlight i9",
+    "device": "LFE5U-45F",
+    "target": "ecp5",
+    "LUT": 43848,
+    "FF": 43848,
+    "DSP": 72,
+    "BRAM18": 108,
+    "source": "nextpnr-ecp5 --45k device database (TRELLIS_COMB/TRELLIS_FF 43,848, MULT18X18D 72, DP16KD 108), checked 2026-11-28"
   }
 }

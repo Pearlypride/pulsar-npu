@@ -7,11 +7,11 @@ weight-stationary systolic array with on-chip scratchpads, a post-processing
 unit and a small ISA, plus everything around it — RTL, simulator, compiler and
 benchmarks — in one open repository.
 
-> Status: **Stage 3 — the accelerator runs programs.** `pulsar_top` (AXI4-Lite control,
-> AXI4 data) executes ISA v1 programs: quantized GEMM and convolutions (implicit im2col,
-> double buffering) end-to-end, byte-exact against the golden model and a NumPy reference.
-> With double buffering the array waits for data 0 % of the time in steady state
-> (RTL simulation, idealized DRAM; ADR-0009). Focus: CNN inference on Kria KV260.
+> Status: **Stage 4 — ONNX compiler with deterministic latency.** Quantized ONNX models
+> compile to one PULSAR program; MNIST-CNN runs at 98.20 % accuracy (same as ONNX Runtime
+> INT8) in 26 557 cycles per image, and the compiler's static prediction equals the RTL
+> measurement to the cycle for every layer (ADR-0011). ResNet-18 convolutions run layer by
+> layer. Focus: CNN inference on Kria KV260; LLMs on KV260 are the v2 direction.
 
 ## Goals
 
@@ -69,7 +69,7 @@ Details: [docs/architecture.md](docs/architecture.md) · ISA draft: [docs/isa.md
 | 1     | Processing element (PE) + tests                                          | done   |
 | 2     | N×N systolic array, GEMM vs NumPy on random + INT8-corner matrices       | done   |
 | 3     | Scratchpads, DMA, controller, post-proc; executes ISA programs           | done   |
-| 4     | Python compiler: quantized ONNX → PULSAR binary (MNIST-CNN, then ResNet-18) | —   |
+| 4     | Python compiler: quantized ONNX → PULSAR binary (MNIST-CNN, then ResNet-18) | done |
 | 5     | Cycle-accurate report (cycles, array utilization, memory traffic), power estimate | — |
 | 6     | `benchmarks/REPORT.md`: TOPS/W vs Jetson Orin Nano and Coral Edge TPU    | —      |
 

@@ -18,6 +18,9 @@ never deleted — a reversed decision gets a new ADR with status *Superseded by*
 | 0007 | [Implicit im2col with 2-D activation addressing](0007-implicit-im2col.md) | Accepted |
 | 0008 | [Requantization arithmetic](0008-requantization.md) | Accepted |
 | 0009 | [Memory system, DMA and double buffering](0009-memory-system-and-dma.md) | Accepted |
+| 0010 | [Compiler architecture and v2 extension points](0010-compiler-architecture.md) | Accepted |
+| 0011 | [Deterministic latency: static prediction checked against RTL](0011-deterministic-latency.md) | Accepted |
 
 Candidates (not written yet): GEMV / batch-1 mode and INT8 packing in DSP48E2 (stage 5),
-16-bit requantization multiplier (stage 5).
+16-bit or time-multiplexed requantization (stage 5, estimate in ADR-0008), DRAM model
+with latency and outstanding bursts (stage 5).

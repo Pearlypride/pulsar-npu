@@ -3,7 +3,8 @@
 | document | EN | RU |
 |---|---|---|
 | Architecture | [architecture.md](architecture.md) | [architecture.ru.md](architecture.ru.md) |
-| ISA (draft) | [isa.md](isa.md) | [isa.ru.md](isa.ru.md) |
+| ISA v1 | [isa.md](isa.md) | [isa.ru.md](isa.ru.md) |
+| Compiler | [compiler.md](compiler.md) | [compiler.ru.md](compiler.ru.md) |
 | Architecture decision records | [decisions/](decisions/) | same files (bilingual) |
 
 Language convention: long documents exist as a pair `<name>.md` (English) and

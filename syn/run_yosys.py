@@ -9,7 +9,8 @@ compare architecture variants and to check whether a configuration can fit a
 candidate board at all; they are not a substitute for Vivado / Radiant.
 
 Parameters may be swept: ``--param N=8,12,16`` synthesizes every value
-(cartesian product over all swept parameters).
+(cartesian product over all swept parameters); ``--param N/AXI_DATA_W=4/32,8/64``
+sweeps linked parameters together.
 
 Outputs (under --out):
   <params>/<target>/{synth.ys,yosys.log,stat.json,stat.txt}
@@ -235,7 +236,8 @@ def main() -> int:
                     help=f"any of: {', '.join(TARGETS)} (default: generic)")
     ap.add_argument("--filelist", type=Path, required=True)
     ap.add_argument("--top", required=True)
-    ap.add_argument("--param", action="append", default=[], metavar="NAME=V1[,V2...]")
+    ap.add_argument("--param", action="append", default=[],
+                    metavar="NAME=V1[,V2...] | A/B=a1/b1[,a2/b2...]")
     ap.add_argument("--out", type=Path, default=Path("build/syn"))
     ap.add_argument("--yosys", default="yosys")
     ap.add_argument("--boards", type=Path, default=HERE / "boards.json")
@@ -249,9 +251,14 @@ def main() -> int:
     if not files:
         print(f"synth: {args.filelist} lists no sources yet - skipping")
         return 0
-    swept = [(k, v.split(",")) for k, v in (p.split("=", 1) for p in args.param)]
-    combos = [dict(zip([k for k, _ in swept], vals))
-              for vals in itertools.product(*[v for _, v in swept])] or [{}]
+    # NAME=V1,V2 sweeps one parameter; A/B=a1/b1,a2/b2 sweeps linked parameters together.
+    groups = []
+    for spec in args.param:
+        names, values = spec.split("=", 1)
+        keys = names.split("/")
+        groups.append([dict(zip(keys, v.split("/"))) for v in values.split(",")])
+    combos = [{k: v for d in combo for k, v in d.items()}
+              for combo in itertools.product(*groups)] or [{}]
     boards = json.loads(args.boards.read_text())
 
     jobs = [(p, t) for p in combos for t in args.targets]

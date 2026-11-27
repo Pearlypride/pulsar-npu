@@ -88,6 +88,13 @@ def test_quantize_multiplier_precision(scale):
     assert abs(mult / 2**shift - scale) / scale < 2**-23
 
 
+def test_quantize_multiplier_tiny_scale():
+    mult, shift = quantize_multiplier(3.5e-14)
+    assert shift == 63 and 0 < mult < (1 << 23)
+    acc = np.array([2**31 - 1, -2**31, 123456])
+    assert np.all(requant(acc, 0, mult, shift, 5, 0) == 5)
+
+
 def test_gelu_lut_shape():
     t = gelu_lut(0.05, 0, 0.05, 0)
     assert t.min() >= -128 and t.max() <= 127 and t[0] == 0 and t[100] == 100

@@ -1,0 +1,479 @@
+{
+  "config": {
+    "N": 16,
+    "axi_w": 128
+  },
+  "memory_model": {
+    "rd_latency": 8,
+    "rd_gap": 1,
+    "wr_gap": 1,
+    "b_latency": 4
+  },
+  "inputs": 2,
+  "layers": [
+    {
+      "layer": "/conv1/Conv",
+      "in": [
+        224,
+        224,
+        3
+      ],
+      "out": [
+        112,
+        112,
+        64
+      ],
+      "k": 7,
+      "stride": 2,
+      "cycles": 2595631,
+      "macs": 118013952,
+      "mac_per_cycle": 45.46638254821275,
+      "mismatched": 2,
+      "elements": 1605632,
+      "weight_chunked": true,
+      "spatial_tiles": 112
+    },
+    {
+      "layer": "/layer1/layer1.0/conv1/Conv",
+      "in": [
+        56,
+        56,
+        64
+      ],
+      "out": [
+        56,
+        56,
+        64
+      ],
+      "k": 3,
+      "stride": 1,
+      "cycles": 473691,
+      "macs": 115605504,
+      "mac_per_cycle": 244.0525659132219,
+      "mismatched": 0,
+      "elements": 401408,
+      "weight_chunked": true,
+      "spatial_tiles": 10
+    },
+    {
+      "layer": "/layer1/layer1.0/conv2/Conv",
+      "in": [
+        56,
+        56,
+        64
+      ],
+      "out": [
+        56,
+        56,
+        64
+      ],
+      "k": 3,
+      "stride": 1,
+      "cycles": 473691,
+      "macs": 115605504,
+      "mac_per_cycle": 244.0525659132219,
+      "mismatched": 1,
+      "elements": 401408,
+      "weight_chunked": true,
+      "spatial_tiles": 10
+    },
+    {
+      "layer": "/layer1/layer1.1/conv1/Conv",
+      "in": [
+        56,
+        56,
+        64
+      ],
+      "out": [
+        56,
+        56,
+        64
+      ],
+      "k": 3,
+      "stride": 1,
+      "cycles": 473691,
+      "macs": 115605504,
+      "mac_per_cycle": 244.0525659132219,
+      "mismatched": 1,
+      "elements": 401408,
+      "weight_chunked": true,
+      "spatial_tiles": 10
+    },
+    {
+      "layer": "/layer1/layer1.1/conv2/Conv",
+      "in": [
+        56,
+        56,
+        64
+      ],
+      "out": [
+        56,
+        56,
+        64
+      ],
+      "k": 3,
+      "stride": 1,
+      "cycles": 473691,
+      "macs": 115605504,
+      "mac_per_cycle": 244.0525659132219,
+      "mismatched": 0,
+      "elements": 401408,
+      "weight_chunked": true,
+      "spatial_tiles": 10
+    },
+    {
+      "layer": "/layer2/layer2.0/downsample/downsample.0/Conv",
+      "in": [
+        56,
+        56,
+        64
+      ],
+      "out": [
+        28,
+        28,
+        128
+      ],
+      "k": 1,
+      "stride": 2,
+      "cycles": 40980,
+      "macs": 6422528,
+      "mac_per_cycle": 156.72347486578818,
+      "mismatched": 0,
+      "elements": 200704,
+      "weight_chunked": false,
+      "spatial_tiles": 6
+    },
+    {
+      "layer": "/layer2/layer2.0/conv1/Conv",
+      "in": [
+        56,
+        56,
+        64
+      ],
+      "out": [
+        28,
+        28,
+        128
+      ],
+      "k": 3,
+      "stride": 2,
+      "cycles": 279132,
+      "macs": 57802752,
+      "mac_per_cycle": 207.08034908215467,
+      "mismatched": 0,
+      "elements": 200704,
+      "weight_chunked": true,
+      "spatial_tiles": 10
+    },
+    {
+      "layer": "/layer2/layer2.0/conv2/Conv",
+      "in": [
+        28,
+        28,
+        128
+      ],
+      "out": [
+        28,
+        28,
+        128
+      ],
+      "k": 3,
+      "stride": 1,
+      "cycles": 468141,
+      "macs": 115605504,
+      "mac_per_cycle": 246.94590732279377,
+      "mismatched": 1,
+      "elements": 200704,
+      "weight_chunked": true,
+      "spatial_tiles": 5
+    },
+    {
+      "layer": "/layer2/layer2.1/conv1/Conv",
+      "in": [
+        28,
+        28,
+        128
+      ],
+      "out": [
+        28,
+        28,
+        128
+      ],
+      "k": 3,
+      "stride": 1,
+      "cycles": 468141,
+      "macs": 115605504,
+      "mac_per_cycle": 246.94590732279377,
+      "mismatched": 0,
+      "elements": 200704,
+      "weight_chunked": true,
+      "spatial_tiles": 5
+    },
+    {
+      "layer": "/layer2/layer2.1/conv2/Conv",
+      "in": [
+        28,
+        28,
+        128
+      ],
+      "out": [
+        28,
+        28,
+        128
+      ],
+      "k": 3,
+      "stride": 1,
+      "cycles": 468141,
+      "macs": 115605504,
+      "mac_per_cycle": 246.94590732279377,
+      "mismatched": 0,
+      "elements": 200704,
+      "weight_chunked": true,
+      "spatial_tiles": 5
+    },
+    {
+      "layer": "/layer3/layer3.0/downsample/downsample.0/Conv",
+      "in": [
+        28,
+        28,
+        128
+      ],
+      "out": [
+        14,
+        14,
+        256
+      ],
+      "k": 1,
+      "stride": 2,
+      "cycles": 35097,
+      "macs": 6422528,
+      "mac_per_cycle": 182.99364618058524,
+      "mismatched": 1,
+      "elements": 100352,
+      "weight_chunked": true,
+      "spatial_tiles": 3
+    },
+    {
+      "layer": "/layer3/layer3.0/conv1/Conv",
+      "in": [
+        28,
+        28,
+        128
+      ],
+      "out": [
+        14,
+        14,
+        256
+      ],
+      "k": 3,
+      "stride": 2,
+      "cycles": 274297,
+      "macs": 57802752,
+      "mac_per_cycle": 210.7305293167625,
+      "mismatched": 0,
+      "elements": 100352,
+      "weight_chunked": true,
+      "spatial_tiles": 5
+    },
+    {
+      "layer": "/layer3/layer3.0/conv2/Conv",
+      "in": [
+        14,
+        14,
+        256
+      ],
+      "out": [
+        14,
+        14,
+        256
+      ],
+      "k": 3,
+      "stride": 1,
+      "cycles": 474304,
+      "macs": 115605504,
+      "mac_per_cycle": 243.73714748347052,
+      "mismatched": 0,
+      "elements": 100352,
+      "weight_chunked": true,
+      "spatial_tiles": 3
+    },
+    {
+      "layer": "/layer3/layer3.1/conv1/Conv",
+      "in": [
+        14,
+        14,
+        256
+      ],
+      "out": [
+        14,
+        14,
+        256
+      ],
+      "k": 3,
+      "stride": 1,
+      "cycles": 474304,
+      "macs": 115605504,
+      "mac_per_cycle": 243.73714748347052,
+      "mismatched": 0,
+      "elements": 100352,
+      "weight_chunked": true,
+      "spatial_tiles": 3
+    },
+    {
+      "layer": "/layer3/layer3.1/conv2/Conv",
+      "in": [
+        14,
+        14,
+        256
+      ],
+      "out": [
+        14,
+        14,
+        256
+      ],
+      "k": 3,
+      "stride": 1,
+      "cycles": 474304,
+      "macs": 115605504,
+      "mac_per_cycle": 243.73714748347052,
+      "mismatched": 0,
+      "elements": 100352,
+      "weight_chunked": true,
+      "spatial_tiles": 3
+    },
+    {
+      "layer": "/layer4/layer4.0/downsample/downsample.0/Conv",
+      "in": [
+        14,
+        14,
+        256
+      ],
+      "out": [
+        7,
+        7,
+        512
+      ],
+      "k": 1,
+      "stride": 2,
+      "cycles": 36656,
+      "macs": 6422528,
+      "mac_per_cycle": 175.2108249672632,
+      "mismatched": 0,
+      "elements": 50176,
+      "weight_chunked": true,
+      "spatial_tiles": 2
+    },
+    {
+      "layer": "/layer4/layer4.0/conv1/Conv",
+      "in": [
+        14,
+        14,
+        256
+      ],
+      "out": [
+        7,
+        7,
+        512
+      ],
+      "k": 3,
+      "stride": 2,
+      "cycles": 342565,
+      "macs": 57802752,
+      "mac_per_cycle": 168.73513639747202,
+      "mismatched": 1,
+      "elements": 50176,
+      "weight_chunked": true,
+      "spatial_tiles": 3
+    },
+    {
+      "layer": "/layer4/layer4.0/conv2/Conv",
+      "in": [
+        7,
+        7,
+        512
+      ],
+      "out": [
+        7,
+        7,
+        512
+      ],
+      "k": 3,
+      "stride": 1,
+      "cycles": 540957,
+      "macs": 115605504,
+      "mac_per_cycle": 213.70553297212163,
+      "mismatched": 0,
+      "elements": 50176,
+      "weight_chunked": true,
+      "spatial_tiles": 2
+    },
+    {
+      "layer": "/layer4/layer4.1/conv1/Conv",
+      "in": [
+        7,
+        7,
+        512
+      ],
+      "out": [
+        7,
+        7,
+        512
+      ],
+      "k": 3,
+      "stride": 1,
+      "cycles": 540957,
+      "macs": 115605504,
+      "mac_per_cycle": 213.70553297212163,
+      "mismatched": 0,
+      "elements": 50176,
+      "weight_chunked": true,
+      "spatial_tiles": 2
+    },
+    {
+      "layer": "/layer4/layer4.1/conv2/Conv",
+      "in": [
+        7,
+        7,
+        512
+      ],
+      "out": [
+        7,
+        7,
+        512
+      ],
+      "k": 3,
+      "stride": 1,
+      "cycles": 540957,
+      "macs": 115605504,
+      "mac_per_cycle": 213.70553297212163,
+      "mismatched": 0,
+      "elements": 50176,
+      "weight_chunked": true,
+      "spatial_tiles": 2
+    },
+    {
+      "layer": "/fc/Gemm",
+      "in": [
+        1,
+        1,
+        512
+      ],
+      "out": [
+        1,
+        1,
+        1000
+      ],
+      "k": 1,
+      "stride": 1,
+      "cycles": 44712,
+      "macs": 512000,
+      "mac_per_cycle": 11.45106459116121,
+      "mismatched": 0,
+      "elements": 2000,
+      "weight_chunked": true,
+      "spatial_tiles": 1
+    }
+  ],
+  "total_cycles": 9994040,
+  "total_macs": 1814073344
+}

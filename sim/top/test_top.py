@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 The PULSAR Authors
 
-"""pulsar_top end-to-end: programs from the Python assembler run on the RTL with an
-AXI4 RAM (cocotbext-axi) and are checked two ways:
+"""pulsar_top end-to-end: programs from the Python assembler run on the RTL with a
+deterministic AXI4 memory model and are checked three ways:
 
   * the final DRAM image must equal pulsar.golden.machine byte for byte
     (catches wrong data *and* stray writes);
-  * the layer output must equal an independent NumPy reference (explicit im2col).
+  * the layer output must equal an independent NumPy reference (explicit im2col);
+  * the cycle count and queue traces must equal the static prediction.
 
 cocotb tests:
   csr_id            ID register, START ignored while busy, DONE W1C, IRQ
@@ -14,27 +15,36 @@ cocotb tests:
   conv_layers       3x3 s1, 3x3 s2, 1x1, 5x5 s2 p2 convolutions, single and double buffered
   act_standalone    GEMM into ACC, then ACT (separate instruction) with the LUT
   dma_boundaries    LOAD/STORE segments straddling 4 KiB boundaries (identity GEMM)
-  throttled_dram    conv under 50 % / 25 % DRAM throughput (pause on R and W channels)
+  throttled_dram    conv with 20-cycle read latency and 25 % DRAM throughput
   perf_conv         KV260-like layer, nbuf 1 vs 2 x DRAM throughput; writes perf.json
+  network_random    compiled multi-layer network: per-layer latency predicted vs measured
+  network_mnist     MNIST CNN from ONNX (if built locally): logits, cycles per layer
+  resnet_layers     three ResNet-18 convolutions (if built locally), exact latency
+
+Every run also checks determinism: all 10 CSR performance counters and the cycle of
+every queue pop must equal the prediction of pulsar.perf.cyclesim (ADR-0011).
 """
 from __future__ import annotations
 
-import itertools
 import json
 
 import cocotb
 import numpy as np
 import pytest
 from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles, RisingEdge
-from cocotbext.axi import AxiBus, AxiLiteBus, AxiLiteMaster, AxiRam
+from cocotb.triggers import ClockCycles, FallingEdge, RisingEdge
+from cocotbext.axi import AxiLiteBus, AxiLiteMaster
 
 import simlib
+from pulsar.compiler.backend import compile_network
 from pulsar.compiler.layers import ConvSpec, LayerProgram, conv_program, gemm_program
+from pulsar.compiler.reference import network_reference
 from pulsar.config import PulsarConfig
 from pulsar.golden.machine import Machine
 from pulsar.golden.postproc import gelu_lut
-from pulsar.isa.encoding import Act, Buf, End, Gemm, Load, Program, Queue, Store, Sync
+from pulsar.isa.encoding import Act, Buf, End, Gemm, Load, Program, Queue, Store, Sync, encode
+from pulsar.perf.axi_mem import AxiMasterSignals, DetAxiMem, MemTiming
+from pulsar.perf.cyclesim import simulate
 
 CSR_CTRL, CSR_STATUS, CSR_PROG, CSR_ID = 0x00, 0x04, 0x08, 0x0C
 COUNTERS = ["cycles", "array_rows", "array_wait_data", "array_wait_drain", "array_starve",
@@ -50,60 +60,93 @@ def cfg_from_env() -> PulsarConfig:
 
 
 class TopTB:
+    """pulsar_top with a deterministic AXI memory (pulsar.perf.axi_mem, the same model
+    the cycle predictor uses) and an AXI4-Lite master for the CSRs."""
+
     def __init__(self, dut):
         self.dut = dut
         self.cfg = cfg_from_env()
         self.rng = np.random.default_rng(simlib.seed_from_env())
-        self.ram = None
+        self.timing = MemTiming()
+        self.mem = None
 
-    async def start(self, dram_size: int):
+    async def start(self, dram_size: int, timing: MemTiming | None = None):
         d = self.dut
         Clock(d.clk_i, 10, unit="ns").start(start_high=False)
-        self.ram = AxiRam(AxiBus.from_prefix(d, "m_axi"), d.clk_i, d.rst_i, size=dram_size)
+        self.dram_size = dram_size
         self.axil = AxiLiteMaster(AxiLiteBus.from_prefix(d, "s_axil"), d.clk_i, d.rst_i)
+        self.set_timing(timing or MemTiming())
+        self._drive(self.mem.outputs())
         d.rst_i.value = 1
         await ClockCycles(d.clk_i, 4)
         d.rst_i.value = 0
         await ClockCycles(d.clk_i, 2)
         self.bursts = {"ar": 0, "aw": 0}
-        cocotb.start_soon(self.axi_protocol_monitor())
+        self.trace = {"busy": 0, "dma": [], "cmp": []}
+        cocotb.start_soon(self._axi_mem())
 
-    async def axi_protocol_monitor(self):
-        """AXI4 rules the RAM model does not enforce: INCR bursts of <= 256 beats that
-        never cross a 4 KiB boundary, full-width beats, aligned addresses."""
+    def set_timing(self, timing: MemTiming):
+        """Change the memory timing between programs (keeps the DRAM contents)."""
+        data = self.mem.data if self.mem else bytearray(self.dram_size)
+        self.timing = timing
+        self.mem = DetAxiMem(timing, self.cfg.beat_bytes, data)
+
+    def _drive(self, o):
+        d = self.dut
+        d.m_axi_arready.value = int(o.arready)
+        d.m_axi_awready.value = int(o.awready)
+        d.m_axi_rvalid.value = int(o.rvalid)
+        d.m_axi_rid.value = o.rid
+        d.m_axi_rdata.value = o.rdata
+        d.m_axi_rlast.value = int(o.rlast)
+        d.m_axi_rresp.value = 0
+        d.m_axi_wready.value = int(o.wready)
+        d.m_axi_bvalid.value = int(o.bvalid)
+        d.m_axi_bid.value = 0
+        d.m_axi_bresp.value = 0
+
+    async def _axi_mem(self):
+        """Sample the master mid-cycle, apply the edge, drive the next cycle's outputs.
+        Also checks AXI rules the model does not enforce and records the queue-pop trace."""
         d, bb = self.dut, self.cfg.beat_bytes
         size = bb.bit_length() - 1
+        v = lambda s: int(getattr(d, s).value)  # noqa: E731
         while True:
-            await RisingEdge(d.clk_i)
+            await FallingEdge(d.clk_i)
+            m = AxiMasterSignals(
+                arvalid=bool(v("m_axi_arvalid")), arid=v("m_axi_arid"), araddr=v("m_axi_araddr"),
+                arlen=v("m_axi_arlen"), rready=bool(v("m_axi_rready")),
+                awvalid=bool(v("m_axi_awvalid")), awaddr=v("m_axi_awaddr"),
+                awlen=v("m_axi_awlen"), wvalid=bool(v("m_axi_wvalid")),
+                wdata=v("m_axi_wdata"), wstrb=v("m_axi_wstrb"), bready=bool(v("m_axi_bready")))
             for ch in ("ar", "aw"):
-                if int(getattr(d, f"m_axi_{ch}valid").value) and \
-                        int(getattr(d, f"m_axi_{ch}ready").value):
-                    addr = int(getattr(d, f"m_axi_{ch}addr").value)
-                    beats = int(getattr(d, f"m_axi_{ch}len").value) + 1
-                    assert int(getattr(d, f"m_axi_{ch}size").value) == size
-                    assert int(getattr(d, f"m_axi_{ch}burst").value) == 1
+                if getattr(m, f"{ch}valid"):
+                    addr, beats = getattr(m, f"{ch}addr"), getattr(m, f"{ch}len") + 1
+                    assert v(f"m_axi_{ch}size") == size and v(f"m_axi_{ch}burst") == 1
                     assert addr % bb == 0, f"{ch} unaligned {addr:#x}"
                     assert addr // 4096 == (addr + beats * bb - 1) // 4096, \
                         f"{ch} burst {addr:#x}+{beats} beats crosses 4 KiB"
                     self.bursts[ch] += 1
+            if v("u_fetch.run_q"):
+                self.trace["busy"] += 1
+                t = self.trace["busy"]
+                if v("u_dmaq_exec.q_pop_o"):
+                    self.trace["dma"].append(t)
+                if v("u_compute.q_pop_o"):
+                    self.trace["cmp"].append(t)
+            await RisingEdge(d.clk_i)
+            self.mem.edge(m)
+            self._drive(self.mem.outputs())
 
-    def throttle(self, duty: float):
-        """Let the RAM accept/return data only on a fraction ``duty`` of cycles."""
-        if duty >= 1.0:
-            return
-        k = round(1 / duty)
-        pattern = [0] * 1 + [1] * (k - 1)
-        self.ram.read_if.r_channel.set_pause_generator(itertools.cycle(pattern))
-        self.ram.write_if.w_channel.set_pause_generator(itertools.cycle(pattern))
-
-    async def run_program(self, lp: LayerProgram, timeout_cycles: int = 2_000_000) -> dict:
-        img = lp.dram
-        prog = lp.program.to_bytes()
-        p_addr = img.alloc(len(prog))
-        img.put(p_addr, prog)
-        self.ram.write(0, img.data.tobytes())
-
-        await self.axil.write_dword(CSR_PROG, p_addr)
+    async def run_raw(self, image: np.ndarray, words: list[int], prog_addr: int,
+                      timeout_cycles: int = 20_000_000):
+        """Run a DRAM image whose program starts at prog_addr. Checks that every CSR
+        counter and both queue traces equal the static prediction; returns
+        (perf, final DRAM, prediction, measured trace)."""
+        self.mem.data[:len(image)] = bytes(np.asarray(image, np.uint8))
+        predicted = simulate(words, self.cfg, self.timing, prog_addr)
+        self.trace = {"busy": 0, "dma": [], "cmp": []}
+        await self.axil.write_dword(CSR_PROG, prog_addr)
         await self.axil.write_dword(CSR_CTRL, 0b11)  # start + irq enable
         for _ in range(timeout_cycles // 64):
             await ClockCycles(self.dut.clk_i, 64)
@@ -114,15 +157,52 @@ class TopTB:
         status = await self.axil.read_dword(CSR_STATUS)
         assert status & 0b110 == 0b010, f"STATUS {status:#x}"
         perf = {name: await self.axil.read_dword(0x10 + 4 * i) for i, name in enumerate(COUNTERS)}
+        await self.axil.write_dword(CSR_STATUS, 0b010)  # clear DONE
 
-        dram = np.frombuffer(self.ram.read(0, img.size), np.uint8)
+        # Determinism: the compiler-side model predicted every counter and every queue pop.
+        assert perf == predicted.counters, f"measured {perf} != predicted {predicted.counters}"
+        assert self.trace["dma"] == [t for t, _ in predicted.dma_pops], "DMA-queue trace differs"
+        assert self.trace["cmp"] == [t for t, _ in predicted.cmp_pops], "compute-queue trace differs"
+        dram = np.frombuffer(bytes(self.mem.data[:len(image)]), np.uint8)
+        return perf, dram, predicted, dict(self.trace)
+
+    async def run_program(self, lp: LayerProgram) -> dict:
+        img = lp.dram
+        prog = lp.program.to_bytes()
+        p_addr = img.alloc(len(prog) + 16 * 4)  # + prefetch overrun after END
+        img.put(p_addr, prog)
+        perf, dram, _, _ = await self.run_raw(img.data, [encode(i) for i in lp.program], p_addr)
         golden = Machine(self.cfg, img.data).run(lp.program).dram
         diff = np.nonzero(dram != golden)[0]
         assert len(diff) == 0, f"{len(diff)} DRAM bytes differ from golden, first at {diff[0]:#x}"
-        out = lp.output(dram)
-        assert np.array_equal(out, lp.expected), "output differs from NumPy reference"
-        await self.axil.write_dword(CSR_STATUS, 0b010)  # clear DONE
+        assert np.array_equal(lp.output(dram), lp.expected), "output differs from NumPy reference"
         return perf
+
+    async def run_compiled(self, cm, xq: np.ndarray, label: str = ""):
+        """Run a compiled network on one input; compare every layer's output tensor with
+        the independent NumPy reference and the DRAM image with the golden machine.
+        Returns per-layer predicted and measured cycles."""
+        image = cm.image_with_input(xq)
+        perf, dram, pred, trace = await self.run_raw(image, cm.words, cm.prog_addr)
+        golden = Machine(self.cfg, image).run(cm.program).dram
+        diff = np.nonzero(dram != golden)[0]
+        assert len(diff) == 0, f"{len(diff)} DRAM bytes differ from golden"
+        ref = network_reference(cm.net, xq, keep=True)
+        for k, p in enumerate(cm.plans):
+            assert np.array_equal(cm.read_tensor(dram, p.yout), ref[k]), f"layer {p.layer.name}"
+        # Per-layer latency: cycle at which the layer's last STORE retired.
+        pos = {idx: k for k, (_, idx) in enumerate(pred.dma_pops)}
+        done_meas = [trace["dma"][pos[p.last_store]] for p in cm.plans]
+        done_pred = [dict((i, t) for t, i in pred.dma_pops)[p.last_store] for p in cm.plans]
+        rows = []
+        for k, p in enumerate(cm.plans):
+            pm = done_pred[k] - (done_pred[k - 1] if k else 0)
+            mm = done_meas[k] - (done_meas[k - 1] if k else 0)
+            rows.append({"layer": p.layer.name, "predicted": pm, "measured": mm})
+            self.dut._log.info("%s %-12s predicted %7d  measured %7d", label, p.layer.name, pm, mm)
+        self.dut._log.info("%s network total: predicted %d, measured %d", label,
+                           pred.counters["cycles"], perf["cycles"])
+        return perf, rows, dram
 
 
 def report(dut, name: str, perf: dict, macs: int | None = None):
@@ -248,7 +328,7 @@ async def throttled_dram(dut):
     tb = TopTB(dut)
     n = tb.cfg.n
     await tb.start(1 << 22)
-    tb.throttle(0.25)
+    tb.set_timing(MemTiming(rd_latency=20, rd_gap=4, wr_gap=4, b_latency=10))
     lp = rand_conv(tb, ConvSpec(10, 8, n, n, 3, 3, 1, 1), zp_a=1, func="relu", tile_h=3)
     report(dut, "conv @25% DRAM", await tb.run_program(lp))
 
@@ -266,7 +346,8 @@ async def perf_conv(dut):
     scale = tb.rng.uniform(1e-5, 4e-5, spec.c_out)
     results = []
     for duty in (1.0, 0.5, 0.25):
-        tb.throttle(duty)
+        gap = round(1 / duty)
+        tb.set_timing(MemTiming(rd_latency=8, rd_gap=gap, wr_gap=gap, b_latency=4))
         for nbuf in (1, 2):
             lp = conv_program(tb.cfg, x, wt, bias, scale, spec, func="relu", tile_h=4, nbuf=nbuf)
             perf = await tb.run_program(lp)
@@ -279,11 +360,98 @@ async def perf_conv(dut):
         json.dump(results, f, indent=2)
 
 
+@cocotb.test()
+async def network_random(dut):
+    """Multi-layer random network compiled by the backend (weight streaming, several
+    tiles, layer-to-layer prefetch); exact per-layer latency vs prediction."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(simlib.ROOT) / "sw" / "tests"))
+    from test_compiler import SHAPES, random_net
+    tb = TopTB(dut)
+    await tb.start(1 << 21)
+    net = random_net(np.random.default_rng(5), SHAPES)
+    cm = compile_network(net, tb.cfg, dram_size=1 << 21)
+    for trial in range(2):
+        xq = tb.rng.integers(-128, 128, (net.input.h, net.input.w, net.input.c))
+        perf, rows, _ = await tb.run_compiled(cm, xq, f"random#{trial}")
+    with open("network_random.json", "w") as f:
+        json.dump({"layers": rows, "total": perf}, f, indent=2)
+
+
+@cocotb.test()
+async def network_mnist(dut):
+    """MNIST CNN (benchmarks/models/mnist_cnn_int8.onnx, built by mnist_cnn.py) on RTL.
+    Skipped when the model has not been built (CI)."""
+    import gzip
+    from pathlib import Path
+    model = Path(simlib.ROOT) / "benchmarks" / "models" / "mnist_cnn_int8.onnx"
+    data = Path(simlib.ROOT) / "benchmarks" / "data" / "mnist" / "t10k-images-idx3-ubyte.gz"
+    if not model.exists() or not data.exists() or tb_skip_mnist():
+        dut._log.info("network_mnist: model not built, skipping (run benchmarks/models/mnist_cnn.py)")
+        return
+    from pulsar.compiler.onnx_frontend import load_qdq
+    tb = TopTB(dut)
+    await tb.start(1 << 21)
+    net = load_qdq(str(model), "mnist")
+    try:
+        cm = compile_network(net, tb.cfg, dram_size=1 << 21)
+    except NotImplementedError as e:  # small configs: layers need width tiling (ADR-0010)
+        dut._log.info("network_mnist: skipped for this configuration: %s", e)
+        return
+    imgs = np.frombuffer(gzip.open(data).read(), np.uint8, offset=16).reshape(-1, 28, 28, 1)
+    labels = np.frombuffer(gzip.open(str(data).replace("images-idx3", "labels-idx1")).read(),
+                           np.uint8, offset=8)
+    results = []
+    count = simlib.param("MNIST_IMAGES", 4)
+    for k in range(count):
+        xq = net.input.quantize(imgs[k].astype(np.float32) / 255.0)
+        perf, rows, dram = await tb.run_compiled(cm, xq, f"mnist#{k}")
+        logits = cm.read_tensor(dram).reshape(-1)
+        results.append({"image": k, "label": int(labels[k]), "pred": int(logits.argmax()),
+                        "cycles": perf["cycles"], "layers": rows})
+    with open("network_mnist.json", "w") as f:
+        json.dump(results, f, indent=2)
+
+
+@cocotb.test()
+async def resnet_layers(dut):
+    """Three ResNet-18 convolutions (1x1 s2 downsample, 3x3 256->256 with chunked weights,
+    3x3 s2 256->512) with real weights/scales on random INT8 inputs; exact latency vs
+    prediction. Skipped when benchmarks/models/resnet18_int8.onnx has not been built."""
+    from pathlib import Path
+    model = Path(simlib.ROOT) / "benchmarks" / "models" / "resnet18_int8.onnx"
+    if not model.exists() or simlib.param("RESNET_LAYERS", 1) == 0:
+        dut._log.info("resnet_layers: model not built, skipping (run benchmarks/models/resnet18.py)")
+        return
+    from pulsar.compiler.ir import Network
+    from pulsar.compiler.onnx_frontend import extract_conv_layers
+    tb = TopTB(dut)
+    await tb.start(1 << 23)
+    wanted = ("layer2.0/downsample", "layer3.1/conv2", "layer4.0/conv1")
+    layers = [L for L in extract_conv_layers(str(model)) if any(w in L.name for w in wanted)]
+    results = []
+    for L in layers:
+        try:
+            cm = compile_network(Network(L.name, [L]), tb.cfg, dram_size=1 << 23)
+        except NotImplementedError as e:  # small configs: width tiling (ADR-0010)
+            dut._log.info("resnet_layers: %s skipped for this configuration: %s", L.name, e)
+            continue
+        xq = tb.rng.integers(-128, 128, (L.x.h, L.x.w, L.x.c))
+        perf, rows, _ = await tb.run_compiled(cm, xq, L.name.split("/")[-2])
+        results.append({"layer": L.name, "cycles": perf["cycles"], **rows[0]})
+    with open("resnet_layers.json", "w") as f:
+        json.dump(results, f, indent=2)
+
+
+def tb_skip_mnist() -> bool:
+    return simlib.param("MNIST_IMAGES", 4) == 0
+
+
 TOP_CONFIGS = {
     "N4": PulsarConfig(n=4, axi_w=32, wbuf_rows=512, abuf_rows=512, acc_rows=128, pbuf_rows=48),
     "N8": PulsarConfig(n=8, axi_w=64, wbuf_rows=1024, abuf_rows=1024, acc_rows=256, pbuf_rows=48),
-    "N16": PulsarConfig(n=16, axi_w=128, wbuf_rows=1024, abuf_rows=2048, acc_rows=512,
-                        pbuf_rows=48),
+    "N16": PulsarConfig(),  # KV260 default configuration
 }
 
 

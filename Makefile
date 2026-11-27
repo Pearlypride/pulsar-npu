@@ -53,13 +53,15 @@ export PULSAR_N
 # SYNTH_TOP follows the largest finished block (pulsar_top from stage 3 on).
 # SYNTH_PARAMS values may be comma lists (swept); SYNTH_JOBS parallel Yosys runs.
 SYNTH_TOP      ?= pulsar_top
-SYNTH_PARAMS   ?= N=8,12,16
+SYNTH_PARAMS   ?= N/AXI_DATA_W=2/16,4/32,6/64,8/64,12/128,16/128
 SYNTH_TARGETS  ?= xilinx xcup ecp5
 SYNTH_JOBS     ?= 3
 SYNTH_FILELIST ?= $(ROOT)/rtl/pulsar.f
 
 SV_SRCS := $(sort $(shell find $(ROOT)/rtl -type f \( -name '*.sv' -o -name '*.svh' \) 2>/dev/null))
 
+
+.PHONY: models bench
 .PHONY: help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
         test test-sw test-rtl synth ci clean distclean
 
@@ -127,6 +129,14 @@ synth: ## Yosys synthesis + resource report (SYNTH_TOP, SYNTH_TARGETS)
 	  --out $(BUILD_DIR)/syn $(SYNTH_TARGETS)
 
 ci: spdx-check lint fmt-check test synth ## Everything CI runs, locally
+
+models: ## Build MNIST-CNN and ResNet-18 INT8 models (downloads data/weights; needs torch)
+	$(PYTHON) $(ROOT)/benchmarks/models/mnist_cnn.py
+	$(PYTHON) $(ROOT)/benchmarks/models/resnet18.py
+
+bench: ## Stage-4 benchmark reports (benchmarks/results/*.md); needs `make models`
+	$(PYTHON) $(ROOT)/benchmarks/mnist_eval.py
+	$(PYTHON) $(ROOT)/benchmarks/resnet18_eval.py
 
 clean: ## Remove build outputs
 	rm -rf $(BUILD_DIR) $(ROOT)/.pytest_cache

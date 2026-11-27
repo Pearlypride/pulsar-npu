@@ -1,0 +1,77 @@
+{
+  "images": 10000,
+  "accuracy": {
+    "fp32": 0.9825,
+    "ort_int8": 0.982,
+    "pulsar": 0.982
+  },
+  "agreement_with_ort": {
+    "identical_int8_logits": 0.9982,
+    "identical_argmax": 1.0
+  },
+  "per_layer_mismatch": [
+    {
+      "layer": "/0/Conv",
+      "mismatched": 132,
+      "elements": 125440000
+    },
+    {
+      "layer": "/2/Conv",
+      "mismatched": 146,
+      "elements": 62720000
+    },
+    {
+      "layer": "/4/Conv",
+      "mismatched": 14,
+      "elements": 15680000
+    },
+    {
+      "layer": "/7/Gemm",
+      "mismatched": 0,
+      "elements": 640000
+    },
+    {
+      "layer": "/9/Gemm",
+      "mismatched": 0,
+      "elements": 100000
+    }
+  ],
+  "golden_machine_checked_images": 100,
+  "predicted_cycles": {
+    "total": 26557,
+    "layers": [
+      {
+        "layer": "/0/Conv",
+        "cycles": 8549
+      },
+      {
+        "layer": "/2/Conv",
+        "cycles": 5080
+      },
+      {
+        "layer": "/4/Conv",
+        "cycles": 2630
+      },
+      {
+        "layer": "/7/Gemm",
+        "cycles": 10101
+      },
+      {
+        "layer": "/9/Gemm",
+        "cycles": 196
+      }
+    ],
+    "macs": 1568640,
+    "macs_issued": 3262464,
+    "config": {
+      "N": 16,
+      "axi_w": 128
+    },
+    "memory_model": {
+      "rd_latency": 8,
+      "rd_gap": 1,
+      "wr_gap": 1,
+      "b_latency": 4
+    }
+  }
+}

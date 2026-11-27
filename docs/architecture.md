@@ -101,7 +101,37 @@ BRAM / EBR / LUTRAM depending on the target.
 Single clock domain in the MVP (AXI and core share `clk_i`); synchronous,
 active-high reset (`rst_i`). See ADR-0002.
 
-## 7. Open decisions (future ADRs)
+## 7. Determinism (core property)
+
+PULSAR has **no data-dependent timing**: no caches, no speculation, no dynamic
+scheduling inside the datapath; every instruction's duration follows from its fields.
+Therefore the compiler predicts the exact number of cycles of every layer and of the
+whole network **before** it runs, and the RTL must hit that number to the cycle
+(ADR-0011). The only external source of variation is DRAM: the prediction holds for a
+given memory timing model (latency, throughput); with a real DDR controller the same
+model gives a bound once its worst-case timing is plugged in. In stage 6 this becomes
+the latency-jitter comparison against Jetson (GPU + OS scheduling).
+
+## 8. Future direction: PULSAR v2 — small LLMs on KV260 (not implemented)
+
+Goal: run small decoder LLMs (Qwen / Llama class, 0.5–3 B parameters, INT4 weights)
+on the KV260. What changes compared with CNNs:
+
+- **GEMV, not GEMM**: one token at a time (M = 1) is weight-bandwidth bound; weights
+  stream from DDR exactly once per token while activations stay on chip — the opposite
+  of the current weight-stationary tiling (ADR-0004 shows M = 1 at 6.3 % utilization).
+- **INT4 weights** dequantized on the fly (group-wise scales), halving DDR traffic per
+  parameter versus INT8.
+- **KV cache in DDR**, growing with the context; attention reads it every token.
+- Main metric becomes **% of DDR bandwidth used** (bytes moved per token vs peak), not
+  array utilization.
+
+Consequences already taken into account: the compiler keeps the dataflow choice per op
+behind a backend interface and tensor formats (INT8 / INT4 + scales) explicit in its IR
+(ADR-0010); stage 5's first priority is a DRAM model with latency and several
+outstanding bursts.
+
+## 9. Open decisions (future ADRs)
 
 | topic                                                 | stage |
 |-------------------------------------------------------|-------|
@@ -110,7 +140,8 @@ active-high reset (`rst_i`). See ADR-0002.
 | Several outstanding AXI bursts and a DRAM model with latency (stage 3 measures with an idealized RAM) | 5 |
 | Separate LOAD and STORE engines if STORE blocks prefetch | 5 |
 | 16-bit requantization multiplier (halves the 66 post-processing DSPs at N = 16) | 5 |
-| GEMV / batch-1 mode for FC and transformer layers (M = 1 is weight-ingest bound, ADR-0004); decide from stage-5 measurements | 5 |
+| GEMV / batch-1 mode for FC and transformer layers (M = 1 is weight-ingest bound, ADR-0004); needed for v2 | 5 |
+| Time-multiplexed requantization for small ECP5 boards (ADR-0008 option E) | 5 |
 | Two INT8 multiplies per DSP48E2 (shared-operand packing, AMD WP487) to halve DSP use | 5 |
 
 ## Prior art
