@@ -20,7 +20,10 @@ never deleted — a reversed decision gets a new ADR with status *Superseded by*
 | 0009 | [Memory system, DMA and double buffering](0009-memory-system-and-dma.md) | Accepted |
 | 0010 | [Compiler architecture and v2 extension points](0010-compiler-architecture.md) | Accepted |
 | 0011 | [Deterministic latency: static prediction checked against RTL](0011-deterministic-latency.md) | Accepted |
+| 0012 | [DDR model, bursts in flight, guaranteed latency bound](0012-ddr-model-and-wcet.md) | Accepted |
+| 0013 | [Time-multiplexed requantization and width tiling](0013-shared-requantization.md) | Accepted |
+| 0014 | [How Fmax, TOPS and TOPS/W are estimated](0014-fmax-and-power-estimates.md) | Accepted |
 
 Candidates (not written yet): GEMV / batch-1 mode and INT8 packing in DSP48E2 (stage 5),
-16-bit or time-multiplexed requantization (stage 5, estimate in ADR-0008), DRAM model
-with latency and outstanding bursts (stage 5).
+16-bit requantization multiplier, accumulate across K tiles inside the array (energy),
+Vivado timing closure on the control paths (stage 6).

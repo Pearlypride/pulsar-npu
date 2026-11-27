@@ -17,8 +17,8 @@
 module pulsar_fetch #(
     parameter int unsigned AXI_DATA_W = 128,
     parameter int unsigned AXI_ADDR_W = 32,
-    parameter int unsigned FETCH_BURST = 4,
-    parameter int unsigned PF_DEPTH = 8
+    parameter int unsigned FETCH_BURST = 8,
+    parameter int unsigned PF_DEPTH = 32
 ) (
     input logic clk_i,
     input logic rst_i,

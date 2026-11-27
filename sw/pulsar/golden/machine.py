@@ -34,7 +34,11 @@ class Machine:
         self.lut = np.zeros(256, np.int64)
         self.acc = np.zeros((cfg.acc_rows, n), np.int64)
         self.obuf = np.zeros((cfg.acc_rows, n), np.int64)
-        self.stats = {"macs": 0, "rows": 0, "insns": 0}
+        # Activity counters for the energy estimate (pulsar.perf.energy): scratchpad row
+        # accesses by kind, DRAM bytes moved.
+        self.stats = {"macs": 0, "rows": 0, "insns": 0, "w_reads": 0, "a_reads": 0,
+                      "acc_reads": 0, "acc_writes": 0, "o_writes": 0, "o_reads": 0,
+                      "spad_writes": 0, "dram_bytes": 0}
 
     # ------------------------------------------------------------------ helpers
     def _check(self, cond: bool, msg: str) -> None:
@@ -58,6 +62,9 @@ class Machine:
     # ------------------------------------------------------------------ instructions
     def load(self, i: Load) -> None:
         n, cfg = self.cfg.n, self.cfg
+        beats = i.seg_count * i.seg_rows * (cfg.p_row_beats if i.buf == Buf.P else 1)
+        self.stats["spad_writes"] += beats
+        self.stats["dram_bytes"] += beats * cfg.beat_bytes
         if i.buf in (Buf.W, Buf.A):
             mem = self.wbuf if i.buf == Buf.W else self.abuf
             for row, addr in self._dma_rows(i, 1):
@@ -77,6 +84,8 @@ class Machine:
 
     def store(self, i: Store) -> None:
         n = self.cfg.n
+        self.stats["o_reads"] += i.seg_count * i.seg_rows
+        self.stats["dram_bytes"] += i.seg_count * i.seg_rows * self.cfg.beat_bytes
         for row, addr in self._dma_rows(i, 1):
             self._check(row < len(self.obuf), f"STORE row {row} out of range")
             self._bytes(addr, n)[:] = self.obuf[row].astype(np.int8).view(np.uint8)
@@ -118,11 +127,17 @@ class Machine:
             self.acc[dst] = res
         self.stats["macs"] += m * n * n
         self.stats["rows"] += m
+        self.stats["w_reads"] += n
+        self.stats["a_reads"] += m
+        self.stats["acc_reads"] += m if c.acc else 0
+        self.stats["acc_writes" if not c.act else "o_writes"] += m
 
     def act(self, i: Act) -> None:
         dst = slice(i.acc_addr, i.acc_addr + i.m)
         self._check(i.acc_addr + i.m <= len(self.acc), "ACT range out of range")
         self.obuf[dst] = self.postproc(self.acc[dst], i.p_addr)
+        self.stats["acc_reads"] += i.m
+        self.stats["o_writes"] += i.m
 
     # ------------------------------------------------------------------ program
     def run(self, program: list[Instruction], max_insns: int = 1_000_000) -> "Machine":

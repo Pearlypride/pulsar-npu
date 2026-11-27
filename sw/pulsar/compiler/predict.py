@@ -10,7 +10,7 @@ the cycle.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ..perf.axi_mem import MemTiming
 from ..perf.cyclesim import SimResult, simulate
@@ -33,6 +33,51 @@ class Prediction:
             us = f" {c / clock_mhz:.2f} |" if clock_mhz else ""
             rows.append(f"| {L.name} | {shape} | {c} | {d} |{us}")
         return "\n".join(rows)
+
+
+@dataclass
+class LatencyBound:
+    """Latency of one inference under a DDR model (ADR-0012)."""
+    ideal: Prediction        # DDR effects removed: the best case of this memory
+    bound: Prediction        # MemTiming.wcet(): guaranteed upper bound (validated)
+    timing: MemTiming
+
+    @property
+    def pessimism(self) -> float:
+        return self.bound.total_cycles / self.ideal.total_cycles
+
+
+def _phase_cycles(args) -> int:
+    words, cfg, timing, prog_addr = args
+    return simulate(words, cfg, timing, prog_addr).counters["cycles"]
+
+
+def latency_bound(cm: CompiledModel, ddr: MemTiming, exhaustive: bool = False,
+                  workers: int | None = None) -> LatencyBound:
+    """Ideal prediction and guaranteed bound under a DDR model.
+
+    fast (default): one run with ``ddr.wcet()`` (every burst misses its row and pays a
+    full refresh; refresh windows also steal bandwidth).
+    exhaustive: the maximum over *every* refresh phase with every burst missing its row
+    — the exact worst case of the DDR model (the only free variable is the refresh phase;
+    all-miss covers unknown bank state and other bus masters). Costs t_refi runs.
+    """
+    import os
+    from concurrent.futures import ProcessPoolExecutor
+    ideal = predict(cm, ddr.ideal())
+    if not exhaustive or not ddr.t_refi:
+        return LatencyBound(ideal, predict(cm, ddr.wcet()), ddr)
+    worst = replace(ddr, all_miss=True)
+    jobs = [(cm.words, cm.cfg, replace(worst, refresh_phase=ph), cm.prog_addr)
+            for ph in range(ddr.t_refi)]
+    import multiprocessing
+    ctx = multiprocessing.get_context("fork")
+    with ProcessPoolExecutor(max_workers=workers or os.cpu_count(), mp_context=ctx) as pool:
+        cyc = list(pool.map(_phase_cycles, jobs, chunksize=16))
+    ph = max(range(len(cyc)), key=cyc.__getitem__)
+    bound = predict(cm, replace(worst, refresh_phase=ph))
+    bound.worst_phase = ph
+    return LatencyBound(ideal, bound, ddr)
 
 
 def predict(cm: CompiledModel, timing: MemTiming | None = None) -> Prediction:

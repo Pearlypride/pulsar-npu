@@ -75,6 +75,8 @@ class LayerPlan:
     whole: bool                       # all weights + params of the layer in one W item
     w_addr: int = 0                   # DRAM: pre-tiled weights
     p_addr: int = 0                   # DRAM: parameter rows
+    tiw: int = 0                      # ABUF row stride of a tile (input columns)
+    full_width: bool = True
     first_insn: int = 0               # program index where the layer's units start
     last_store: int = -1              # program index of the layer's last STORE
 
@@ -139,13 +141,26 @@ class WsConvBackend:
         s, kh, kw = layer.stride, layer.kh, layer.kw
         cbi, cbo = -(-layer.x.c // n), -(-layer.y.c // n)
         oh, ow = layer.y.h, layer.y.w
-        th = oh
-        while th > 1 and (((th - 1) * s + kh) * xin.wp * cbi > self.a_half or th * ow > self.o_half):
-            th -= 1
+        # Tile shape: full width if a band of input rows fits half of ABUF, else the
+        # widest column tile that does (width tiling with a (kw - 1)-column halo).
+        def fits(th_, tw_, cols_in):
+            return (((th_ - 1) * s + kh) * cols_in * cbi <= self.a_half
+                    and th_ * tw_ <= self.o_half and tw_ <= 4095 and th_ <= 4095)
+        th = tw = 0
+        for tw_try in range(ow, 0, -1):
+            cols = xin.wp if tw_try == ow else (tw_try - 1) * s + kw
+            th_try = oh
+            while th_try > 0 and not fits(th_try, tw_try, cols):
+                th_try -= 1
+            if th_try:
+                th, tw = th_try, tw_try
+                break
+        if not th:
+            raise NotImplementedError(f"{layer.name}: does not fit even as a 1x1 output tile")
         tih = (th - 1) * s + kh
-        if tih * xin.wp * cbi > self.a_half or th * ow > self.o_half or ow > 4095:
-            raise NotImplementedError(f"{layer.name}: needs width tiling (not implemented)")
-        tiles = [(oy0, min(th, oh - oy0)) for oy0 in range(0, oh, th)]
+        tiw = xin.wp if tw == ow else (tw - 1) * s + kw     # ABUF row stride of a tile
+        tiles = [(oy0, min(th, oh - oy0), ox0, min(tw, ow - ox0))
+                 for oy0 in range(0, oh, th) for ox0 in range(0, ow, tw)]
         per_pb = kh * kw * cbi
         whole = cbo * per_pb <= self.w_half_tiles and 3 * cbo <= self.p_half
         if whole:
@@ -154,7 +169,8 @@ class WsConvBackend:
             step = self.w_half_tiles
             chunks = [[(pb * per_pb + k, min(step, per_pb - k)) for k in range(0, per_pb, step)]
                       for pb in range(cbo)]
-        return LayerPlan(layer, xin, yout, cbi, cbo, th, tih, tiles, chunks, whole)
+        return LayerPlan(layer, xin, yout, cbi, cbo, th, tih, tiles, chunks, whole, tiw=tiw,
+                         full_width=tw == ow)
 
     # ---------------------------------------------------------------- data
     def _put_layer_data(self, img: DramImage, p: LayerPlan) -> None:
@@ -253,14 +269,22 @@ class WsConvBackend:
             idx = rings["A"][key]
             if idx >= 2:
                 prog.append(Sync(Queue.DMA, wait=True, chan=CH_A))
-            oy0, th = p.tiles[t]
-            rows_in = (th - 1) * p.layer.stride + p.layer.kh
+            oy0, th, ox0, tw = p.tiles[t]
+            s_ = p.layer.stride
+            rows_in = (th - 1) * s_ + p.layer.kh
             base = (idx % 2) * self.a_half
             xb = p.xin
             for cb in range(p.cbi):
-                prog.append(Load(Buf.A, base + cb * p.tih * xb.wp,
-                                 xb.addr + xb.row_index(cb, oy0 * p.layer.stride, 0) * bb,
-                                 seg_rows=rows_in * xb.wp))
+                if p.full_width:
+                    prog.append(Load(Buf.A, base + cb * p.tih * p.tiw,
+                                     xb.addr + xb.row_index(cb, oy0 * s_, 0) * bb,
+                                     seg_rows=rows_in * xb.wp))
+                else:
+                    cols = (tw - 1) * s_ + p.layer.kw
+                    prog.append(Load(Buf.A, base + cb * p.tih * p.tiw,
+                                     xb.addr + xb.row_index(cb, oy0 * s_, ox0 * s_) * bb,
+                                     seg_count=rows_in, seg_rows=cols,
+                                     dram_stride=xb.wp * bb))
             prog.append(Sync(Queue.DMA, signal=True, chan=CH_A))
             produced["A"].add(key)
 
@@ -296,7 +320,8 @@ class WsConvBackend:
                     prog.append(Sync(Queue.COMPUTE, wait=True, chan=CH_O))
                 first_use["O"].add(u["O"])
             L = p.layer
-            oy0, th = p.tiles[u["t"]]
+            oy0, th, ox0, tw = p.tiles[u["t"]]
+            cols = p.tiw if p.full_width else (tw - 1) * L.stride + L.kw   # ABUF row stride
             w_slot = (rings["W"][u["W"]] % 2) * self.w_half
             p_slot = (rings["W"][u["W"]] % 2) * self.p_half + (3 * u["pb"] if p.whole else 0)
             a_slot = (rings["A"][u["A"]] % 2) * self.a_half
@@ -311,9 +336,9 @@ class WsConvBackend:
                 kx, cb = divmod(rem, p.cbi)
                 prog.append(Conv(
                     w_addr=w_slot + (j - item_first) * n,
-                    a_base=a_slot + cb * p.tih * p.xin.wp + ky * p.xin.wp + kx,
-                    a_stride_x=L.stride, a_stride_y=L.stride * p.xin.wp,
-                    m_x=L.y.w, m_y=th, acc_addr=o_slot,
+                    a_base=a_slot + cb * p.tih * p.tiw + ky * cols + kx,
+                    a_stride_x=L.stride, a_stride_y=L.stride * cols,
+                    m_x=tw, m_y=th, acc_addr=o_slot,
                     acc=kk > 0, act=(kk == per_pb - 1), p_addr=p_slot))
             if last_use["W"][u["W"]] == ui and rings["W"][u["W"]] + 2 < len(rings["W"]):
                 prog.append(Sync(Queue.COMPUTE, signal=True, chan=CH_W))
@@ -321,8 +346,8 @@ class WsConvBackend:
                 yb = p.yout
                 prog += [Sync(Queue.COMPUTE, signal=True, chan=CH_O),
                          Sync(Queue.DMA, wait=True, chan=CH_O),
-                         Store(o_slot, yb.addr + yb.row_index(u["pb"], oy0 + yb.pad, yb.pad) * bb,
-                               seg_count=th, seg_rows=L.y.w, dram_stride=yb.wp * bb)]
+                         Store(o_slot, yb.addr + yb.row_index(u["pb"], oy0 + yb.pad, ox0 + yb.pad) * bb,
+                               seg_count=th, seg_rows=tw, dram_stride=yb.wp * bb)]
                 p.last_store = len(prog) - 1
                 if o_idx + 2 < len(rings["O"]):
                     prog.append(Sync(Queue.DMA, signal=True, chan=CH_O))
@@ -331,7 +356,7 @@ class WsConvBackend:
             if ui + 1 == len(units) or units[ui + 1]["li"] != u["li"]:
                 stored_layers.add(u["li"])
         prog.append(End())
-        prog_addr = img.alloc(16 * (len(prog) + 4))   # + prefetch overrun after END
+        prog_addr = img.alloc(16 * (len(prog) + 8))   # + prefetch overrun after END
         img.put(prog_addr, prog.to_bytes())
 
         macs = sum(L.y.h * L.y.w * L.y.c * L.x.c * L.kh * L.kw for L in net.layers)

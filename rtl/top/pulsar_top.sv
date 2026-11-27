@@ -21,7 +21,9 @@ module pulsar_top #(
     parameter int unsigned ABUF_ROWS = 4096,
     parameter int unsigned ACC_ROWS = 1024,
     parameter int unsigned PBUF_ROWS = 192,
-    parameter int unsigned QDEPTH = 8
+    parameter int unsigned QDEPTH = 8,
+    parameter int unsigned DMA_MAX_OUT = 4,  // DMA bursts in flight per direction
+    parameter int unsigned RQ_LANES = N  // requantization lanes (N: one per channel)
 ) (
     input  logic                    clk_i,
     input  logic                    rst_i,
@@ -263,7 +265,8 @@ module pulsar_top #(
   pulsar_dma #(
       .N         (N),
       .AXI_DATA_W(AXI_DATA_W),
-      .AXI_ADDR_W(AXI_ADDR_W)
+      .AXI_ADDR_W(AXI_ADDR_W),
+      .MAX_OUT   (DMA_MAX_OUT)
   ) u_dma (
       .clk_i,
       .rst_i,
@@ -336,9 +339,10 @@ module pulsar_top #(
 
   // ------------------------------------------------------------------ scratchpads
   logic wb_re, ab_re, pb_re, ob_we;
-  logic [ WbAw-1:0] wb_raddr;
-  logic [ AbAw-1:0] ab_raddr;
-  logic [ PbAw-1:0] pb_raddr;
+  logic [N/RQ_LANES-1:0] ob_wmask;
+  logic [WbAw-1:0] wb_raddr;
+  logic [AbAw-1:0] ab_raddr;
+  logic [PbAw-1:0] pb_raddr;
   logic [AccAw-1:0] ob_waddr;
   logic [N*8-1:0] wb_rdata, ab_rdata, ob_wdata;
   logic [N*32-1:0] pb_rdata;
@@ -391,13 +395,14 @@ module pulsar_top #(
 
   pulsar_sram_1r1w #(
       .WIDTH(N * 8),
-      .DEPTH(ACC_ROWS)
+      .DEPTH(ACC_ROWS),
+      .LANES(N / RQ_LANES)
   ) u_obuf (
       .clk_i,
       .we_i   (ob_we),
       .waddr_i(ob_waddr),
       .wdata_i(ob_wdata),
-      .wmask_i(1'b1),
+      .wmask_i(ob_wmask),
       .re_i   (ob_re),
       .raddr_i(ob_raddr[AccAw-1:0]),
       .rdata_o(ob_rdata)
@@ -412,7 +417,8 @@ module pulsar_top #(
       .WBUF_ROWS (WBUF_ROWS),
       .ABUF_ROWS (ABUF_ROWS),
       .ACC_ROWS  (ACC_ROWS),
-      .PBUF_ROWS (PBUF_ROWS)
+      .PBUF_ROWS (PBUF_ROWS),
+      .RQ_LANES  (RQ_LANES)
   ) u_compute (
       .clk_i,
       .rst_i,
@@ -433,6 +439,7 @@ module pulsar_top #(
       .pb_raddr_o       (pb_raddr),
       .pb_rdata_i       (pb_rdata),
       .ob_we_o          (ob_we),
+      .ob_wmask_o       (ob_wmask),
       .ob_waddr_o       (ob_waddr),
       .ob_wdata_o       (ob_wdata),
       .lut_we_i         (sp_we && sp_buf == pulsar_isa_pkg::BufL),

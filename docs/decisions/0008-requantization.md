@@ -1,6 +1,6 @@
 # ADR-0008: Requantization arithmetic
 
-- Status: Accepted
+- Status: Accepted; option E implemented in [ADR-0013](0013-shared-requantization.md)
 - Date: 2026-11-28
 - Stage: 3
 

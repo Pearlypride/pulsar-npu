@@ -30,6 +30,7 @@ module pulsar_compute #(
     parameter int unsigned ABUF_ROWS = 4096,
     parameter int unsigned ACC_ROWS = 1024,
     parameter int unsigned PBUF_ROWS = 192,
+    parameter int unsigned RQ_LANES = N,  // post-processing lanes (ADR-0013)
     localparam int unsigned WbAw = $clog2(WBUF_ROWS),
     localparam int unsigned AbAw = $clog2(ABUF_ROWS),
     localparam int unsigned AccAw = $clog2(ACC_ROWS),
@@ -61,6 +62,7 @@ module pulsar_compute #(
     input logic [N*32-1:0] pb_rdata_i,
     // Output buffer write port.
     output logic ob_we_o,
+    output logic [N/RQ_LANES-1:0] ob_wmask_o,
     output logic [AccAw-1:0] ob_waddr_o,
     output logic [N*8-1:0] ob_wdata_o,
     // Activation LUT writes (from DMA).
@@ -120,7 +122,7 @@ module pulsar_compute #(
   logic [1:0] prm_k_q;
   logic [$clog2(N)-1:0] beat_q;
   logic [WbAw-1:0] wptr_q;
-  logic [23:0] act_i_q, act_m;
+  logic [23:0] act_i_q, act_m, act_m_q;  // act_m_q: registered ACT row count (timing)
 
   // Slot between W-seq and A-seq.
   logic slot_valid_q, slot_bdone_q, slot_acc_q, slot_act_q;
@@ -184,6 +186,7 @@ module pulsar_compute #(
             prm_k_q    <= 2'd0;
             prm_next_q <= F_ACT_RUN;
             act_i_q    <= '0;
+            act_m_q    <= act_m;
             front_q    <= F_PRM;
           end
         end
@@ -205,7 +208,7 @@ module pulsar_compute #(
         end
         F_ACT_RUN: begin
           act_i_q <= act_i_q + 24'd1;
-          if (act_i_q == act_m - 24'd1) front_q <= F_IDLE;
+          if (act_i_q == act_m_q - 24'd1) front_q <= F_IDLE;
         end
         default: front_q <= F_IDLE;
       endcase
@@ -221,7 +224,7 @@ module pulsar_compute #(
                    (front_q == F_SYNC_WAIT && d2c_nz_i[f_chan] && !f_sig) ||
                    (front_q == F_SYNC_DRAIN && drained) ||
                    burst_start ||
-                   (act_inj && act_i_q == act_m - 24'd1);
+                   (act_inj && act_i_q == act_m_q - 24'd1);
   assign d2c_dec_o = front_q == F_SYNC_WAIT && d2c_nz_i[f_chan];
   assign c2d_inc_o = front_q == F_SYNC_DRAIN && drained;
   assign chan_o = f_chan;
@@ -404,12 +407,98 @@ module pulsar_compute #(
       .rdata_o(acc_rdata)
   );
 
-  logic pp_valid;
-  logic [AccAw-1:0] pp_tag;
-  logic [N*8-1:0] pp_row;
+  // ------------------------------------------------------------------ post-processing
+  // RQ_LANES = N: one lane per channel, rows go straight from WB1 into the unit.
+  // RQ_LANES < N (ADR-0013): act rows are parked in a requantization buffer (RQB); a
+  // small engine feeds them group by group (N / RQ_LANES cycles per row) through a
+  // shared unit while the array keeps computing; OBUF is written per group.
+  localparam int unsigned Groups = N / RQ_LANES;
+  localparam int unsigned GW = (Groups > 1) ? $clog2(Groups) : 1;
+
+  logic pp_in_valid, pp_valid, row_done;
+  logic [AccAw-1:0] pp_in_tag, pp_tag;
+  logic [GW-1:0] pp_in_grp, pp_grp;
+  logic [RQ_LANES*32-1:0] pp_in_acc;
+  logic [ RQ_LANES*8-1:0] pp_row;
+
+  if (Groups == 1) begin : g_inline
+    assign pp_in_valid = wb1_valid_q && wb1_act;
+    assign pp_in_tag   = wb1_addr;
+    assign pp_in_grp   = '0;
+    assign pp_in_acc   = wb1_sum;
+    assign row_done    = pp_valid;
+    assign ob_wmask_o  = 1'b1;
+    logic unused_grp;
+    assign unused_grp = &{1'b0, pp_grp};
+  end else begin : g_shared
+    logic rq_empty, rq_full, start, e_busy_q;
+    logic [AccAw-1:0] rq_head, e_addr_q;
+    logic [GW-1:0] e_g_q;
+    logic [$clog2(ACC_ROWS):0] rq_cnt;
+    logic [N*32-1:0] rqb_rdata;
+
+    pulsar_sram_1r1w #(
+        .WIDTH(N * 32),
+        .DEPTH(ACC_ROWS)
+    ) u_rqb (
+        .clk_i,
+        .we_i   (wb1_valid_q && wb1_act),
+        .waddr_i(wb1_addr),
+        .wdata_i(wb1_sum),
+        .wmask_i(1'b1),
+        .re_i   (start),
+        .raddr_i(rq_head),
+        .rdata_o(rqb_rdata)
+    );
+
+    pulsar_fifo #(
+        .WIDTH(AccAw),
+        .DEPTH(ACC_ROWS)
+    ) u_rqq (
+        .clk_i,
+        .rst_i,
+        .flush_i(1'b0),
+        .push_i (wb1_valid_q && wb1_act),
+        .data_i (wb1_addr),
+        .full_o (rq_full),
+        .pop_i  (start),
+        .data_o (rq_head),
+        .empty_o(rq_empty),
+        .count_o(rq_cnt)
+    );
+
+    assign start = !rq_empty && (!e_busy_q || e_g_q == GW'(Groups - 1));
+
+    always_ff @(posedge clk_i) begin
+      if (rst_i) begin
+        e_busy_q <= 1'b0;
+        e_g_q    <= '0;
+      end else if (start) begin
+        e_busy_q <= 1'b1;
+        e_g_q    <= '0;
+      end else if (e_busy_q) begin
+        e_busy_q <= e_g_q != GW'(Groups - 1);
+        e_g_q    <= e_g_q + 1'b1;
+      end
+    end
+    always_ff @(posedge clk_i) begin
+      if (start) e_addr_q <= rq_head;
+    end
+
+    assign pp_in_valid = e_busy_q;
+    assign pp_in_tag   = e_addr_q;
+    assign pp_in_grp   = e_g_q;
+    assign pp_in_acc   = rqb_rdata[e_g_q*RQ_LANES*32+:RQ_LANES*32];
+    assign row_done    = pp_valid && pp_grp == GW'(Groups - 1);
+    assign ob_wmask_o  = Groups'(1) << pp_grp;
+
+    logic unused_rq;
+    assign unused_rq = &{1'b0, rq_full, rq_cnt};
+  end
 
   pulsar_postproc #(
       .N    (N),
+      .LANES(RQ_LANES),
       .TAG_W(AccAw),
       .LUT_W(AXI_DATA_W)
   ) u_post (
@@ -421,17 +510,19 @@ module pulsar_compute #(
       .lut_we_i,
       .lut_row_i,
       .lut_data_i,
-      .in_valid_i (wb1_valid_q && wb1_act),
-      .in_tag_i   (wb1_addr),
-      .in_acc_i   (wb1_sum),
+      .in_valid_i (pp_in_valid),
+      .in_tag_i   (pp_in_tag),
+      .in_grp_i   (pp_in_grp),
+      .in_acc_i   (pp_in_acc),
       .out_valid_o(pp_valid),
       .out_tag_o  (pp_tag),
+      .out_grp_o  (pp_grp),
       .out_row_o  (pp_row)
   );
 
   assign ob_we_o = pp_valid;
   assign ob_waddr_o = pp_tag;
-  assign ob_wdata_o = pp_row;
+  assign ob_wdata_o = {Groups{pp_row}};
 
   // ------------------------------------------------------------------ occupancy
   logic row_in, act_row_in;
@@ -443,8 +534,8 @@ module pulsar_compute #(
       inflight_q     <= '0;
       act_inflight_q <= '0;
     end else begin
-      inflight_q <= inflight_q + 16'(row_in) - 16'(acc_we) - 16'(pp_valid);
-      act_inflight_q <= act_inflight_q + 16'(act_row_in) - 16'(pp_valid);
+      inflight_q <= inflight_q + 16'(row_in) - 16'(acc_we) - 16'(row_done);
+      act_inflight_q <= act_inflight_q + 16'(act_row_in) - 16'(row_done);
     end
   end
 

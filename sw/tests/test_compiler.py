@@ -38,6 +38,7 @@ CFGS = {
     "N4": PulsarConfig(n=4, axi_w=32, wbuf_rows=512, abuf_rows=512, acc_rows=128, pbuf_rows=48),
     "N4-tiny": PulsarConfig(n=4, axi_w=32, wbuf_rows=64, abuf_rows=256, acc_rows=64, pbuf_rows=12),
     "N8": PulsarConfig(n=8, axi_w=64, wbuf_rows=1024, abuf_rows=1024, acc_rows=256, pbuf_rows=48),
+    "N4-narrow": PulsarConfig(n=4, axi_w=32, wbuf_rows=256, abuf_rows=96, acc_rows=32, pbuf_rows=12),
 }
 SHAPES = [(8, 3, 1, 1, "relu"), (12, 3, 2, 1, "relu"), (6, 1, 1, 0, "none"),
           (16, 3, 2, 1, "relu"), (20, None, 1, 0, "relu"), (10, 1, 1, 0, "none")]
@@ -49,6 +50,8 @@ def test_network_on_machine_matches_reference(cfg_name):
     rng = np.random.default_rng(1)
     net = random_net(rng, SHAPES)
     cm = compile_network(net, cfg, dram_size=1 << 20)
+    if cfg_name == "N4-narrow":
+        assert any(not p.full_width for p in cm.plans), "must exercise width tiling"
     if cfg_name == "N4-tiny":
         assert any(not p.whole for p in cm.plans), "tiny config must exercise weight chunking"
         assert any(len(p.tiles) > 1 for p in cm.plans)

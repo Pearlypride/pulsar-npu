@@ -7,11 +7,12 @@ weight-stationary systolic array with on-chip scratchpads, a post-processing
 unit and a small ISA, plus everything around it — RTL, simulator, compiler and
 benchmarks — in one open repository.
 
-> Status: **Stage 4 — ONNX compiler with deterministic latency.** Quantized ONNX models
-> compile to one PULSAR program; MNIST-CNN runs at 98.20 % accuracy (same as ONNX Runtime
-> INT8) in 26 557 cycles per image, and the compiler's static prediction equals the RTL
-> measurement to the cycle for every layer (ADR-0011). ResNet-18 convolutions run layer by
-> layer. Focus: CNN inference on Kria KV260; LLMs on KV260 are the v2 direction.
+> Status: **Stage 5 — DDR, guaranteed latency, small boards.** A DDR model (row misses,
+> refresh) with several bursts in flight runs in RTL and in the compiler's predictor; the
+> compiler reports ideal latency and a guaranteed upper bound, and no RTL run exceeds it.
+> Batch-1 FC (LLM-like) uses 80 % of DDR bandwidth. A time-multiplexed requantization unit
+> lets the whole MNIST-CNN run on a Colorlight i9 (N = 8). Fmax/TOPS/W are estimates
+> ([results](benchmarks/results/efficiency.md)).
 
 ## Goals
 
@@ -70,7 +71,7 @@ Details: [docs/architecture.md](docs/architecture.md) · ISA draft: [docs/isa.md
 | 2     | N×N systolic array, GEMM vs NumPy on random + INT8-corner matrices       | done   |
 | 3     | Scratchpads, DMA, controller, post-proc; executes ISA programs           | done   |
 | 4     | Python compiler: quantized ONNX → PULSAR binary (MNIST-CNN, then ResNet-18) | done |
-| 5     | Cycle-accurate report (cycles, array utilization, memory traffic), power estimate | — |
+| 5     | Cycle-accurate report (cycles, array utilization, memory traffic), power estimate | done |
 | 6     | `benchmarks/REPORT.md`: TOPS/W vs Jetson Orin Nano and Coral Edge TPU    | —      |
 
 Each stage ends with green tests and a commit; the next stage does not start

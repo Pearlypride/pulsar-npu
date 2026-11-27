@@ -29,7 +29,7 @@ COUNTERS = ["cycles", "array_rows", "array_wait_data", "array_wait_drain", "arra
             "dma_busy", "dma_wait_sync", "insns", "prologue", "array_wait_data_steady"]
 
 # Must match the RTL parameters of pulsar_fetch / pulsar_top / pulsar_dma / pulsar_postproc.
-FETCH_BURST, PF_DEPTH, QDEPTH, MAX_BURST, PP_LATENCY = 4, 8, 8, 32, 5
+FETCH_BURST, PF_DEPTH, QDEPTH, MAX_BURST, PP_LATENCY = 8, 32, 8, 32, 5
 
 
 def _f(word: int, lsb: int, width: int) -> int:
@@ -42,9 +42,17 @@ class SimResult:
     dma_pops: list = field(default_factory=list)  # (busy cycle, insn index) leaving DMA queue
     cmp_pops: list = field(default_factory=list)  # (busy cycle, insn index) leaving compute queue
 
+    mem_beats: int = 0                             # AXI data beats moved (R + W)
+
     @property
     def cycles(self) -> int:
         return self.counters["cycles"]
+
+    @property
+    def ddr_utilization(self) -> float:
+        """Fraction of cycles in which the AXI data port moved a beat (R + W share one
+        port's worth of bandwidth in this model)."""
+        return self.mem_beats / self.cycles if self.cycles else 0.0
 
 
 def simulate(words: list[int], cfg: PulsarConfig, timing: MemTiming,
@@ -71,11 +79,13 @@ def simulate(words: list[int], cfg: PulsarConfig, timing: MemTiming,
     d2c, c2d = [0] * 4, [0] * 4
     # DMA queue executor and engine
     dq = "IDLE"
-    ds = "IDLE"
+    ds, ag = "IDLE", "SEG"
     d_store, d_buf = False, 0
     d_segleft = d_segrows = d_stride = d_seg_addr = d_cur = 0
-    d_beats_left = d_blen = d_wleft = d_rdleft = 0
+    d_beats_left = d_out = d_rd_left = d_wcnt = 0
     d_rd_pend, d_fifo = False, 0
+    d_wl: deque = deque()
+    max_out = cfg.dma_outstanding
     # compute
     front, prm_next, prm_k, beat_w, act_i = "IDLE", "IDLE", 0, 0, 0
     slot = None
@@ -83,7 +93,10 @@ def simulate(words: list[int], cfg: PulsarConfig, timing: MemTiming,
     inflight = act_inflight = 0
     arr_pipe: deque = deque([None] * (2 * n))   # act flag of rows on their way to WB0
     wb1 = None
-    pp_pipe: deque = deque([False] * PP_LATENCY)
+    pp_pipe: deque = deque([None] * PP_LATENCY)  # group index of the value in each stage
+    groups = n // cfg.rq_lanes if cfg.rq_lanes else 1
+    rq_q = 0                                     # rows waiting in the requantization FIFO
+    e_busy, e_g = False, 0
     seen_row = False
 
     while run:
@@ -134,13 +147,18 @@ def simulate(words: list[int], cfg: PulsarConfig, timing: MemTiming,
         row_beats = p_beats if (not d_store and d_buf == 2) else 1
         to_4k = (4096 - d_cur % 4096) // bb
         blen_next = min(d_beats_left, MAX_BURST, to_4k)
-        ob_re = ds == "WDATA" and d_rdleft != 0 and d_fifo + int(d_rd_pend) < 4
-        w_valid = ds == "WDATA" and d_fifo > 0
+        issue_ok = ds == "RUN" and ag == "ISSUE" and d_beats_left != 0 and d_out < max_out
+        d_arvalid = issue_ok and not d_store
+        d_ar_fire = d_arvalid and not f_arvalid
+        d_aw_fire = issue_ok and d_store
+        ob_re = ds == "RUN" and d_store and d_rd_left != 0 and d_fifo + int(d_rd_pend) < 4
+        w_valid = ds == "RUN" and d_store and d_fifo > 0 and bool(d_wl)
         w_fire = w_valid and mo.wready
-        d_arvalid = ds == "ADDR" and not d_store and d_beats_left != 0
-        d_awvalid = ds == "ADDR" and d_store and d_beats_left != 0
-        d_arready = not f_arvalid
-        d_rvalid = mo.rvalid and mo.rid == 0
+        w_last = bool(d_wl) and d_wcnt + 1 == d_wl[0]
+        r_fire = ds == "RUN" and not d_store and mo.rvalid and mo.rid == 0
+        r_done = r_fire and mo.rlast
+        b_fire = ds == "RUN" and d_store and mo.bvalid
+        d_done = ds == "RUN" and ag == "DONE" and d_out == 0 and (not d_store or not d_wl)
 
         # compute
         q_valid = bool(cmpq)
@@ -177,8 +195,15 @@ def simulate(words: list[int], cfg: PulsarConfig, timing: MemTiming,
         arr = arr_pipe[0]
         wb0 = arr if arr is not None else (True if act_inj else None)
         acc_we = wb1 is not None and not wb1
-        pp_in = wb1 is not None and wb1
-        pp_valid = pp_pipe[0]
+        wb1_act = wb1 is not None and wb1
+        if groups == 1:
+            pp_in = 0 if wb1_act else None
+            e_start = False
+        else:
+            e_start = rq_q > 0 and (not e_busy or e_g == groups - 1)
+            pp_in = e_g if e_busy else None
+        pp_valid = pp_pipe[0] is not None
+        row_done = pp_valid and pp_pipe[0] == groups - 1
 
         all_idle = not dmaq and dq_idle and not dma_busy and not cmpq and cmp_idle
         finish = run and end and not out and all_idle
@@ -204,9 +229,9 @@ def simulate(words: list[int], cfg: PulsarConfig, timing: MemTiming,
             arvalid=f_arvalid or d_arvalid, arid=1 if f_arvalid else 0,
             araddr=pc if f_arvalid else d_cur,
             arlen=(k_next * beats_per_insn - 1) if f_arvalid else (blen_next - 1),
-            rready=out if mo.rid == 1 else ds == "RDATA",
-            awvalid=d_awvalid, awaddr=d_cur, awlen=blen_next - 1,
-            wvalid=w_valid, bready=ds == "BRESP"))
+            rready=out if mo.rid == 1 else (ds == "RUN" and not d_store),
+            awvalid=d_aw_fire, awaddr=d_cur, awlen=blen_next - 1,
+            wvalid=w_valid, bready=ds == "RUN" and d_store))
 
         # ============================ registers ============================
         # semaphores
@@ -270,45 +295,42 @@ def simulate(words: list[int], cfg: PulsarConfig, timing: MemTiming,
         # DMA engine
         d_fifo += int(d_rd_pend) - int(w_fire)
         d_rd_pend = ob_re
+        d_out += int(d_ar_fire or d_aw_fire) - int(r_done or b_fire)
+        if w_fire:
+            d_wcnt = 0 if w_last else d_wcnt + 1
+            if w_last:
+                d_wl.popleft()
+        if d_aw_fire:
+            d_wl.append(blen_next)
+        if ob_re:
+            d_rd_left -= 1
+        ds_run = ds == "RUN"
         if ds == "IDLE":
             if dma_cmd_valid:
                 d_store = (dma_head & 0xF) == Op.STORE
                 d_buf = _f(dma_head, 4, 3)
                 d_seg_addr, d_segleft = _f(dma_head, 24, 32), _f(dma_head, 56, 16)
                 d_segrows, d_stride = _f(dma_head, 72, 16), _f(dma_head, 88, 32)
-                ds = "SEG"
-        elif ds == "SEG":
-            if d_segleft == 0:
-                ds = "IDLE"
-            else:
-                d_cur = d_seg_addr
-                d_beats_left = d_segrows * row_beats
-                ds = "ADDR"
-        elif ds == "ADDR":
-            if d_beats_left == 0:
-                d_segleft -= 1
-                d_seg_addr += d_stride
-                ds = "SEG"
-            elif d_store or d_arready:
-                d_blen = d_wleft = d_rdleft = blen_next
-                ds = "WDATA" if d_store else "RDATA"
-        elif ds == "RDATA":
-            if d_rvalid and mo.rlast:
-                d_beats_left -= d_blen
-                d_cur += d_blen * bb
-                ds = "ADDR"
-        elif ds == "WDATA":
-            if ob_re:
-                d_rdleft -= 1
-            if w_fire:
-                d_wleft -= 1
-                if d_wleft == 0:
-                    ds = "BRESP"
-        elif ds == "BRESP":
-            if mo.bvalid:
-                d_beats_left -= d_blen
-                d_cur += d_blen * bb
-                ds = "ADDR"
+                d_rd_left = d_segleft * d_segrows
+                ag, ds = "SEG", "RUN"
+        elif d_done:
+            ds = "IDLE"
+        if ds_run:
+            if ag == "SEG":
+                if d_segleft == 0:
+                    ag = "DONE"
+                else:
+                    d_cur = d_seg_addr
+                    d_beats_left = d_segrows * row_beats
+                    ag = "ISSUE"
+            elif ag == "ISSUE":
+                if d_beats_left == 0:
+                    d_segleft -= 1
+                    d_seg_addr += d_stride
+                    ag = "SEG"
+                elif d_ar_fire or d_aw_fire:
+                    d_beats_left -= blen_next
+                    d_cur += blen_next * bb
 
         # compute front
         nf = front
@@ -371,8 +393,14 @@ def simulate(words: list[int], cfg: PulsarConfig, timing: MemTiming,
                 as_x += 1
 
         # occupancy and pipelines
-        inflight += int(p_row or act_inj) - int(acc_we) - int(pp_valid)
-        act_inflight += int((p_row and as_act_now) or act_inj) - int(pp_valid)
+        inflight += int(p_row or act_inj) - int(acc_we) - int(row_done)
+        act_inflight += int((p_row and as_act_now) or act_inj) - int(row_done)
+        if groups > 1:
+            rq_q += int(wb1_act) - int(e_start)
+            if e_start:
+                e_busy, e_g = True, 0
+            elif e_busy:
+                e_busy, e_g = e_g != groups - 1, e_g + 1
         arr_pipe.popleft()
         arr_pipe.append(as_act_now if p_row else None)
         pp_pipe.popleft()
@@ -381,4 +409,5 @@ def simulate(words: list[int], cfg: PulsarConfig, timing: MemTiming,
         if p_row:
             seen_row = True
         front, slot = nf, new_slot
+    res.mem_beats = mem.beats
     return res

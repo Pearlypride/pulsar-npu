@@ -135,13 +135,13 @@ outstanding bursts.
 
 | topic                                                 | stage |
 |-------------------------------------------------------|-------|
-| Width tiling and weight streaming for layers that exceed ABUF / WBUF (compiler) | 4 |
-| Mismatch rate of the requantization vs ONNX Runtime on real models | 4 |
-| Several outstanding AXI bursts and a DRAM model with latency (stage 3 measures with an idealized RAM) | 5 |
+| MaxPool and the residual Add in hardware (host fallbacks today; needed for full ResNet-18 on chip) | 6+ |
+| Deeper prefetch of the next layer's weights (today: one unit of lookahead, ADR-0010), to shrink the prologue | 6+ |
+| Instruction-stream starvation for GEMV: in-order DDR serves the fetch behind every DMA burst in flight (stage 5: 8 bursts in flight is slower than 4). Options: memory QoS / separate instruction path, compressed GEMV instructions | v2 |
+| Formal proof of timing monotonicity (the WCET bound is validated, not proven; ADR-0012) | v2 |
 | Separate LOAD and STORE engines if STORE blocks prefetch | 5 |
 | 16-bit requantization multiplier (halves the 66 post-processing DSPs at N = 16) | 5 |
 | GEMV / batch-1 mode for FC and transformer layers (M = 1 is weight-ingest bound, ADR-0004); needed for v2 | 5 |
-| Time-multiplexed requantization for small ECP5 boards (ADR-0008 option E) | 5 |
 | Two INT8 multiplies per DSP48E2 (shared-operand packing, AMD WP487) to halve DSP use | 5 |
 
 ## Prior art

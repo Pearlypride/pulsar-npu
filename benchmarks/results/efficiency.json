@@ -1,0 +1,92 @@
+{
+  "rows": [
+    {
+      "name": "MNIST-CNN",
+      "macs": 1568640,
+      "cycles_ideal": 24624,
+      "cycles_ddr": 26104,
+      "stats": {
+        "macs": 3262464,
+        "rows": 12744,
+        "insns": 673,
+        "w_reads": 7488,
+        "a_reads": 12744,
+        "acc_reads": 11465,
+        "acc_writes": 11465,
+        "o_writes": 1279,
+        "o_reads": 1279,
+        "spad_writes": 10020,
+        "dram_bytes": 180784
+      },
+      "energy_uj": {
+        "optimistic": 54.00970832,
+        "pessimistic": 142.19394880000002
+      },
+      "dram_uj": {
+        "optimistic": 29.3774,
+        "pessimistic": 58.7548
+      }
+    },
+    {
+      "name": "ResNet-18 convolutions (21 layers, sum)",
+      "macs": 1814073344,
+      "cycles_ideal": 9759781,
+      "cycles_ddr": 9928464,
+      "energy_uj": {
+        "optimistic": 24343.726336159998,
+        "pessimistic": 72190.79813440001
+      },
+      "dram_uj": {
+        "optimistic": 7226.385399999999,
+        "pessimistic": 14452.770799999998
+      }
+    }
+  ],
+  "ecp5": [
+    {
+      "device": "LFE5U-45F",
+      "params": {
+        "N": "8",
+        "AXI_DATA_W": "64",
+        "WBUF_ROWS": "512",
+        "ABUF_ROWS": "2048",
+        "ACC_ROWS": "256",
+        "PBUF_ROWS": "48",
+        "RQ_LANES": "1"
+      },
+      "rc": 0,
+      "fmax_mhz": 46.77,
+      "utilisation": {
+        "TRELLIS_IO": "0/    203",
+        "DCCA": "0/     56",
+        "DP16KD": "29/    108",
+        "MULT18X18D": "71/     72",
+        "ALU54B": "0/     36",
+        "EHXPLLL": "0/      4",
+        "EXTREFB": "0/      2",
+        "PCSCLKDIV": "0/      2",
+        "IOLOGIC": "0/    160",
+        "SIOLOGIC": "0/     85",
+        "GSR": "0/      1",
+        "JTAGG": "0/      1",
+        "OSCG": "0/      1",
+        "SEDGA": "0/      1",
+        "DTR": "0/      1",
+        "USRMCLK": "0/      1",
+        "CLKDIVF": "0/      4",
+        "ECLKSYNCB": "0/     10",
+        "DLLDELD": "0/      8",
+        "DDRDLL": "0/      4",
+        "DQSBUFM": "0/     10",
+        "TRELLIS_ECLKBUF": "0/      8",
+        "ECLKBRIDGECS": "0/      2",
+        "DCSC": "0/      2",
+        "GND": "1/      1",
+        "TRELLIS_FF": "8860/  43848",
+        "VCC": "1/      1",
+        "TRELLIS_COMB": "11115/  43848",
+        "TRELLIS_RAMW": "365/   5481"
+      }
+    }
+  ]
+}

@@ -19,7 +19,10 @@ cocotb tests:
   perf_conv         KV260-like layer, nbuf 1 vs 2 x DRAM throughput; writes perf.json
   network_random    compiled multi-layer network: per-layer latency predicted vs measured
   network_mnist     MNIST CNN from ONNX (if built locally): logits, cycles per layer
-  resnet_layers     three ResNet-18 convolutions (if built locally), exact latency
+  resnet_layers     three ResNet-18 convolutions (if built locally, N = 16), exact latency
+  ddr_wcet          KV260 DDR model at random refresh phases: exact, and <= latency bound
+  mnist_latency     MNIST back to back on DDR for the latency histogram (opt-in)
+  gemv_bandwidth    batch-1 FC 64N x 64N: DDR utilization
 
 Every run also checks determinism: all 10 CSR performance counters and the cycle of
 every queue pop must equal the prediction of pulsar.perf.cyclesim (ADR-0011).
@@ -27,6 +30,7 @@ every queue pop must equal the prediction of pulsar.perf.cyclesim (ADR-0011).
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 import cocotb
 import numpy as np
@@ -56,7 +60,10 @@ def cfg_from_env() -> PulsarConfig:
                         wbuf_rows=simlib.param("WBUF_ROWS", 1024),
                         abuf_rows=simlib.param("ABUF_ROWS", 4096),
                         acc_rows=simlib.param("ACC_ROWS", 1024),
-                        pbuf_rows=simlib.param("PBUF_ROWS", 192))
+                        pbuf_rows=simlib.param("PBUF_ROWS", 192),
+                        dma_outstanding=simlib.param("DMA_MAX_OUT", 4),
+                        rq_lanes=(0 if simlib.param("RQ_LANES", 0) in (0, simlib.param("N", 16))
+                                  else simlib.param("RQ_LANES", 0)))
 
 
 class TopTB:
@@ -128,6 +135,8 @@ class TopTB:
                         f"{ch} burst {addr:#x}+{beats} beats crosses 4 KiB"
                     self.bursts[ch] += 1
             if v("u_fetch.run_q"):
+                if self.trace["start"] is None:
+                    self.trace["start"] = self.mem.cycle
                 self.trace["busy"] += 1
                 t = self.trace["busy"]
                 if v("u_dmaq_exec.q_pop_o"):
@@ -143,9 +152,12 @@ class TopTB:
         """Run a DRAM image whose program starts at prog_addr. Checks that every CSR
         counter and both queue traces equal the static prediction; returns
         (perf, final DRAM, prediction, measured trace)."""
-        self.mem.data[:len(image)] = bytes(np.asarray(image, np.uint8))
-        predicted = simulate(words, self.cfg, self.timing, prog_addr)
-        self.trace = {"busy": 0, "dma": [], "cmp": []}
+        data = self.mem.data
+        data[:len(image)] = bytes(np.asarray(image, np.uint8))
+        # Fresh memory state (no open rows, nothing pending); keep the cycle counter so
+        # the refresh phase can be aligned with the program start below.
+        self.mem = DetAxiMem(self.timing, self.cfg.beat_bytes, data, cycle=self.mem.cycle)
+        self.trace = {"busy": 0, "dma": [], "cmp": [], "start": None}
         await self.axil.write_dword(CSR_PROG, prog_addr)
         await self.axil.write_dword(CSR_CTRL, 0b11)  # start + irq enable
         for _ in range(timeout_cycles // 64):
@@ -159,6 +171,11 @@ class TopTB:
         perf = {name: await self.axil.read_dword(0x10 + 4 * i) for i, name in enumerate(COUNTERS)}
         await self.axil.write_dword(CSR_STATUS, 0b010)  # clear DONE
 
+        # The model starts counting at the first busy cycle; align the refresh phase.
+        t = self.timing
+        if t.t_refi:
+            t = replace(t, refresh_phase=(t.refresh_phase + self.trace["start"]) % t.t_refi)
+        predicted = simulate(words, self.cfg, t, prog_addr)
         # Determinism: the compiler-side model predicted every counter and every queue pop.
         assert perf == predicted.counters, f"measured {perf} != predicted {predicted.counters}"
         assert self.trace["dma"] == [t for t, _ in predicted.dma_pops], "DMA-queue trace differs"
@@ -169,7 +186,7 @@ class TopTB:
     async def run_program(self, lp: LayerProgram) -> dict:
         img = lp.dram
         prog = lp.program.to_bytes()
-        p_addr = img.alloc(len(prog) + 16 * 4)  # + prefetch overrun after END
+        p_addr = img.alloc(len(prog) + 16 * 8)  # + prefetch overrun after END
         img.put(p_addr, prog)
         perf, dram, _, _ = await self.run_raw(img.data, [encode(i) for i in lp.program], p_addr)
         golden = Machine(self.cfg, img.data).run(lp.program).dram
@@ -421,7 +438,7 @@ async def resnet_layers(dut):
     prediction. Skipped when benchmarks/models/resnet18_int8.onnx has not been built."""
     from pathlib import Path
     model = Path(simlib.ROOT) / "benchmarks" / "models" / "resnet18_int8.onnx"
-    if not model.exists() or simlib.param("RESNET_LAYERS", 1) == 0:
+    if not model.exists() or simlib.param("RESNET_LAYERS", 1) == 0 or tb_cfg_n() != 16:
         dut._log.info("resnet_layers: model not built, skipping (run benchmarks/models/resnet18.py)")
         return
     from pulsar.compiler.ir import Network
@@ -444,6 +461,98 @@ async def resnet_layers(dut):
         json.dump(results, f, indent=2)
 
 
+@cocotb.test()
+async def ddr_wcet(dut):
+    """KV260 DDR model (refresh + row misses) at random refresh phases: the run must
+    equal the phase-aligned prediction exactly and never exceed the latency bound."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(simlib.ROOT) / "sw" / "tests"))
+    from test_compiler import SHAPES, random_net
+    from pulsar.perf.axi_mem import KV260_DDR
+    tb = TopTB(dut)
+    await tb.start(1 << 21, KV260_DDR)
+    cm = compile_network(random_net(np.random.default_rng(5), SHAPES), tb.cfg, dram_size=1 << 21)
+    ideal = simulate(cm.words, tb.cfg, KV260_DDR.ideal(), cm.prog_addr).cycles
+    bound = simulate(cm.words, tb.cfg, KV260_DDR.wcet(), cm.prog_addr).cycles
+    seen = []
+    for k in range(4):
+        tb.set_timing(replace(KV260_DDR, refresh_phase=int(tb.rng.integers(0, KV260_DDR.t_refi))))
+        xq = tb.rng.integers(-128, 128, (cm.net.input.h, cm.net.input.w, cm.net.input.c))
+        perf, _, _ = await tb.run_compiled(cm, xq, f"ddr#{k}")
+        assert ideal <= perf["cycles"] <= bound, (ideal, perf["cycles"], bound)
+        seen.append(perf["cycles"])
+    dut._log.info("DDR: ideal %d, measured %d..%d, fast bound %d (%.2fx of worst measured)",
+                  ideal, min(seen), max(seen), bound, bound / max(seen))
+
+
+@cocotb.test()
+async def mnist_latency(dut):
+    """MNIST images back to back on the KV260 DDR model (the refresh phase drifts
+    naturally between runs). Writes mnist_latency.json; MNIST_LATENCY_IMAGES (default 0)."""
+    import gzip
+    from pathlib import Path
+    count = simlib.param("MNIST_LATENCY_IMAGES", 0)
+    model = Path(simlib.ROOT) / "benchmarks" / "models" / "mnist_cnn_int8.onnx"
+    data = Path(simlib.ROOT) / "benchmarks" / "data" / "mnist" / "t10k-images-idx3-ubyte.gz"
+    if count == 0 or not model.exists():
+        dut._log.info("mnist_latency: skipped (set MNIST_LATENCY_IMAGES and build the model)")
+        return
+    from pulsar.compiler.onnx_frontend import load_qdq
+    from pulsar.perf.axi_mem import KV260_DDR
+    tb = TopTB(dut)
+    await tb.start(1 << 21, KV260_DDR)
+    net = load_qdq(str(model), "mnist")
+    cm = compile_network(net, tb.cfg, dram_size=1 << 21)
+    bound = simulate(cm.words, tb.cfg, KV260_DDR.wcet(), cm.prog_addr).cycles
+    imgs = np.frombuffer(gzip.open(data).read(), np.uint8, offset=16).reshape(-1, 28, 28, 1)
+    out = []
+    for k in range(count):
+        xq = net.input.quantize(imgs[k].astype(np.float32) / 255.0)
+        image = cm.image_with_input(xq)
+        perf, dram, _, trace = await tb.run_raw(image, cm.words, cm.prog_addr)
+        assert perf["cycles"] <= bound
+        if k % 50 == 0:  # full output check on a subset (each run is already cycle-checked)
+            ref = network_reference(net, xq)
+            assert np.array_equal(cm.read_tensor(dram), ref)
+        out.append({"image": k, "cycles": perf["cycles"], "start_cycle": trace["start"],
+                    "pred": int(cm.read_tensor(dram).reshape(-1).argmax())})
+    with open("mnist_latency.json", "w") as f:
+        json.dump({"timing": vars(KV260_DDR), "fast_bound": bound, "runs": out}, f)
+
+
+@cocotb.test()
+async def gemv_bandwidth(dut):
+    """Batch-1 fully-connected layer 1024 -> 1024 (the LLM-like case): weights stream
+    from DDR once; reports DDR utilization (beats per cycle)."""
+    from pulsar.compiler.ir import ConvLayer, Network, TensorSpec
+    from pulsar.perf.axi_mem import KV260_DDR
+    tb = TopTB(dut)
+    k = p = 64 * tb.cfg.n
+    await tb.start(1 << 22, KV260_DDR)
+    r = tb.rng
+    x = TensorSpec("x", 1, 1, k, 0.02, 0)
+    y = TensorSpec("y", 1, 1, p, 0.05, 0)
+    L = ConvLayer("fc", x, y, r.integers(-127, 128, (1, 1, k, p)), np.full(p, 1e-4),
+                  r.integers(-1000, 1000, p))
+    cm = compile_network(Network("gemv", [L]), tb.cfg, dram_size=1 << 22)
+    xq = r.integers(-128, 128, (1, 1, k))
+    image = cm.image_with_input(xq)
+    perf, dram, pred, _ = await tb.run_raw(image, cm.words, cm.prog_addr)
+    assert np.array_equal(cm.read_tensor(dram), network_reference(cm.net, xq))
+    util = pred.ddr_utilization
+    dut._log.info("GEMV %dx%d, %d bursts in flight: %d cycles, DDR utilization %.1f%%",
+                  k, p, tb.cfg.dma_outstanding, perf["cycles"], 100 * util)
+    with open("gemv_bandwidth.json", "w") as f:
+        json.dump({"k": k, "p": p, "outstanding": tb.cfg.dma_outstanding,
+                   "cycles": perf["cycles"], "ddr_utilization": util,
+                   "weight_bytes": k * p}, f)
+
+
+def tb_cfg_n() -> int:
+    return simlib.param("N", 16)
+
+
 def tb_skip_mnist() -> bool:
     return simlib.param("MNIST_IMAGES", 4) == 0
 
@@ -452,9 +561,29 @@ TOP_CONFIGS = {
     "N4": PulsarConfig(n=4, axi_w=32, wbuf_rows=512, abuf_rows=512, acc_rows=128, pbuf_rows=48),
     "N8": PulsarConfig(n=8, axi_w=64, wbuf_rows=1024, abuf_rows=1024, acc_rows=256, pbuf_rows=48),
     "N16": PulsarConfig(),  # KV260 default configuration
+    # Colorlight i9 (LFE5U-45F): one shared requantization lane (ADR-0013)
+    "N8-i9": PulsarConfig(n=8, axi_w=64, wbuf_rows=512, abuf_rows=2048, acc_rows=256,
+                          pbuf_rows=48, rq_lanes=1),
 }
 
 
-@pytest.mark.parametrize("name", list(TOP_CONFIGS))
+# Extra configuration that only re-runs the bandwidth test (validates the model at
+# another DMA_MAX_OUT).
+EXTRA = {"N16-out1": (PulsarConfig(dma_outstanding=1), ["gemv_bandwidth", "network_random"])}
+
+
+@pytest.mark.parametrize("name", list(TOP_CONFIGS) + list(EXTRA))
 def test_top(name):
-    simlib.run("pulsar_top", "test_top", TOP_CONFIGS[name].rtl_params(), block="top")
+    cfg, cases = (TOP_CONFIGS[name], None) if name in TOP_CONFIGS else EXTRA[name]
+    simlib.run("pulsar_top", "test_top", cfg.rtl_params(), block="top", testcase=cases)
+
+
+def test_mnist_latency():
+    """Opt-in (MNIST_LATENCY_IMAGES=<n>): n MNIST images back to back on the KV260 DDR
+    model for the latency histogram (benchmarks/mnist_latency.py)."""
+    import os
+    n = int(os.environ.get("MNIST_LATENCY_IMAGES", "0"))
+    if n == 0:
+        pytest.skip("set MNIST_LATENCY_IMAGES to run")
+    simlib.run("pulsar_top", "test_top", PulsarConfig().rtl_params(), block="top-latency",
+               testcase="mnist_latency", extra_env={"PULSAR_P_MNIST_LATENCY_IMAGES": str(n)})

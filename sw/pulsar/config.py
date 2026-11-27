@@ -23,6 +23,9 @@ class PulsarConfig:
     abuf_rows: int = 4096    # activation scratchpad rows (N x INT8 each)
     acc_rows: int = 1024     # accumulator rows (N x INT32); output buffer has the same depth
     pbuf_rows: int = 192     # post-processing parameter rows (N x 32 bit); 3 rows per set
+    dma_outstanding: int = 4  # DMA bursts in flight per direction (ADR-0012)
+    rq_lanes: int = 0        # requantization lanes; 0 = N (one per channel), else shared
+                             # time-multiplexed unit with rq_lanes lanes (ADR-0013)
 
     def __post_init__(self) -> None:
         if self.axi_w & (self.axi_w - 1) or self.axi_w < self.n * IN_W:
@@ -31,6 +34,8 @@ class PulsarConfig:
             raise ValueError("N*32 must be a multiple of axi_w (parameter rows)")
         if 256 % (self.axi_w // 8):
             raise ValueError("axi_w/8 must divide 256 (activation LUT rows)")
+        if self.rq_lanes and (self.rq_lanes >= self.n or self.n % self.rq_lanes):
+            raise ValueError("rq_lanes must be 0 or a proper divisor of N")
 
     @property
     def beat_bytes(self) -> int:
@@ -48,4 +53,5 @@ class PulsarConfig:
     def rtl_params(self) -> dict[str, int]:
         return {"N": self.n, "AXI_DATA_W": self.axi_w, "WBUF_ROWS": self.wbuf_rows,
                 "ABUF_ROWS": self.abuf_rows, "ACC_ROWS": self.acc_rows,
-                "PBUF_ROWS": self.pbuf_rows}
+                "PBUF_ROWS": self.pbuf_rows, "DMA_MAX_OUT": self.dma_outstanding,
+                "RQ_LANES": self.rq_lanes or self.n}

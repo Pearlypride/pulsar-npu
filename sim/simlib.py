@@ -36,7 +36,8 @@ def get_seed() -> int:
 
 
 def run(toplevel: str, test_module: str, parameters: dict[str, int], *,
-        block: str, extra_env: dict[str, str] | None = None) -> None:
+        block: str, extra_env: dict[str, str] | None = None,
+        testcase: str | list[str] | None = None) -> None:
     """Build ``toplevel`` with ``parameters`` and run cocotb tests from ``test_module``.
 
     Every parameter is also exported as ``PULSAR_P_<NAME>`` so the cocotb module
@@ -71,6 +72,7 @@ def run(toplevel: str, test_module: str, parameters: dict[str, int], *,
         test_dir=build_dir,
         extra_env=env,
         seed=seed,
+        testcase=testcase,
         plusargs=["+verilator+rand+reset+2", f"+verilator+seed+{seed % (2**31 - 1) + 1}"],
     )
 

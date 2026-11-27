@@ -61,7 +61,7 @@ SYNTH_FILELIST ?= $(ROOT)/rtl/pulsar.f
 SV_SRCS := $(sort $(shell find $(ROOT)/rtl -type f \( -name '*.sv' -o -name '*.svh' \) 2>/dev/null))
 
 
-.PHONY: models bench
+.PHONY: models bench latency
 .PHONY: help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
         test test-sw test-rtl synth ci clean distclean
 
@@ -137,6 +137,11 @@ models: ## Build MNIST-CNN and ResNet-18 INT8 models (downloads data/weights; ne
 bench: ## Stage-4 benchmark reports (benchmarks/results/*.md); needs `make models`
 	$(PYTHON) $(ROOT)/benchmarks/mnist_eval.py
 	$(PYTHON) $(ROOT)/benchmarks/resnet18_eval.py
+	$(PYTHON) $(ROOT)/benchmarks/efficiency.py
+
+latency: ## MNIST latency histogram: 1000 RTL runs on the DDR model (~30 min)
+	MNIST_LATENCY_IMAGES=1000 $(PYTEST) $(ROOT)/sim/top/test_top.py::test_mnist_latency -q
+	$(PYTHON) $(ROOT)/benchmarks/mnist_latency.py
 
 clean: ## Remove build outputs
 	rm -rf $(BUILD_DIR) $(ROOT)/.pytest_cache

@@ -44,7 +44,7 @@ class TB:
     async def start(self):
         d = self.dut
         Clock(d.clk_i, 10, unit="ns").start(start_high=False)
-        for s in ("prm_we_i", "lut_we_i", "in_valid_i"):
+        for s in ("prm_we_i", "lut_we_i", "in_valid_i", "in_grp_i"):
             getattr(d, s).value = 0
         d.rst_i.value = 1
         await FallingEdge(d.clk_i)
