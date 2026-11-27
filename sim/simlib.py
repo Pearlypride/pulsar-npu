@@ -42,7 +42,10 @@ def run(toplevel: str, test_module: str, parameters: dict[str, int], *,
     Every parameter is also exported as ``PULSAR_P_<NAME>`` so the cocotb module
     sees the same values the RTL was elaborated with.
     """
-    from cocotb_tools.runner import get_runner
+    import cocotb_tools.runner as cocotb_runner
+
+    # Bound C++ compile parallelism per test (pytest-xdist runs several tests at once).
+    cocotb_runner.MAX_PARALLEL_BUILD_JOBS = int(os.environ.get("PULSAR_BUILD_JOBS", "2"))
 
     tag = "_".join(f"{k}{v}" for k, v in parameters.items()) or "default"
     build_dir = BUILD_ROOT / block / tag
@@ -51,7 +54,7 @@ def run(toplevel: str, test_module: str, parameters: dict[str, int], *,
     env["PULSAR_SEED"] = str(seed)
     env.update(extra_env or {})
 
-    runner = get_runner("verilator")
+    runner = cocotb_runner.get_runner("verilator")
     runner.build(
         sources=rtl_sources(),
         hdl_toplevel=toplevel,

@@ -1,6 +1,7 @@
 # ADR-0003: PE weight double-buffering with a flip token
 
-- Status: Accepted
+- Status: Accepted; preload path amended by [ADR-0004](0004-column-skewed-drop-off-preload.md)
+  (the shift chain and the `M ≥ 3N − 2` rule below are superseded; the flip token stays)
 - Date: 2026-11-27
 - Stage: 1
 

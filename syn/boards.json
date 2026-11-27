@@ -1,0 +1,34 @@
+{
+  "_comment": "Programmable-logic capacity of candidate boards. BRAM18 counts 18 Kb block-RAM halves (one RAMB36 = 2). Every number is cited; see 'source'.",
+  "arty_a7_100t": {
+    "name": "Arty A7-100T",
+    "device": "XC7A100T",
+    "target": "xilinx",
+    "LUT": 63400,
+    "FF": 126800,
+    "DSP": 240,
+    "BRAM18": 270,
+    "source": "AMD DS180 (7 Series FPGAs Overview), XC7A100T row: 63,400 LUTs, 126,800 FFs, 240 DSP48E1, 135 x 36Kb BRAM"
+  },
+  "ecp5_85f": {
+    "name": "ECP5-85F",
+    "device": "LFE5U-85F",
+    "target": "ecp5",
+    "LUT": 83640,
+    "FF": 83640,
+    "DSP": 156,
+    "BRAM18": 208,
+    "source": "nextpnr-ecp5 --85k device database (TRELLIS_COMB/TRELLIS_FF 83,640, MULT18X18D 156, DP16KD 208), checked 2026-11-28"
+  },
+  "kv260": {
+    "name": "Kria KV260",
+    "device": "XCK26 (K26 SOM)",
+    "target": "xcup",
+    "LUT": 117120,
+    "FF": 234240,
+    "DSP": 1248,
+    "BRAM18": 288,
+    "URAM": 64,
+    "source": "AMD DS987 v1.2 (2022-03-15), K26 PL resources: 117,120 CLB LUTs, 234,240 CLB FFs, 1,248 DSP, 144 x 36Kb BRAM, 64 URAM"
+  }
+}

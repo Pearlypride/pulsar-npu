@@ -1,34 +1,44 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 The PULSAR Authors
-"""Run Yosys synthesis for several FPGA families and emit a resource report.
+"""Run Yosys synthesis for several FPGA families and emit a resource / board-fit report.
 
 Numbers produced here are *Yosys technology-mapping estimates*: no placement,
-no routing, no timing. They are used to track resource trends per commit and
-to compare architecture variants, not as a substitute for Vivado / Radiant.
+no routing, no timing. They are used to track resource trends per commit, to
+compare architecture variants and to check whether a configuration can fit a
+candidate board at all; they are not a substitute for Vivado / Radiant.
+
+Parameters may be swept: ``--param N=8,12,16`` synthesizes every value
+(cartesian product over all swept parameters).
 
 Outputs (under --out):
-  <target>/synth.ys   generated script      <target>/yosys.log  full log
-  <target>/stat.json  `stat -json` output   report.json / report.md  summary
+  <params>/<target>/{synth.ys,yosys.log,stat.json,stat.txt}
+  report.json / report.md   resource table + board-fit table (syn/boards.json)
 """
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import re
 import shlex
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
 
 # Synthesis command per target. Top is fixed by an explicit `hierarchy -top`
 # beforehand, so the synth passes find it via auto-top (keeps -chparam working).
+# -noiopad: we synthesize blocks that will be embedded, so no pads on their ports.
 TARGETS: dict[str, str] = {
     "generic": "synth -flatten",
-    "xilinx": "synth_xilinx -family xc7 -flatten",  # 7-series (Artix/Zynq)
-    "ecp5": "synth_ecp5",  # Lattice ECP5
-    "nexus": "synth_nexus",  # Lattice Nexus (CrossLink-NX, CertusPro-NX)
-    "ice40": "synth_ice40 -dsp",  # Lattice iCE40 UltraPlus
+    "xilinx": "synth_xilinx -family xc7 -flatten -noiopad",   # 7-series (Artix-7, Zynq-7000)
+    "xcup": "synth_xilinx -family xcup -flatten -noiopad",    # UltraScale+ (Kria K26)
+    "ecp5": "synth_ecp5",                                      # Lattice ECP5
+    "nexus": "synth_nexus",                                    # Lattice CrossLink-NX/CertusPro-NX
+    "ice40": "synth_ice40 -dsp",                               # Lattice iCE40 UltraPlus
 }
 
 # Cell-type -> resource class. Anything unmatched is reported as "other".
@@ -38,10 +48,11 @@ RESOURCE_CLASSES: dict[str, str] = {
     "DSP": r"^(DSP48E[12]|MULT18X18D|ALU54B|SB_MAC16|MULT9X9|MULT18X18|MULT18X36|"
     r"MULTPREADD\w+|MULTADDSUB\w+|\$mul|\$__MUL\w*)$",
     "BRAM": r"^(RAMB(18|36)E[12]|DP16KD|PDPW16KD|SB_RAM40_4K|SB_SPRAM256KA|"
-    r"DP16K|PDP16K|SP16K|PDPSC16K|LRAM)$",
-    "LUTRAM": r"^(RAM\d+[XM]\w*|TRELLIS_DPR16X4|DPR16X4)$",
+    r"DP16K|PDP16K|SP16K|PDPSC16K|LRAM|URAM288\w*)$",
+    # LUTs used as memory or shift registers (Xilinx SRL*, distributed RAM).
+    "LUTRAM": r"^(RAM\d+[XM]\w*|TRELLIS_DPR16X4|DPR16X4|SRL16E|SRLC16E|SRLC32E)$",
     "CARRY": r"^(CARRY[48]|CCU2C|CCU2|SB_CARRY)$",
-    # Pads / clock buffers inserted on the top-level ports (absent once embedded).
+    # Pads / clock buffers / constants on top-level ports (absent once embedded).
     "IO": r"^(IBUF|OBUF|IOBUF|OBUFT|BUFG\w*|IB|OB|BB|SB_IO|TRELLIS_IO|VHI|VLO)$",
 }
 _CLASS_RE = {k: re.compile(v) for k, v in RESOURCE_CLASSES.items()}
@@ -78,9 +89,15 @@ def make_script(files, incdirs, top, params, synth_cmd, out_dir: Path) -> str:
     ])
 
 
+# Bookkeeping cells that are not hardware (hierarchy info kept after flatten).
+IGNORED_CELLS = {"$scopeinfo"}
+
+
 def classify(cells_by_type: dict[str, int]) -> dict[str, int]:
     res = {c: 0 for c in COLUMNS}
     for cell, n in cells_by_type.items():
+        if cell in IGNORED_CELLS:
+            continue
         for cls, rx in _CLASS_RE.items():
             if rx.match(cell):
                 res[cls] += n
@@ -102,22 +119,110 @@ def top_stats(stat: dict) -> dict[str, int]:
     return merged
 
 
-def to_markdown(top: str, params: dict[str, str], rows: dict[str, dict]) -> str:
-    p = ", ".join(f"{k}={v}" for k, v in params.items()) or "defaults"
+# ------------------------------------------------------------------------------ board fit
+def board_usage(target: str, cells: dict[str, int], cls: dict[str, int]) -> dict[str, int]:
+    """Map cells to the capacity units of syn/boards.json for one target family."""
+    get = lambda *names: sum(cells.get(n, 0) for n in names)  # noqa: E731
+    if target in ("xilinx", "xcup"):
+        return {
+            "LUT": cls["LUT"] + cls["LUTRAM"],  # SRLs / LUTRAM occupy SLICEM LUTs
+            "FF": cls["FF"],
+            "DSP": get("DSP48E1", "DSP48E2"),
+            "BRAM18": get("RAMB18E1", "RAMB18E2") + 2 * get("RAMB36E1", "RAMB36E2"),
+        }
+    if target == "ecp5":
+        return {
+            "LUT": cls["LUT"] + 2 * get("CCU2C") + 2 * get("TRELLIS_DPR16X4"),  # CCU2C = 2 LUT4
+            "FF": get("TRELLIS_FF"),
+            "DSP": get("MULT18X18D"),
+            "BRAM18": get("DP16KD", "PDPW16KD"),
+        }
+    raise ValueError(f"no board-fit mapping for target {target}")
+
+
+def board_fit(board: dict, usage: dict[str, int]) -> dict:
+    util = {k: usage[k] / board[k] for k in ("LUT", "FF", "DSP", "BRAM18")}
+    worst = max(util, key=util.get)
+    return {"fits": all(u <= 1.0 for u in util.values()), "binding": worst,
+            "utilization": util, "usage": usage}
+
+
+def fit_cell(f: dict) -> str:
+    k, u = f["binding"], f["utilization"][f["binding"]]
+    if f["fits"]:
+        return f"yes ({k} {100 * u:.0f}%)"
+    return f"**NO** ({k} {f['usage'][k]}/{round(f['usage'][k] / u)} = {100 * u:.0f}%)"
+
+
+# ------------------------------------------------------------------------------ reporting
+def ptag(params: dict[str, str]) -> str:
+    return "_".join(f"{k}{v}" for k, v in params.items()) or "default"
+
+
+def pstr(params: dict[str, str]) -> str:
+    return ", ".join(f"{k}={v}" for k, v in params.items()) or "defaults"
+
+
+def to_markdown(top: str, results: list[dict], boards: dict) -> str:
     lines = [
-        f"## Yosys resource estimate: `{top}` ({p})",
+        f"## Yosys resource estimate: `{top}`",
         "",
         "> Technology-mapping estimate only (no P&R, no timing). Not a vendor-tool result.",
         "",
-        "| target | " + " | ".join(COLUMNS) + " |",
-        "|---" * (len(COLUMNS) + 1) + "|",
+        "| params | target | " + " | ".join(COLUMNS) + " |",
+        "|---" * (len(COLUMNS) + 2) + "|",
     ]
-    for tgt, r in rows.items():
+    for r in results:
         if "error" in r:
-            lines.append(f"| {tgt} | " + " | ".join(["-"] * (len(COLUMNS) - 1)) + " | FAILED |")
+            cells = ["-"] * (len(COLUMNS) - 1) + ["FAILED"]
         else:
-            lines.append(f"| {tgt} | " + " | ".join(str(r[c]) for c in COLUMNS) + " |")
+            cells = [str(r["classes"][c]) for c in COLUMNS]
+        lines.append(f"| {pstr(r['params'])} | {r['target']} | " + " | ".join(cells) + " |")
+
+    fit_rows = [r for r in results if r.get("fit")]
+    if fit_rows:
+        names = [b for b in boards if not b.startswith("_")]
+        lines += [
+            "",
+            "### Does it fit? (binding resource and its utilization)",
+            "",
+            "| params | " + " | ".join(f"{boards[b]['name']} ({boards[b]['device']})"
+                                      for b in names) + " |",
+            "|---" * (len(names) + 1) + "|",
+        ]
+        for p in dict.fromkeys(pstr(r["params"]) for r in fit_rows):
+            row = []
+            for b in names:
+                hit = [r["fit"][b] for r in fit_rows if pstr(r["params"]) == p and b in r["fit"]]
+                row.append(fit_cell(hit[0]) if hit else "n/a")
+            lines.append(f"| {p} | " + " | ".join(row) + " |")
+        lines += [
+            "",
+            "LUT includes LUTRAM/SRL (Xilinx) and 2 LUT4 per CCU2C carry cell (ECP5). "
+            "Capacities and sources: `syn/boards.json`. Yosys maps every multiplier to a "
+            "DSP block; a design over the DSP budget would need LUT multipliers.",
+        ]
     return "\n".join(lines) + "\n"
+
+
+def run_one(yosys: str, files, incdirs, top, params, tgt, out_root: Path) -> dict:
+    out_dir = (out_root / ptag(params) / tgt).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    script = out_dir / "synth.ys"
+    script.write_text(make_script(files, incdirs, top, params, TARGETS[tgt], out_dir))
+    with open(out_dir / "yosys.log", "w") as log:
+        rc = subprocess.run([yosys, "-q", "-s", str(script)],
+                            stdout=log, stderr=subprocess.STDOUT).returncode
+    res = {"params": params, "target": tgt}
+    if rc != 0:
+        print(f"synth: {pstr(params)} {tgt} FAILED (see {out_dir / 'yosys.log'})",
+              file=sys.stderr)
+        res["error"] = rc
+        return res
+    cells = top_stats(json.loads((out_dir / "stat.json").read_text()))
+    res["cells"], res["classes"] = cells, classify(cells)
+    print(f"synth: {pstr(params):<14} {tgt:8s} done", flush=True)
+    return res
 
 
 def main() -> int:
@@ -126,9 +231,11 @@ def main() -> int:
                     help=f"any of: {', '.join(TARGETS)} (default: generic)")
     ap.add_argument("--filelist", type=Path, required=True)
     ap.add_argument("--top", required=True)
-    ap.add_argument("--param", action="append", default=[], metavar="NAME=VALUE")
+    ap.add_argument("--param", action="append", default=[], metavar="NAME=V1[,V2...]")
     ap.add_argument("--out", type=Path, default=Path("build/syn"))
     ap.add_argument("--yosys", default="yosys")
+    ap.add_argument("--boards", type=Path, default=HERE / "boards.json")
+    ap.add_argument("--jobs", type=int, default=2, help="parallel Yosys runs")
     args = ap.parse_args()
     unknown = [t for t in args.targets if t not in TARGETS]
     if unknown:
@@ -138,31 +245,33 @@ def main() -> int:
     if not files:
         print(f"synth: {args.filelist} lists no sources yet - skipping")
         return 0
-    params = dict(p.split("=", 1) for p in args.param)
+    swept = [(k, v.split(",")) for k, v in (p.split("=", 1) for p in args.param)]
+    combos = [dict(zip([k for k, _ in swept], vals))
+              for vals in itertools.product(*[v for _, v in swept])] or [{}]
+    boards = json.loads(args.boards.read_text())
 
-    rows: dict[str, dict] = {}
-    for tgt in args.targets:
-        out_dir = (args.out / tgt).resolve()
-        out_dir.mkdir(parents=True, exist_ok=True)
-        script = out_dir / "synth.ys"
-        script.write_text(make_script(files, incdirs, args.top, params, TARGETS[tgt], out_dir))
-        print(f"synth: {tgt:8s} -> {out_dir}", flush=True)
-        with open(out_dir / "yosys.log", "w") as log:
-            rc = subprocess.run([args.yosys, "-q", "-s", str(script)],
-                                stdout=log, stderr=subprocess.STDOUT).returncode
-        if rc != 0:
-            print(f"synth: {tgt} FAILED (see {out_dir / 'yosys.log'})", file=sys.stderr)
-            rows[tgt] = {"error": rc}
+    jobs = [(p, t) for p in combos for t in args.targets]
+    with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+        results = list(pool.map(
+            lambda pt: run_one(args.yosys, files, incdirs, args.top, pt[0], pt[1], args.out),
+            jobs))
+
+    for r in results:
+        if "error" in r:
             continue
-        rows[tgt] = classify(top_stats(json.loads((out_dir / "stat.json").read_text())))
+        r["fit"] = {}
+        for bid, b in boards.items():
+            if not bid.startswith("_") and b["target"] == r["target"]:
+                r["fit"][bid] = board_fit(b, board_usage(r["target"], r["cells"], r["classes"]))
 
     args.out.mkdir(parents=True, exist_ok=True)
-    report = {"top": args.top, "params": params, "targets": rows}
+    report = {"top": args.top, "results": results,
+              "boards": {k: v for k, v in boards.items() if not k.startswith("_")}}
     (args.out / "report.json").write_text(json.dumps(report, indent=2) + "\n")
-    md = to_markdown(args.top, params, rows)
+    md = to_markdown(args.top, results, boards)
     (args.out / "report.md").write_text(md)
     print(md)
-    return 1 if any("error" in r for r in rows.values()) else 0
+    return 1 if any("error" in r for r in results) else 0
 
 
 if __name__ == "__main__":

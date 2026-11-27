@@ -25,21 +25,23 @@ At a (hypothetical) 200 MHz that is 0.1 TOPS; real Fmax is measured after synthe
 
 Computes `C[M×P] = A[M×K] · W[K×P]` tile by tile, tile = N×N weights.
 
-- **Preload**: PE(r, c) holds `W[k0 + r][p0 + c]`. Weights shift down the
-  columns into per-PE shadow registers over N cycles (rows injected in reverse
-  order) while the current tile computes. A `flip` token carried by the first
-  activation of a tile swaps shadow → active as it passes each PE
-  ([ADR-0003](decisions/0003-pe-weight-double-buffering.md)); full overlap needs
-  `M ≥ 3N − 2` rows per tile.
-- **Stream**: row r of the array receives `A[m][k0 + r]`, skewed by r cycles,
-  moving left → right.
-- **Reduce**: partial sums move top → bottom; column c emits
-  `Σ_r A[m][k0+r]·W[k0+r][p0+c]` (skewed by c cycles) into the accumulator buffer.
+- **Preload** (column-skewed drop-off, [ADR-0004](decisions/0004-column-skewed-drop-off-preload.md)):
+  PE(r, c) holds `W[k0 + r][p0 + c]`. A burst of N weight rows (row 0 first) enters
+  the top, column c delayed by c cycles; each PE keeps the first value of the burst
+  that reaches it and forwards the rest. This happens while the current tile computes.
+  A `flip` token carried by the first activation of a tile swaps shadow → active as
+  it passes each PE ([ADR-0003](decisions/0003-pe-weight-double-buffering.md)).
+- **Stream**: row r of the array receives `A[m][k0 + r]`, skewed by r cycles inside
+  the array, moving left → right.
+- **Reduce**: partial sums move top → bottom; column c is de-skewed inside the array
+  ([ADR-0005](decisions/0005-skew-inside-array.md)), so a full aligned result row
+  `Σ_r A[m][k0+r]·W[k0+r][p0+c]` leaves the array `2N − 1` cycles after its input row.
 - **Tiling**: `⌈K/N⌉ × ⌈P/N⌉` weight tiles; results for successive K tiles are
   accumulated in INT32 in the accumulator buffer.
-- Steady state: N outputs per cycle; fill/drain ≈ 2N cycles per tile. Array
-  utilization per tile ≈ `M / (M + 2N)` — large M (convolution: M = H_out·W_out)
-  is efficient; batch-1 FC layers with small M are not. Stage 5 measures this.
+- **Throughput**: back-to-back tiles of M rows run at a period of `max(M, N)` cycles,
+  i.e. steady-state utilization `M / max(M, N)`; measured values for
+  M ∈ {1, 4, 16, 64} are in ADR-0004. Batch-1 FC layers (M = 1) remain limited by the
+  weight ingest rate of N weights per cycle.
 
 Convolution is lowered to GEMM via im2col (`K = C_in·kh·kw`, `M = H_out·W_out`).
 
@@ -92,7 +94,6 @@ active-high reset (`rst_i`). See ADR-0002.
 
 | topic                                                 | stage |
 |-------------------------------------------------------|-------|
-| Output de-skew: in the array vs in the accumulator write path | 2 |
 | im2col: explicit (DMA/compiler materializes) vs implicit (address generator) | 3 |
 | Requantization rounding and bit-exactness vs ONNX Runtime | 3 |
 | Instruction encoding (fixed 64 vs 128 bit)            | 3     |

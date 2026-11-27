@@ -31,6 +31,12 @@ endif
 PYTHON      ?= $(if $(wildcard $(VENV)/bin/python),$(VENV)/bin/python,python3)
 PYTEST      := $(PYTHON) -m pytest
 PYTEST_ARGS ?=
+# Parallel RTL test workers (pytest-xdist); each config builds in its own directory.
+# Every worker also runs a Verilator C++ build with PULSAR_BUILD_JOBS compilers, so
+# peak compiler processes = JOBS * PULSAR_BUILD_JOBS (an N=16 array build needs ~1 GB each).
+JOBS ?= 3
+PULSAR_BUILD_JOBS ?= 2
+export PULSAR_BUILD_JOBS
 
 VERIBLE_LINT ?= verible-verilog-lint
 VERIBLE_FMT  ?= verible-verilog-format
@@ -45,9 +51,11 @@ export PULSAR_N
 
 # Synthesis: top module, extra top-level parameters (NAME=VALUE ...), targets.
 # SYNTH_TOP follows the largest finished block (pulsar_top from stage 3 on).
-SYNTH_TOP      ?= pulsar_pe
-SYNTH_PARAMS   ?=
-SYNTH_TARGETS  ?= generic xilinx ecp5 nexus
+# SYNTH_PARAMS values may be comma lists (swept); SYNTH_JOBS parallel Yosys runs.
+SYNTH_TOP      ?= pulsar_systolic_array
+SYNTH_PARAMS   ?= N=8,12,16
+SYNTH_TARGETS  ?= xilinx xcup ecp5
+SYNTH_JOBS     ?= 3
 SYNTH_FILELIST ?= $(ROOT)/rtl/pulsar.f
 
 SV_SRCS := $(sort $(shell find $(ROOT)/rtl -type f \( -name '*.sv' -o -name '*.svh' \) 2>/dev/null))
@@ -92,7 +100,10 @@ fmt-check: ## Fail if any SystemVerilog file is not formatted
 ifeq ($(strip $(SV_SRCS)),)
 	@echo "fmt-check: no SystemVerilog sources under rtl/ yet - skipping"
 else
-	$(VERIBLE_FMT) --flagfile=$(ROOT)/.verible-format --verify $(SV_SRCS)
+	@rc=0; for f in $(SV_SRCS); do \
+	  $(VERIBLE_FMT) --flagfile=$(ROOT)/.verible-format --verify "$$f" || rc=1; \
+	done; \
+	if [ $$rc -eq 0 ]; then echo "fmt-check: $(words $(SV_SRCS)) files formatted"; fi; exit $$rc
 endif
 
 spdx-check: ## Fail if a source file lacks the SPDX license header
@@ -105,14 +116,14 @@ test-sw: ## Run pure-Python tests (golden models, ISA, compiler)
 
 # pytest exit code 5 = "no tests collected"; allowed while sim/ is still empty.
 test-rtl: ## Run cocotb + Verilator RTL tests (sim/)
-	@rc=0; $(PYTEST) $(ROOT)/sim $(PYTEST_ARGS) || rc=$$?; \
+	@rc=0; $(PYTEST) $(ROOT)/sim -n $(JOBS) $(PYTEST_ARGS) || rc=$$?; \
 	if [ $$rc -eq 5 ]; then echo "test-rtl: no RTL tests collected yet"; rc=0; fi; \
 	exit $$rc
 
 synth: ## Yosys synthesis + resource report (SYNTH_TOP, SYNTH_TARGETS)
 	$(PYTHON) $(ROOT)/syn/run_yosys.py \
 	  --yosys $(YOSYS) --filelist $(SYNTH_FILELIST) --top $(SYNTH_TOP) \
-	  $(foreach p,$(SYNTH_PARAMS),--param $(p)) \
+	  $(foreach p,$(SYNTH_PARAMS),--param $(p)) --jobs $(SYNTH_JOBS) \
 	  --out $(BUILD_DIR)/syn $(SYNTH_TARGETS)
 
 ci: spdx-check lint fmt-check test synth ## Everything CI runs, locally

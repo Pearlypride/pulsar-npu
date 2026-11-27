@@ -18,6 +18,7 @@ dependencies = ["numpy>=1.26"]
 [project.optional-dependencies]
 dev = [
   "pytest>=8",
+  "pytest-xdist>=3.5",
   "cocotb>=2.0,<3",
 ]
 # Stage 4 (ONNX -> PULSAR compiler). Not needed before then.

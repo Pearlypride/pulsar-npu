@@ -7,7 +7,9 @@ weight-stationary systolic array with on-chip scratchpads, a post-processing
 unit and a small ISA, plus everything around it — RTL, simulator, compiler and
 benchmarks — in one open repository.
 
-> Status: **Stage 1 — processing element done** (bit-exact vs golden model, 3 parameter sets).
+> Status: **Stage 2 — N×N systolic array done**: GEMM bit-exact vs NumPy for
+> N ∈ {2, 4, 8, 12, 16}; tile period `max(M, N)` (ADR-0004); N = 12 fits Arty A7-100T and
+> ECP5-85F, N = 16 fits Kria KV260 (Yosys estimate, `make synth`).
 
 ## Goals
 
@@ -63,7 +65,7 @@ Details: [docs/architecture.md](docs/architecture.md) · ISA draft: [docs/isa.md
 |-------|--------------------------------------------------------------------------|--------|
 | 0     | Repo skeleton, Makefile, CI (lint, tests, resource report), docs         | done   |
 | 1     | Processing element (PE) + tests                                          | done   |
-| 2     | N×N systolic array, GEMM vs NumPy on random + INT8-corner matrices       | —      |
+| 2     | N×N systolic array, GEMM vs NumPy on random + INT8-corner matrices       | done   |
 | 3     | Scratchpads, DMA, controller, post-proc; executes ISA programs           | —      |
 | 4     | Python compiler: quantized ONNX → PULSAR binary (MNIST-CNN, then ResNet-18) | —   |
 | 5     | Cycle-accurate report (cycles, array utilization, memory traffic), power estimate | — |

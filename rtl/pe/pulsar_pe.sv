@@ -8,15 +8,18 @@
 // Dataflow inside the array:
 //   * activations  west  -> east  (a_*),   one register per PE;
 //   * partial sums north -> south (psum_*), one register per PE;
-//   * weights      north -> south through the shadow chain (w_*), shifted by w_shift_i.
+//   * weights      north -> south through a transport chain (w_*), one register per PE.
 //
-// Weight double-buffering (ADR-0003): the shadow register is loaded while the
-// active weight is in use. A flip token (a_flip_i) travelling with an activation
-// copies shadow -> active; the activation carrying the token already multiplies
-// with the new weight, so the swap follows the skewed activation wavefront
-// without any global control signal.
+// Weight double-buffering (ADR-0003, ADR-0004):
+//   * Drop-off preload: a weight burst travels down the column, first value first.
+//     Each PE captures the first valid weight it sees into its shadow register and
+//     forwards the rest; the burst's last value (w_last) re-arms every PE it passes.
+//     A shadow register therefore changes exactly once per burst, so the next
+//     tile can be loaded while the current one is still being used.
+//   * A flip token (a_flip_i) travelling with an activation copies shadow -> active;
+//     the activation carrying the token already multiplies with the new weight.
 //
-// Latency: 1 cycle for a_* and psum_* (a_valid_o is aligned with psum_o).
+// Latency: 1 cycle for a_*, w_* and psum_* (a_valid_o is aligned with psum_o).
 // Reset: synchronous, active-high, control registers only (ADR-0002).
 //
 // Bit-exact reference: sw/pulsar/golden/pe.py.
@@ -34,9 +37,12 @@ module pulsar_pe #(
     output logic                    a_valid_o,
     output logic                    a_flip_o,
     output logic signed [ IN_W-1:0] a_o,
-    // Weight preload chain, north -> south.
-    input  logic                    w_shift_i,
+    // Weight transport chain, north -> south.
+    input  logic                    w_valid_i,
+    input  logic                    w_last_i,   // last value of a burst
     input  logic signed [ IN_W-1:0] w_i,
+    output logic                    w_valid_o,
+    output logic                    w_last_o,
     output logic signed [ IN_W-1:0] w_o,
     // Partial sums, north -> south.
     input  logic signed [ACC_W-1:0] psum_i,
@@ -55,17 +61,22 @@ module pulsar_pe #(
 
   // Control (reset).
   logic a_valid_q, a_flip_q;
+  logic w_valid_q, w_last_q;
+  logic taken_q;  // this PE already captured its weight of the current burst
   // Datapath (no reset).
   logic signed [IN_W-1:0] a_q;
+  logic signed [IN_W-1:0] w_q;
   logic signed [IN_W-1:0] w_shadow_q, w_active_q;
   logic signed [ACC_W-1:0] psum_q;
 
   logic                    flip;
+  logic                    take;  // capture w_i into the shadow register
   logic signed [ IN_W-1:0] w_eff;  // weight used this cycle
   logic signed [ IN_W-1:0] a_eff;  // activation gated by valid
   logic signed [ProdW-1:0] prod;
 
   assign flip  = a_valid_i & a_flip_i;
+  assign take  = w_valid_i & ~taken_q;
   assign w_eff = flip ? w_shadow_q : w_active_q;
   assign a_eff = a_valid_i ? a_i : '0;
   assign prod  = ProdW'(a_eff) * ProdW'(w_eff);
@@ -74,23 +85,33 @@ module pulsar_pe #(
     if (rst_i) begin
       a_valid_q <= 1'b0;
       a_flip_q  <= 1'b0;
+      w_valid_q <= 1'b0;
+      w_last_q  <= 1'b0;
+      taken_q   <= 1'b0;
     end else begin
       a_valid_q <= a_valid_i;
       a_flip_q  <= flip;
+      w_valid_q <= w_valid_i & ~take;
+      w_last_q  <= w_valid_i & ~take & w_last_i;
+      if (w_valid_i & w_last_i) taken_q <= 1'b0;
+      else if (take) taken_q <= 1'b1;
     end
   end
 
   always_ff @(posedge clk_i) begin
     a_q    <= a_i;
+    w_q    <= w_i;
     psum_q <= psum_i + ACC_W'(prod);
-    if (w_shift_i) w_shadow_q <= w_i;
+    if (take) w_shadow_q <= w_i;
     if (flip) w_active_q <= w_shadow_q;
   end
 
   assign a_valid_o = a_valid_q;
   assign a_flip_o  = a_flip_q;
   assign a_o       = a_q;
-  assign w_o       = w_shadow_q;
+  assign w_valid_o = w_valid_q;
+  assign w_last_o  = w_last_q;
+  assign w_o       = w_q;
   assign psum_o    = psum_q;
 
 endmodule
