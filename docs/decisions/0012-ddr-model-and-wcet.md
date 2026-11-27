@@ -43,7 +43,9 @@ against RTL runs.
   `mnist_latency` tests), and `measured ≤ bound` in every run.
 - Random 6-layer net (N = 4): ideal 11 062, measured 11 508–11 697 over refresh
   phases, exhaustive bound 12 646 (1.08× the worst run), fast bound 26 031 (2.2×).
-- MNIST, 1000 images: see [benchmarks/results/mnist_latency.md](../../benchmarks/results/mnist_latency.md).
+- MNIST, 1000 images measured in RTL (KV260, N = 16): 26 099 – 26 325 cycles (spread
+  0.87 %), ideal 25 576, exhaustive bound **26 565 (1.009× the worst run)**, fast bound
+  32 338 (1.23×); see [benchmarks/results/mnist_latency.md](../../benchmarks/results/mnist_latency.md).
 
 ## DDR bandwidth (the v2 metric)
 
