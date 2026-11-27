@@ -20,6 +20,7 @@ dev = [
   "pytest>=8",
   "pytest-xdist>=3.5",
   "cocotb>=2.0,<3",
+  "cocotbext-axi>=0.1.26",
 ]
 # Stage 4 (ONNX -> PULSAR compiler). Not needed before then.
 compiler = [

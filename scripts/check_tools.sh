@@ -53,6 +53,7 @@ import importlib, sys
 print(f"  ok    {'python':<24} {sys.version.split()[0]}")
 bad = 0
 for mod, required in [("numpy", True), ("pytest", True), ("cocotb", True),
+                      ("cocotbext.axi", True), ("xdist", True),
                       ("onnx", False), ("onnxruntime", False)]:
     try:
         m = importlib.import_module(mod)
