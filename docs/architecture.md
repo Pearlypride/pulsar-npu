@@ -5,6 +5,10 @@
 Status: target description for the MVP. Sections are refined as each stage
 lands; numbers marked *TBD* are fixed by the stage named next to them.
 
+**Focus (decided 2026-11-28):** CNN / vision inference; primary target board
+Kria KV260 (N = 16). Small transformers at batch 1 are secondary: they run on the
+same GEMM datapath, but no hardware is added for them before stage 5.
+
 ## 1. Top-level parameters
 
 | parameter      | default | meaning                                   | fixed in |
@@ -12,10 +16,11 @@ lands; numbers marked *TBD* are fixed by the stage named next to them.
 | `N`            | 16      | array is N×N PEs                          | —        |
 | `IN_W`         | 8       | activation / weight width (signed INT8)   | —        |
 | `ACC_W`        | 32      | accumulator width (signed INT32)          | —        |
-| `WBUF_DEPTH`   | TBD     | weight scratchpad depth (rows of N×INT8)  | stage 3  |
-| `ABUF_DEPTH`   | TBD     | activation scratchpad depth               | stage 3  |
-| `ACC_DEPTH`    | TBD     | accumulator buffer depth (rows of N×INT32) | stage 3 |
-| `AXI_DATA_W`   | TBD     | AXI4 data bus width (64 / 128)            | stage 3  |
+| `WBUF_ROWS`    | 1024    | weight scratchpad rows (N×INT8; 16 KB at N=16) | stage 3 |
+| `ABUF_ROWS`    | 4096    | activation scratchpad rows (N×INT8; 64 KB)  | stage 3 |
+| `ACC_ROWS`     | 1024    | accumulator rows (N×INT32; 64 KB); OBUF has the same depth | stage 3 |
+| `PBUF_ROWS`    | 192     | post-processing parameter rows (3 per set)  | stage 3 |
+| `AXI_DATA_W`   | 128     | AXI4 data width: power of two ≥ N·8, one scratchpad row per beat | stage 3 |
 | `AXI_ADDR_W`   | 32      | AXI address width                         | stage 3  |
 
 Peak compute: `N² MAC/cycle` → 256 MAC/cycle = 512 OP/cycle at N = 16.
@@ -43,7 +48,8 @@ Computes `C[M×P] = A[M×K] · W[K×P]` tile by tile, tile = N×N weights.
   M ∈ {1, 4, 16, 64} are in ADR-0004. Batch-1 FC layers (M = 1) remain limited by the
   weight ingest rate of N weights per cycle.
 
-Convolution is lowered to GEMM via im2col (`K = C_in·kh·kw`, `M = H_out·W_out`).
+Convolution is lowered to GEMM by implicit im2col: 2-D strided activation addressing
+over a resident input tile ([ADR-0007](decisions/0007-implicit-im2col.md)).
 
 ## 3. Numerics
 
@@ -55,35 +61,40 @@ Convolution is lowered to GEMM via im2col (`K = C_in·kh·kw`, `M = H_out·W_out
   per-channel constant and is folded into the bias by the compiler, so the array
   only ever multiplies raw INT8 values.
 - Post-processing per output channel: `y = clamp(rq(acc + bias) + z_y, −128, 127)`
-  where `rq` is a fixed-point multiply + rounding shift. Rounding mode and the
-  exact relation to ONNX `QLinear*` semantics → ADR in stage 3.
+  where `rq` is a 24-bit fixed-point multiply + rounding shift (round half up),
+  [ADR-0008](decisions/0008-requantization.md). Agreement with ONNX Runtime (float,
+  half-even) is measured in stage 4.
 - Activation functions: ReLU (exact), GELU via a 256-entry INT8→INT8 LUT
   applied after requantization.
 
 ## 4. Memory system
 
-Three on-chip scratchpads, each split into two banks (ping-pong) so DMA fills
-one bank while the datapath consumes the other:
+Every scratchpad is a simple dual-port RAM with **one fixed writer and one fixed
+reader**, so there is never port arbitration; double buffering is a matter of address
+ranges and SYNC tokens ([ADR-0009](decisions/0009-memory-system-and-dma.md)):
 
-| buffer       | element | written by       | read by          |
-|--------------|---------|------------------|------------------|
-| weights      | N×INT8  | DMA              | array (preload)  |
-| activations  | N×INT8  | DMA              | array (stream)   |
-| accumulators | N×INT32 | array            | post-proc        |
-| output       | N×INT8  | post-proc        | DMA              |
+| buffer | row | written by | read by |
+|---|---|---|---|
+| WBUF | N×INT8 | DMA | weight burst (compute) |
+| ABUF | N×INT8 | DMA | activation stream (compute) |
+| PBUF | N×32 bit | DMA | post-processing parameters (compute) |
+| LUT  | 256×INT8, one copy per lane | DMA | post-processing |
+| ACC  | N×INT32 | write-back (read-modify-write) | write-back, ACT |
+| OBUF | N×INT8 | post-processing | DMA (STORE) |
 
-All memories are inferred through generic wrappers (see ADR-0002) so they map
-onto BRAM / EBR / LRAM depending on the target.
+All memories are inferred through `pulsar_sram_1r1w` (ADR-0002) and map onto
+BRAM / EBR / LUTRAM depending on the target.
 
 ## 5. Control
 
-- Host writes CSRs over AXI4-Lite: program base address, length, start, status,
-  performance counters.
-- The controller fetches instructions (see [isa.md](isa.md)) from DRAM and
-  dispatches them to two queues — **DMA** (LOAD / STORE) and **compute**
-  (GEMM / CONV / ACT) — which run concurrently. `SYNC` orders them
-  (decoupled access/execute, as in TVM VTA).
-- Data moves over one AXI4 master.
+- Host writes CSRs over AXI4-Lite: program address, start, status (done / error,
+  interrupt), 10 performance counters.
+- The fetch unit prefetches 128-bit instructions ([isa.md](isa.md)) and dispatches them
+  in order to two queues — **DMA** (LOAD / STORE) and **compute** (GEMM / CONV / ACT) —
+  which run concurrently, ordered by counting semaphores with 4 channels per direction
+  ([ADR-0006](decisions/0006-isa-and-execution-model.md)).
+- One AXI4 master: instruction fetch and DMA share the read channel (fetch has
+  priority, DMA bursts ≤ 32 beats); writes come only from the DMA.
 
 ## 6. Clocking and reset
 
@@ -94,10 +105,13 @@ active-high reset (`rst_i`). See ADR-0002.
 
 | topic                                                 | stage |
 |-------------------------------------------------------|-------|
-| im2col: explicit (DMA/compiler materializes) vs implicit (address generator) | 3 |
-| Requantization rounding and bit-exactness vs ONNX Runtime | 3 |
-| Instruction encoding (fixed 64 vs 128 bit)            | 3     |
-| Scratchpad sizes, AXI width                           | 3     |
+| Width tiling and weight streaming for layers that exceed ABUF / WBUF (compiler) | 4 |
+| Mismatch rate of the requantization vs ONNX Runtime on real models | 4 |
+| Several outstanding AXI bursts and a DRAM model with latency (stage 3 measures with an idealized RAM) | 5 |
+| Separate LOAD and STORE engines if STORE blocks prefetch | 5 |
+| 16-bit requantization multiplier (halves the 66 post-processing DSPs at N = 16) | 5 |
+| GEMV / batch-1 mode for FC and transformer layers (M = 1 is weight-ingest bound, ADR-0004); decide from stage-5 measurements | 5 |
+| Two INT8 multiplies per DSP48E2 (shared-operand packing, AMD WP487) to halve DSP use | 5 |
 
 ## Prior art
 

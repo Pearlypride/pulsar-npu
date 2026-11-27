@@ -52,7 +52,7 @@ export PULSAR_N
 # Synthesis: top module, extra top-level parameters (NAME=VALUE ...), targets.
 # SYNTH_TOP follows the largest finished block (pulsar_top from stage 3 on).
 # SYNTH_PARAMS values may be comma lists (swept); SYNTH_JOBS parallel Yosys runs.
-SYNTH_TOP      ?= pulsar_systolic_array
+SYNTH_TOP      ?= pulsar_top
 SYNTH_PARAMS   ?= N=8,12,16
 SYNTH_TARGETS  ?= xilinx xcup ecp5
 SYNTH_JOBS     ?= 3

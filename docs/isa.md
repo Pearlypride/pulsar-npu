@@ -1,52 +1,106 @@
-# PULSAR ISA — draft v0
+# PULSAR ISA v1
 
 **English** · [Русский](isa.ru.md)
 
-> **Draft.** Instruction set and semantics are proposed here so that stages 1–2
-> are designed with them in mind. Field widths and binary encoding are fixed in
-> stage 3 (ADR), together with the controller that executes them.
+Status: implemented in RTL (`rtl/ctrl`, `rtl/dma`) and in the Python assembler
+(`sw/pulsar/isa/encoding.py`); both are checked against each other by the top-level
+tests, which run assembler-encoded programs on the RTL. Rationale: [ADR-0006](decisions/0006-isa-and-execution-model.md).
 
 ## Execution model
 
-- A program is a linear array of fixed-width instructions in DRAM; the host
-  writes its base address and length to CSRs and sets `START`.
-- The controller dispatches each instruction to one of two in-order queues:
-  - **DMA queue**: `LOAD`, `STORE`
-  - **compute queue**: `GEMM`, `CONV`, `ACT`
-- Queues run concurrently. Ordering between them is explicit, via `SYNC`
-  tokens; there is no implicit hazard detection.
-- Scratchpad addresses are in units of one row (N elements).
+- A program is an array of **128-bit instructions** (16 bytes, little-endian) in DRAM.
+  The host writes its byte address (16-byte aligned) to `PROG_ADDR` and sets `CTRL.START`.
+- The fetch unit prefetches instructions (bursts of 4) and dispatches them **in order**
+  into two queues that run concurrently:
+  - **DMA queue**: `LOAD`, `STORE`, `SYNC` with `queue = 0`;
+  - **compute queue**: `GEMM`, `CONV`, `ACT`, `SYNC` with `queue = 1`.
+- Ordering between the queues is explicit: **counting semaphores**, 4 channels per
+  direction (DMA→compute, compute→DMA). `SYNC.signal` posts a token, `SYNC.wait`
+  blocks until a token is available and consumes it. Each channel must be used in the
+  same order by producer and consumer (e.g. one channel for input tiles, one for output
+  tiles); mixing purposes on one channel creates races.
+- `END` stops fetching and completes when both queues are empty and both engines idle;
+  then `STATUS.DONE` is set and the interrupt (if `CTRL.IRQ_EN`) is raised.
+- Scratchpad addresses count rows: one row = N INT8 (WBUF, ABUF, OBUF),
+  N × INT32 (ACC), N × 32-bit (PBUF), AXI-width bytes (LUT).
+
+## Encoding
+
+Bit 0 is the LSB of the 128-bit word. Unused bits must be zero.
+
+| bits | LOAD / STORE | GEMM / CONV / ACT | SYNC |
+|---|---|---|---|
+| [3:0] | opcode | opcode | opcode |
+| [6:4] | `buf` (LOAD): W=0, A=1, P=2, L=3 | [4] `acc`, [5] `act` | [4] `queue`, [5] `wait`, [6] `signal` |
+| [9:8] | | | `chan` |
+| [21:6] | | `w_addr` | |
+| [23:8] | `spad_addr` | | |
+| [37:22] | | `a_base` | |
+| [53:38] | | `a_stride_x` | |
+| [55:24] | `dram_addr` (bytes, beat-aligned) | | |
+| [69:54] | | `a_stride_y` | |
+| [71:56] | `seg_count` (≥ 1) | | |
+| [81:70] | | `m_x` (≥ 1) | |
+| [87:72] | `seg_rows` (≥ 1) | | |
+| [93:82] | | `m_y` (≥ 1) | |
+| [109:94] | | `acc_addr` | |
+| [119:88] | `dram_stride` (bytes) | | |
+| [121:110] | | `p_addr` | |
+
+Opcodes: `NOP`=0, `LOAD`=1, `STORE`=2, `GEMM`=3, `CONV`=4, `ACT`=5, `SYNC`=6, `END`=7.
 
 ## Instructions
 
-| opcode  | operands (draft)                                                                        | semantics |
-|---------|-----------------------------------------------------------------------------------------|-----------|
-| `LOAD`  | `buf` (W / A / BIAS / LUT), `spad_addr`, `dram_addr`, `rows`, `row_bytes`, `dram_stride` | DRAM → scratchpad, 2-D strided copy |
-| `STORE` | `spad_addr` (output buffer), `dram_addr`, `rows`, `row_bytes`, `dram_stride`            | output buffer → DRAM |
-| `GEMM`  | `a_addr`, `w_addr`, `acc_addr`, `m`, `acc` (overwrite / accumulate)                     | `ACC[acc_addr .. +m] (+)= A[a_addr .. +m] · Wtile[w_addr]`, one N×N weight tile |
-| `CONV`  | as `GEMM` + `H`, `W`, `C_in`, `kh`, `kw`, `stride`, `pad`                                | GEMM with im2col addressing of the activation buffer (explicit vs implicit im2col: ADR in stage 3) |
-| `ACT`   | `acc_addr`, `out_addr`, `m`, `bias_addr`, `func` (NONE / RELU / GELU), `rq_addr`         | `OUT = func(requant(ACC + bias))`; per-channel requant params read from `rq_addr` |
-| `SYNC`  | `wait_mask`, `signal_mask`                                                              | wait until the tokens in `wait_mask` are posted by the other queue, then post `signal_mask` tokens; `SYNC` with `HOST` flag raises the completion interrupt |
+**LOAD** `buf, spad_addr, dram_addr, seg_count, seg_rows, dram_stride` —
+for s in 0..seg_count−1: copy `seg_rows` scratchpad rows from DRAM address
+`dram_addr + s·dram_stride` into rows `spad_addr + s·seg_rows …`. One scratchpad row
+occupies one AXI beat in DRAM (low bytes used) except PBUF rows (N × 4 bytes =
+N·32/AXI_DATA_W beats).
 
-## Typical sequence (one output tile of a layer)
+**STORE** `spad_addr, dram_addr, seg_count, seg_rows, dram_stride` — the same pattern
+from OBUF to DRAM; only the low N bytes of each beat are written (`wstrb`), the
+padding bytes are left untouched.
 
-```
-LOAD  W   ...            ; weights tile -> weight bank 0
-LOAD  A   ...            ; activations  -> act bank 0
-SYNC  signal=LD0         ; DMA -> compute: bank 0 ready
-SYNC  wait=LD0           ; (compute queue)
-GEMM  acc=overwrite ...  ; first K tile
-GEMM  acc=accumulate ... ; remaining K tiles
-ACT   func=RELU ...
-SYNC  signal=CMP0        ; compute -> DMA: output ready
-SYNC  wait=CMP0          ; (DMA queue)
-STORE ...
-```
+**CONV** `w_addr, a_base, a_stride_x, a_stride_y, m_x, m_y, acc_addr, acc, act, p_addr` —
+one N×N weight tile (WBUF rows `w_addr … w_addr+N−1`, row k = input channel k) times
+M = m_x·m_y activation rows. Output pixel (y, x), m = y·m_x + x, reads ABUF row
+`a_base + y·a_stride_y + x·a_stride_x` (implicit im2col, [ADR-0007](decisions/0007-implicit-im2col.md)):
 
-## Open questions (resolved in stage 3)
+    r = A[m] · W                         (INT32, wraps)
+    if acc: r = ACC[acc_addr + m] + r
+    if act: OBUF[acc_addr + m] = postproc(r, PBUF[p_addr .. p_addr+2])
+    else:   ACC[acc_addr + m] = r
 
-1. Encoding: fixed 64-bit (multiple instructions for long operand lists) vs
-   fixed 128-bit (one instruction per operation).
-2. Number of `SYNC` tokens and whether they are counters or flags.
-3. Explicit vs implicit im2col for `CONV`.
-4. Whether `ACT` can be fused into the last `GEMM` of a K loop.
+**GEMM** — `CONV` with `a_stride_x = 1`, `m_y = 1` (the decoder forces them): M = `m_x`
+consecutive ABUF rows.
+
+**ACT** `acc_addr, m_x, m_y, p_addr` — `OBUF[acc_addr+i] = postproc(ACC[acc_addr+i])`
+for i < m_x·m_y. Usually not needed: the last `CONV` of a K loop sets `act` instead.
+
+**SYNC** `queue, wait, signal, chan` — executed by the selected queue; `wait` first
+(blocks until the other queue has posted a token on `chan`), then `signal` (posts a
+token for the other queue). A compute-queue `signal` is issued only after every
+earlier compute instruction has written its results (pipeline drained); a DMA-queue
+`signal` after every earlier transfer has completed (write responses included).
+
+**END** — see the execution model. **NOP** — ignored.
+
+## Post-processing parameters (PBUF)
+
+A parameter set is 3 consecutive PBUF rows, lane c = output channel c of the tile:
+
+| row | lane bits |
+|---|---|
+| `p_addr + 0` | `bias` (INT32) |
+| `p_addr + 1` | `mult` [23:0] (unsigned) |
+| `p_addr + 2` | `shift` [5:0], `zp_out` [15:8] (INT8), `func` [17:16]: 0 none, 1 ReLU, 2 LUT |
+
+`postproc(acc) = clamp(((acc + bias)·mult + 2^(shift−1)) >> shift + zp_out, −128, 127)`,
+then ReLU (`max(y, zp_out)`) or `LUT[y & 0xFF]` ([ADR-0008](decisions/0008-requantization.md)).
+The LUT (256 INT8 entries) is loaded with `LOAD buf=L`.
+
+## Performance counters
+
+See `rtl/ctrl/pulsar_csr.sv`: `CYCLES`, `ARRAY_ROWS`, `ARRAY_WAIT_DATA`,
+`ARRAY_WAIT_DRAIN`, `ARRAY_STARVE`, `DMA_BUSY`, `DMA_WAIT_SYNC`, `INSNS`, `PROLOGUE`,
+`ARRAY_WAIT_DATA_STEADY`.

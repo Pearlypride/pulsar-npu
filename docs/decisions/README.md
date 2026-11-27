@@ -14,3 +14,10 @@ never deleted — a reversed decision gets a new ADR with status *Superseded by*
 | 0003 | [PE weight double-buffering with a flip token](0003-pe-weight-double-buffering.md) | Accepted, amended by 0004 |
 | 0004 | [Column-skewed drop-off weight preload](0004-column-skewed-drop-off-preload.md) | Accepted |
 | 0005 | [Skew and de-skew inside the array](0005-skew-inside-array.md) | Accepted |
+| 0006 | [ISA encoding and execution model](0006-isa-and-execution-model.md) | Accepted |
+| 0007 | [Implicit im2col with 2-D activation addressing](0007-implicit-im2col.md) | Accepted |
+| 0008 | [Requantization arithmetic](0008-requantization.md) | Accepted |
+| 0009 | [Memory system, DMA and double buffering](0009-memory-system-and-dma.md) | Accepted |
+
+Candidates (not written yet): GEMV / batch-1 mode and INT8 packing in DSP48E2 (stage 5),
+16-bit requantization multiplier (stage 5).

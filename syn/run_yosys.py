@@ -124,8 +124,11 @@ def board_usage(target: str, cells: dict[str, int], cls: dict[str, int]) -> dict
     """Map cells to the capacity units of syn/boards.json for one target family."""
     get = lambda *names: sum(cells.get(n, 0) for n in names)  # noqa: E731
     if target in ("xilinx", "xcup"):
+        lutram = (get("SRL16E", "SRLC16E", "SRLC32E", "RAM32X1S", "RAM64X1S", "INV")
+                  + 2 * get("RAM32X1D", "RAM64X1D") + 4 * get("RAM32M", "RAM64M", "RAM128X1D")
+                  + 8 * get("RAM32M16", "RAM64M8", "RAM256X1S"))
         return {
-            "LUT": cls["LUT"] + cls["LUTRAM"],  # SRLs / LUTRAM occupy SLICEM LUTs
+            "LUT": cls["LUT"] + lutram,  # LUT-equivalents of LUTRAM/SRL (+INV, conservative)
             "FF": cls["FF"],
             "DSP": get("DSP48E1", "DSP48E2"),
             "BRAM18": get("RAMB18E1", "RAMB18E2") + 2 * get("RAMB36E1", "RAMB36E2"),
@@ -198,7 +201,8 @@ def to_markdown(top: str, results: list[dict], boards: dict) -> str:
             lines.append(f"| {p} | " + " | ".join(row) + " |")
         lines += [
             "",
-            "LUT includes LUTRAM/SRL (Xilinx) and 2 LUT4 per CCU2C carry cell (ECP5). "
+            "LUT includes the LUT-equivalents of LUTRAM/SRL (Xilinx: RAM32M = 4 LUTs) and 2 LUT4 "
+            "per CCU2C carry cell (ECP5). BRAM in 18 Kb units. "
             "Capacities and sources: `syn/boards.json`. Yosys maps every multiplier to a "
             "DSP block; a design over the DSP budget would need LUT multipliers.",
         ]

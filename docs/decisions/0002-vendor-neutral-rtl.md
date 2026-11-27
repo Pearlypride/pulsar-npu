@@ -61,6 +61,11 @@ on Xilinx later — an optimization, not a portability requirement.
   Verilator lint target is added together with the first RTL in stage 1.
 - Resource numbers from Yosys are trend indicators; final numbers come from the
   vendor tool for the chosen board.
+- Found while implementing (stages 2–3), now part of the subset: Yosys' native
+  frontend rejects `import pkg::*` (in the module header and in the body) — use
+  `pkg::NAME`; it cannot size 2-D packed arrays declared inside generate blocks — use
+  flat vectors there; unpacked arrays on ports are avoided (packed arrays instead).
+  The fallback (`yosys-slang`) was not needed.
 
 ---
 

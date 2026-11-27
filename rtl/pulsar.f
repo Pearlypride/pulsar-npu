@@ -5,6 +5,19 @@
 // Paths are relative to this file (use `verilator -F` / `syn/run_yosys.py`).
 // Syntax: one file per line, +incdir+<dir>, // comments (Verilator -F compatible).
 
+common/pulsar_isa_pkg.sv
 common/pulsar_delay.sv
+common/pulsar_sram_1r1w.sv
+common/pulsar_fifo.sv
 pe/pulsar_pe.sv
 array/pulsar_systolic_array.sv
+post/pulsar_lut_lane.sv
+post/pulsar_postproc.sv
+dma/pulsar_dma.sv
+dma/pulsar_axi_rd_arb.sv
+dma/pulsar_dma_queue.sv
+ctrl/pulsar_sem.sv
+ctrl/pulsar_fetch.sv
+ctrl/pulsar_compute.sv
+ctrl/pulsar_csr.sv
+top/pulsar_top.sv

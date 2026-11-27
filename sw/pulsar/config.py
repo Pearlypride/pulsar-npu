@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 The PULSAR Authors
+
+"""Hardware configuration shared by the golden models, the compiler and the tests.
+
+Mirrors the top-level parameters of ``rtl/top/pulsar_top.sv``.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+IN_W = 8
+ACC_W = 32
+INSN_BITS = 128
+RQ_MULT_W = 24  # unsigned requantization multiplier width (ADR-0008)
+
+
+@dataclass(frozen=True)
+class PulsarConfig:
+    n: int = 16              # array is N x N
+    axi_w: int = 128         # AXI4 data width (bits), power of two, >= N*8
+    wbuf_rows: int = 1024    # weight scratchpad rows (N x INT8 each)
+    abuf_rows: int = 4096    # activation scratchpad rows (N x INT8 each)
+    acc_rows: int = 1024     # accumulator rows (N x INT32); output buffer has the same depth
+    pbuf_rows: int = 192     # post-processing parameter rows (N x 32 bit); 3 rows per set
+
+    def __post_init__(self) -> None:
+        if self.axi_w & (self.axi_w - 1) or self.axi_w < self.n * IN_W:
+            raise ValueError("axi_w must be a power of two >= N*8")
+        if (self.n * 32) % self.axi_w:
+            raise ValueError("N*32 must be a multiple of axi_w (parameter rows)")
+        if 256 % (self.axi_w // 8):
+            raise ValueError("axi_w/8 must divide 256 (activation LUT rows)")
+
+    @property
+    def beat_bytes(self) -> int:
+        return self.axi_w // 8
+
+    @property
+    def p_row_beats(self) -> int:
+        """AXI beats per parameter row (N x 32 bit)."""
+        return self.n * 32 // self.axi_w
+
+    @property
+    def lut_rows(self) -> int:
+        return 256 // self.beat_bytes
+
+    def rtl_params(self) -> dict[str, int]:
+        return {"N": self.n, "AXI_DATA_W": self.axi_w, "WBUF_ROWS": self.wbuf_rows,
+                "ABUF_ROWS": self.abuf_rows, "ACC_ROWS": self.acc_rows,
+                "PBUF_ROWS": self.pbuf_rows}

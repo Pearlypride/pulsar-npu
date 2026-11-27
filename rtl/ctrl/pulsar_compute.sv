@@ -1,0 +1,462 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 The PULSAR Authors
+//
+// pulsar_compute — executes the compute queue (GEMM, CONV, ACT, SYNC.queue=1).
+//
+//   front (W-seq)  takes instructions in order; SYNC waits/signals; loads the
+//                  post-processing parameters; issues the N-beat weight burst of each
+//                  GEMM/CONV and then hands the instruction to the A-seq via a 1-entry
+//                  slot. A burst only starts when the slot is empty, i.e. once the
+//                  previous instruction's flip row has been issued; the A-seq takes
+//                  the slot no earlier than the burst's last beat -> exactly the
+//                  ADR-0004 rule, tile period max(M, N).
+//   A-seq          streams M = m_x*m_y activation rows (2-D implicit-im2col addressing,
+//                  ADR-0007), the first one with the flip flag, and pushes one tag per
+//                  row (ACC address, accumulate, act).
+//   array          pulsar_systolic_array (fixed latency 2N-1).
+//   write-back     WB0 reads the ACC row (accumulate), WB1 adds and either writes ACC
+//                  or sends the row through pulsar_postproc into the OBUF (act).
+//   ACT            drains the pipeline, then injects M ACC rows into WB0 (act path).
+//
+// Buffer read latency is 1 cycle everywhere, so issue-cycle timing equals array-input
+// timing shifted by one cycle. An accumulate read of an ACC row always comes >= N >= 2
+// cycles after the previous write of that row (same rows are revisited one tile period
+// later), so there is no read-after-write hazard (ADR-0009).
+
+module pulsar_compute #(
+    parameter int unsigned N = 16,
+    parameter int unsigned AXI_DATA_W = 128,
+    parameter int unsigned WBUF_ROWS = 1024,
+    parameter int unsigned ABUF_ROWS = 4096,
+    parameter int unsigned ACC_ROWS = 1024,
+    parameter int unsigned PBUF_ROWS = 192,
+    localparam int unsigned WbAw = $clog2(WBUF_ROWS),
+    localparam int unsigned AbAw = $clog2(ABUF_ROWS),
+    localparam int unsigned AccAw = $clog2(ACC_ROWS),
+    localparam int unsigned PbAw = $clog2(PBUF_ROWS),
+    localparam int unsigned LutAw = $clog2(256 / (AXI_DATA_W / 8))
+) (
+    input logic clk_i,
+    input logic rst_i,
+    // Queue head.
+    input logic q_valid_i,
+    /* verilator lint_off UNUSEDSIGNAL */
+    input logic [pulsar_isa_pkg::InsnW-1:0] q_insn_i,
+    /* verilator lint_on UNUSEDSIGNAL */
+    output logic q_pop_o,
+    // Semaphores.
+    input logic [3:0] d2c_nz_i,
+    output logic d2c_dec_o,
+    output logic c2d_inc_o,
+    output logic [1:0] chan_o,
+    // Scratchpad read ports.
+    output logic wb_re_o,
+    output logic [WbAw-1:0] wb_raddr_o,
+    input logic [N*8-1:0] wb_rdata_i,
+    output logic ab_re_o,
+    output logic [AbAw-1:0] ab_raddr_o,
+    input logic [N*8-1:0] ab_rdata_i,
+    output logic pb_re_o,
+    output logic [PbAw-1:0] pb_raddr_o,
+    input logic [N*32-1:0] pb_rdata_i,
+    // Output buffer write port.
+    output logic ob_we_o,
+    output logic [AccAw-1:0] ob_waddr_o,
+    output logic [N*8-1:0] ob_wdata_o,
+    // Activation LUT writes (from DMA).
+    input logic lut_we_i,
+    input logic [LutAw-1:0] lut_row_i,
+    input logic [AXI_DATA_W-1:0] lut_data_i,
+    // Status / performance.
+    output logic idle_o,
+    output logic perf_row_o,  // an activation row entered the array
+    output logic perf_wait_data_o,  // blocked on a DMA->compute token
+    output logic perf_wait_drain_o,  // draining / loading parameters
+    output logic perf_starve_o  // no instruction available
+);
+
+
+  // ------------------------------------------------------------------ decode (queue head)
+  // Address fields are 16 bits in the ISA; bits beyond the buffer depths are ignored.
+  /* verilator lint_off UNUSEDSIGNAL */
+  logic [3:0] op;
+  logic f_acc, f_act, f_wait, f_sig;
+  logic [1:0] f_chan;
+  logic [15:0] f_w, f_abase, f_sx, f_sy, f_accaddr;
+  logic [11:0] f_mx, f_my, f_paddr;
+  logic is_mm;
+  /* verilator lint_on UNUSEDSIGNAL */
+
+  assign op = q_insn_i[3:0];
+  assign is_mm = op == pulsar_isa_pkg::OpGemm || op == pulsar_isa_pkg::OpConv;
+  assign f_acc = q_insn_i[pulsar_isa_pkg::FAccBit];
+  assign f_act = q_insn_i[pulsar_isa_pkg::FActBit];
+  assign f_wait = q_insn_i[pulsar_isa_pkg::FWaitBit];
+  assign f_sig = q_insn_i[pulsar_isa_pkg::FSignalBit];
+  assign f_chan = q_insn_i[pulsar_isa_pkg::FChanLsb+:2];
+  assign f_w = q_insn_i[pulsar_isa_pkg::FWAddrLsb+:16];
+  assign f_abase = q_insn_i[pulsar_isa_pkg::FABaseLsb+:16];
+  assign f_sx = (op == pulsar_isa_pkg::OpGemm) ? 16'd1 : q_insn_i[pulsar_isa_pkg::FAStrXLsb+:16];
+  assign f_sy = q_insn_i[pulsar_isa_pkg::FAStrYLsb+:16];
+  assign f_mx = q_insn_i[pulsar_isa_pkg::FMxLsb+:12];
+  assign f_my = (op == pulsar_isa_pkg::OpGemm) ? 12'd1 : q_insn_i[pulsar_isa_pkg::FMyLsb+:12];
+  assign f_accaddr = q_insn_i[pulsar_isa_pkg::FAccAddrLsb+:16];
+  assign f_paddr = q_insn_i[pulsar_isa_pkg::FPAddrLsb+:12];
+
+  // ------------------------------------------------------------------ shared state
+  typedef enum logic [3:0] {
+    F_IDLE,
+    F_SYNC_WAIT,
+    F_SYNC_DRAIN,
+    F_ACT_WAIT,
+    F_DRAIN,
+    F_PRM,
+    F_BURST_WAIT,
+    F_BURST,
+    F_ACT_RUN
+  } front_e;
+
+  front_e front_q, prm_next_q;
+  logic [1:0] prm_k_q;
+  logic [$clog2(N)-1:0] beat_q;
+  logic [WbAw-1:0] wptr_q;
+  logic [23:0] act_i_q, act_m;
+
+  // Slot between W-seq and A-seq.
+  logic slot_valid_q, slot_bdone_q, slot_acc_q, slot_act_q;
+  logic [15:0] slot_abase_q, slot_sx_q, slot_sy_q, slot_accaddr_q;
+  logic [11:0] slot_mx_q, slot_my_q;
+
+  // A-seq.
+  logic as_busy_q, as_first_q, as_acc_q, as_act_q;
+  logic [11:0] as_x_q, as_y_q, as_mx_q, as_my_q;
+  logic [15:0] as_row_q, as_line_q, as_sx_q, as_sy_q, as_accaddr_q;
+
+  // Pipeline occupancy.
+  logic [15:0] inflight_q, act_inflight_q;
+  logic drained, act_busy;
+
+  assign drained = !slot_valid_q && !as_busy_q && inflight_q == '0 && front_q != F_BURST;
+  assign act_busy = (slot_valid_q && slot_act_q) || (as_busy_q && as_act_q) || act_inflight_q != '0;
+
+  // ------------------------------------------------------------------ W-seq (front)
+  logic burst_start, w_iss, burst_last_now, act_inj, prm_we;
+  logic [1:0] prm_sel;
+
+  assign burst_start = front_q == F_BURST_WAIT && !slot_valid_q;
+  assign w_iss = burst_start || front_q == F_BURST;
+  assign burst_last_now = w_iss && (burst_start ? (N == 1) : (32'(beat_q) == N - 1));
+  assign act_inj = front_q == F_ACT_RUN;
+  assign act_m = 24'(f_mx) * 24'(f_my);
+  assign prm_we = front_q == F_PRM && prm_k_q != 2'd0;
+  assign prm_sel = prm_k_q - 2'd1;
+
+  always_ff @(posedge clk_i) begin
+    if (rst_i) begin
+      front_q <= F_IDLE;
+    end else begin
+      unique case (front_q)
+        F_IDLE: begin
+          if (q_valid_i) begin
+            if (op == pulsar_isa_pkg::OpSync) begin
+              if (f_wait) front_q <= F_SYNC_WAIT;
+              else if (f_sig) front_q <= F_SYNC_DRAIN;
+            end else if (op == pulsar_isa_pkg::OpAct) begin
+              front_q <= F_DRAIN;
+            end else if (is_mm) begin
+              front_q <= f_act ? F_ACT_WAIT : F_BURST_WAIT;
+            end
+          end
+        end
+        F_SYNC_WAIT: begin
+          if (d2c_nz_i[f_chan]) front_q <= f_sig ? F_SYNC_DRAIN : F_IDLE;
+        end
+        F_SYNC_DRAIN: if (drained) front_q <= F_IDLE;
+        F_ACT_WAIT: begin
+          if (!act_busy) begin
+            prm_k_q    <= 2'd0;
+            prm_next_q <= F_BURST_WAIT;
+            front_q    <= F_PRM;
+          end
+        end
+        F_DRAIN: begin
+          if (drained) begin
+            prm_k_q    <= 2'd0;
+            prm_next_q <= F_ACT_RUN;
+            act_i_q    <= '0;
+            front_q    <= F_PRM;
+          end
+        end
+        F_PRM: begin
+          prm_k_q <= prm_k_q + 2'd1;
+          if (prm_k_q == 2'd3) front_q <= prm_next_q;
+        end
+        F_BURST_WAIT: begin
+          if (burst_start) begin
+            wptr_q  <= WbAw'(f_w) + WbAw'(1);
+            beat_q  <= 1;
+            front_q <= (N == 1) ? F_IDLE : F_BURST;
+          end
+        end
+        F_BURST: begin
+          wptr_q <= wptr_q + 1'b1;
+          beat_q <= beat_q + 1'b1;
+          if (burst_last_now) front_q <= F_IDLE;
+        end
+        F_ACT_RUN: begin
+          act_i_q <= act_i_q + 24'd1;
+          if (act_i_q == act_m - 24'd1) front_q <= F_IDLE;
+        end
+        default: front_q <= F_IDLE;
+      endcase
+    end
+  end
+
+  logic is_sync, is_act;
+  assign is_sync = op == pulsar_isa_pkg::OpSync;
+  assign is_act = op == pulsar_isa_pkg::OpAct;
+
+  assign q_pop_o = (front_q == F_IDLE && q_valid_i && is_sync && !f_wait && !f_sig) ||
+                   (front_q == F_IDLE && q_valid_i && !is_sync && !is_act && !is_mm) ||
+                   (front_q == F_SYNC_WAIT && d2c_nz_i[f_chan] && !f_sig) ||
+                   (front_q == F_SYNC_DRAIN && drained) ||
+                   burst_start ||
+                   (act_inj && act_i_q == act_m - 24'd1);
+  assign d2c_dec_o = front_q == F_SYNC_WAIT && d2c_nz_i[f_chan];
+  assign c2d_inc_o = front_q == F_SYNC_DRAIN && drained;
+  assign chan_o = f_chan;
+
+  assign wb_re_o = w_iss;
+  assign wb_raddr_o = burst_start ? WbAw'(f_w) : wptr_q;
+  assign pb_re_o = front_q == F_PRM && prm_k_q != 2'd3;
+  assign pb_raddr_o = PbAw'(f_paddr) + PbAw'(prm_k_q);
+
+  // ------------------------------------------------------------------ slot + A-seq
+  logic as_last, take, as_iss;
+  assign as_iss = as_busy_q;
+  assign as_last = as_busy_q && as_x_q == as_mx_q - 12'd1 && as_y_q == as_my_q - 12'd1;
+  assign take = slot_valid_q && (slot_bdone_q || burst_last_now) && (!as_busy_q || as_last);
+
+  always_ff @(posedge clk_i) begin
+    if (rst_i) begin
+      slot_valid_q <= 1'b0;
+      as_busy_q    <= 1'b0;
+    end else begin
+      // Slot.
+      if (burst_start) begin
+        slot_valid_q   <= 1'b1;
+        slot_bdone_q   <= N == 1;
+        slot_acc_q     <= f_acc;
+        slot_act_q     <= f_act;
+        slot_abase_q   <= f_abase;
+        slot_sx_q      <= f_sx;
+        slot_sy_q      <= f_sy;
+        slot_mx_q      <= f_mx;
+        slot_my_q      <= f_my;
+        slot_accaddr_q <= f_accaddr;
+      end else if (take) begin
+        slot_valid_q <= 1'b0;
+      end else if (burst_last_now) begin
+        slot_bdone_q <= 1'b1;
+      end
+      // A-seq.
+      if (take) begin
+        as_busy_q    <= 1'b1;
+        as_first_q   <= 1'b1;
+        as_acc_q     <= slot_acc_q;
+        as_act_q     <= slot_act_q;
+        as_x_q       <= '0;
+        as_y_q       <= '0;
+        as_mx_q      <= slot_mx_q;
+        as_my_q      <= slot_my_q;
+        as_sx_q      <= slot_sx_q;
+        as_sy_q      <= slot_sy_q;
+        as_row_q     <= slot_abase_q;
+        as_line_q    <= slot_abase_q;
+        as_accaddr_q <= slot_accaddr_q;
+      end else if (as_iss) begin
+        if (as_last) begin
+          as_busy_q <= 1'b0;
+        end else begin
+          as_first_q   <= 1'b0;
+          as_accaddr_q <= as_accaddr_q + 16'd1;
+          if (as_x_q == as_mx_q - 12'd1) begin
+            as_x_q    <= '0;
+            as_y_q    <= as_y_q + 12'd1;
+            as_line_q <= as_line_q + as_sy_q;
+            as_row_q  <= as_line_q + as_sy_q;
+          end else begin
+            as_x_q   <= as_x_q + 12'd1;
+            as_row_q <= as_row_q + as_sx_q;
+          end
+        end
+      end
+    end
+  end
+
+  assign ab_re_o = as_iss;
+  assign ab_raddr_o = AbAw'(as_row_q);
+
+  // ------------------------------------------------------------------ array
+  logic a_valid_q, a_flip_q, w_valid_q, w_last_q;
+  logic arr_valid, arr_flip;
+  logic [N*32-1:0] arr_row;
+
+  always_ff @(posedge clk_i) begin
+    if (rst_i) begin
+      a_valid_q <= 1'b0;
+      a_flip_q  <= 1'b0;
+      w_valid_q <= 1'b0;
+      w_last_q  <= 1'b0;
+    end else begin
+      a_valid_q <= as_iss;
+      a_flip_q  <= as_iss && as_first_q;
+      w_valid_q <= w_iss;
+      w_last_q  <= burst_last_now;
+    end
+  end
+
+  pulsar_systolic_array #(
+      .N    (N),
+      .IN_W (8),
+      .ACC_W(32)
+  ) u_array (
+      .clk_i,
+      .rst_i,
+      .w_valid_i  (w_valid_q),
+      .w_last_i   (w_last_q),
+      .w_row_i    (wb_rdata_i),
+      .a_valid_i  (a_valid_q),
+      .a_flip_i   (a_flip_q),
+      .a_row_i    (ab_rdata_i),
+      .out_valid_o(arr_valid),
+      .out_flip_o (arr_flip),
+      .out_row_o  (arr_row)
+  );
+
+  // ------------------------------------------------------------------ tags
+  localparam int unsigned TagW = AccAw + 2;  // {act, acc, addr}
+  localparam int unsigned TagDepth = 2 ** $clog2(2 * N + 4);
+  logic [TagW-1:0] tag_in, tag_head;
+  logic tag_empty, tag_full;
+  logic [$clog2(TagDepth):0] tag_cnt;
+
+  assign tag_in = {as_act_q, as_acc_q, AccAw'(as_accaddr_q)};
+
+  pulsar_fifo #(
+      .WIDTH(TagW),
+      .DEPTH(TagDepth)
+  ) u_tags (
+      .clk_i,
+      .rst_i,
+      .flush_i(1'b0),
+      .push_i (as_iss),
+      .data_i (tag_in),
+      .full_o (tag_full),
+      .pop_i  (arr_valid),
+      .data_o (tag_head),
+      .empty_o(tag_empty),
+      .count_o(tag_cnt)
+  );
+
+  // ------------------------------------------------------------------ write-back
+  logic wb0_valid;
+  logic [TagW-1:0] wb0_tag;
+  logic [N*32-1:0] wb0_row;
+  assign wb0_valid = arr_valid || act_inj;
+  assign wb0_tag   = arr_valid ? tag_head : {1'b1, 1'b1, AccAw'(f_accaddr) + AccAw'(act_i_q)};
+  assign wb0_row   = arr_valid ? arr_row : '0;
+
+  logic wb1_valid_q;
+  logic [TagW-1:0] wb1_tag_q;
+  logic [N*32-1:0] wb1_row_q, acc_rdata, wb1_sum;
+  logic wb1_acc, wb1_act;
+  logic [AccAw-1:0] wb1_addr;
+  assign {wb1_act, wb1_acc, wb1_addr} = wb1_tag_q;
+
+  always_ff @(posedge clk_i) begin
+    if (rst_i) wb1_valid_q <= 1'b0;
+    else wb1_valid_q <= wb0_valid;
+  end
+  always_ff @(posedge clk_i) begin
+    wb1_tag_q <= wb0_tag;
+    wb1_row_q <= wb0_row;
+  end
+
+  for (genvar c = 0; c < N; c++) begin : g_sum
+    assign wb1_sum[c*32+:32] = wb1_row_q[c*32+:32] + (wb1_acc ? acc_rdata[c*32+:32] : 32'd0);
+  end
+
+  logic acc_we;
+  assign acc_we = wb1_valid_q && !wb1_act;
+
+  pulsar_sram_1r1w #(
+      .WIDTH(N * 32),
+      .DEPTH(ACC_ROWS)
+  ) u_acc (
+      .clk_i,
+      .we_i   (acc_we),
+      .waddr_i(wb1_addr),
+      .wdata_i(wb1_sum),
+      .wmask_i(1'b1),
+      .re_i   (wb0_valid && wb0_tag[AccAw]),
+      .raddr_i(wb0_tag[AccAw-1:0]),
+      .rdata_o(acc_rdata)
+  );
+
+  logic pp_valid;
+  logic [AccAw-1:0] pp_tag;
+  logic [N*8-1:0] pp_row;
+
+  pulsar_postproc #(
+      .N    (N),
+      .TAG_W(AccAw),
+      .LUT_W(AXI_DATA_W)
+  ) u_post (
+      .clk_i,
+      .rst_i,
+      .prm_we_i   (prm_we),
+      .prm_sel_i  (prm_sel),
+      .prm_row_i  (pb_rdata_i),
+      .lut_we_i,
+      .lut_row_i,
+      .lut_data_i,
+      .in_valid_i (wb1_valid_q && wb1_act),
+      .in_tag_i   (wb1_addr),
+      .in_acc_i   (wb1_sum),
+      .out_valid_o(pp_valid),
+      .out_tag_o  (pp_tag),
+      .out_row_o  (pp_row)
+  );
+
+  assign ob_we_o = pp_valid;
+  assign ob_waddr_o = pp_tag;
+  assign ob_wdata_o = pp_row;
+
+  // ------------------------------------------------------------------ occupancy
+  logic row_in, act_row_in;
+  assign row_in = as_iss || act_inj;
+  assign act_row_in = (as_iss && as_act_q) || act_inj;
+
+  always_ff @(posedge clk_i) begin
+    if (rst_i) begin
+      inflight_q     <= '0;
+      act_inflight_q <= '0;
+    end else begin
+      inflight_q <= inflight_q + 16'(row_in) - 16'(acc_we) - 16'(pp_valid);
+      act_inflight_q <= act_inflight_q + 16'(act_row_in) - 16'(pp_valid);
+    end
+  end
+
+  // ------------------------------------------------------------------ status
+  assign idle_o = front_q == F_IDLE && !q_valid_i && drained;
+  assign perf_row_o = as_iss;
+  assign perf_wait_data_o = front_q == F_SYNC_WAIT && !d2c_nz_i[f_chan];
+  assign perf_wait_drain_o = (front_q == F_SYNC_DRAIN && !drained) || front_q == F_ACT_WAIT ||
+                             front_q == F_DRAIN || front_q == F_PRM;
+  assign perf_starve_o = front_q == F_IDLE && !q_valid_i;
+
+  logic unused_ok;
+  assign unused_ok = &{1'b0, arr_flip, tag_empty, tag_full, tag_cnt};
+
+endmodule
