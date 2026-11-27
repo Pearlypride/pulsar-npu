@@ -17,8 +17,13 @@ fail() { printf '  \033[31mFAIL\033[0m  %-24s %s\n' "$1" "$2"; status=1; }
 
 ver_ge() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -1)" = "$2" ]; }
 
+# Space-separated tool names to downgrade from required to optional (e.g. in a
+# CI job that does not need them): OPTIONAL_TOOLS="verible-verilog-lint ..."
+OPTIONAL_TOOLS="${OPTIONAL_TOOLS:-}"
+
 check_bin() {  # name required(1/0) version-cmd...
   local name=$1 required=$2; shift 2
+  case " $OPTIONAL_TOOLS " in *" $name "*) required=0 ;; esac
   if command -v "$name" >/dev/null 2>&1; then
     ok "$name" "$("$@" 2>&1 | head -1)"
   elif [ "$required" = 1 ]; then

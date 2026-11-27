@@ -58,7 +58,10 @@ jobs:
       - name: Install Python deps
         run: pip install -e '.[dev]'
       - name: Tool versions
-        run: make check-tools PYTHON=python
+        # Verible is installed and checked in the lint job only.
+        run: >-
+          make check-tools PYTHON=python
+          OPTIONAL_TOOLS="verible-verilog-lint verible-verilog-format"
       - name: Verilator lint
         run: make lint-verilator
       - name: Tests

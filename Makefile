@@ -65,7 +65,7 @@ venv: ## Create .venv and install Python deps (editable, with dev extras)
 	$(VENV)/bin/pip install -q -e '.[dev]'
 
 check-tools: ## Report versions of required EDA / Python tools
-	@PYTHON=$(PYTHON) $(ROOT)/scripts/check_tools.sh
+	@PYTHON=$(PYTHON) OPTIONAL_TOOLS="$(OPTIONAL_TOOLS)" $(ROOT)/scripts/check_tools.sh
 
 lint: lint-verible lint-verilator ## Lint all SystemVerilog (Verible + Verilator -Wall)
 
