@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pulsar-npu"
+version = "0.0.0"
+description = "PULSAR: open INT8 inference accelerator - golden models, ISA tools, compiler"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.26"]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8",
+  "cocotb>=2.0,<3",
+]
+# Stage 4 (ONNX -> PULSAR compiler). Not needed before then.
+compiler = [
+  "onnx>=1.16",
+  "onnxruntime>=1.18",
+]
+
+[tool.setuptools.packages.find]
+where = ["sw"]
+
+[tool.pytest.ini_options]
+addopts = "-ra"
+markers = [
+  "slow: long-running test (large arrays / full models)",
+]
