@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 The PULSAR Authors
 """Run Yosys synthesis for several FPGA families and emit a resource report.
 
 Numbers produced here are *Yosys technology-mapping estimates*: no placement,
@@ -45,12 +47,12 @@ COLUMNS = [*RESOURCE_CLASSES, "other", "total"]
 
 
 def read_filelist(path: Path) -> tuple[list[Path], list[Path]]:
-    """Parse a simple .f filelist: one source per line, +incdir+<dir>, # or // comments."""
+    """Parse a simple .f filelist: one source per line, +incdir+<dir>, // comments."""
     files: list[Path] = []
     incdirs: list[Path] = []
     base = path.parent
     for raw in path.read_text().splitlines():
-        line = raw.split("//", 1)[0].split("#", 1)[0].strip()
+        line = raw.split("//", 1)[0].strip()
         if not line:
             continue
         if line.startswith("+incdir+"):

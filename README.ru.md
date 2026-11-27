@@ -81,13 +81,18 @@ make synth         # оценка ресурсов Yosys
 make help          # все цели
 ```
 
-Установка тулчейна:
+Установка тулчейна (версии зафиксированы в `scripts/versions.env`, те же, что в CI):
 
-- **Debian/Ubuntu**: `sudo apt install verilator yosys` (проверьте `verilator --version` ≥ 5.036),
-  Verible — через `scripts/install_verible.sh`.
-- **Всё сразу**: [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build)
-  (используется в CI; ~3 ГБ в распакованном виде).
+```bash
+scripts/install_oss_cad_suite.sh   # Verilator, Yosys, nextpnr -> ~/tools/oss-cad-suite (~3 ГБ)
+scripts/install_verible.sh         # Verible -> ~/.local/opt/verible
+source scripts/env.sh              # опционально: инструменты + .venv в интерактивной оболочке
+```
+
+Makefile сам подхватывает `~/tools/oss-cad-suite` и `~/.local/bin`.
+Пакеты дистрибутивов обычно слишком старые (cocotb 2.x нужен Verilator ≥ 5.036).
 
 ## Лицензия
 
-Будет выбрана до первого публичного релиза.
+[Apache License 2.0](LICENSE). Каждый исходный файл содержит заголовок
+`SPDX-License-Identifier: Apache-2.0` (проверяется `make spdx-check`).

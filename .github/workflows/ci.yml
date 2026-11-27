@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 The PULSAR Authors
+
 name: CI
 
 on:
@@ -15,23 +18,25 @@ permissions:
 
 env:
   PYTHON_VERSION: "3.12"
-  # Pinned OSS CAD Suite nightly (Verilator, Yosys, nextpnr). Bump deliberately.
-  OSS_CAD_SUITE_VERSION: "2026-11-01"
-  VERIBLE_VERSION: "v0.0-4298-g085eef05"
+
+# Tool versions (OSS_CAD_SUITE_VERSION, VERIBLE_VERSION) come from
+# scripts/versions.env, the same file the local install scripts use.
 
 jobs:
   lint:
-    name: Lint (Verible)
+    name: Lint (SPDX, Verible)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      - name: License headers
+        run: make spdx-check
       - name: Install Verible
         run: |
           VERIBLE_PREFIX="$RUNNER_TEMP/verible" VERIBLE_BIN_DIR="$RUNNER_TEMP/bin" \
             scripts/install_verible.sh
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      - name: Lint
-        run: make lint
+      - name: Verible lint
+        run: make lint-verible
       - name: Format check
         run: make fmt-check
 
@@ -40,6 +45,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      - name: Load pinned tool versions
+        run: grep -E '^[A-Z_]+=' scripts/versions.env >> "$GITHUB_ENV"
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
@@ -52,6 +59,8 @@ jobs:
         run: pip install -e '.[dev]'
       - name: Tool versions
         run: make check-tools PYTHON=python
+      - name: Verilator lint
+        run: make lint-verilator
       - name: Tests
         run: make test PYTHON=python PYTEST_ARGS="--junitxml=build/junit.xml"
       - name: Upload test results and waveforms
@@ -61,7 +70,7 @@ jobs:
           name: test-results
           path: |
             build/junit.xml
-            build/sim/**/*.fst
+            build/sim/**/dump.*
           if-no-files-found: ignore
 
   synth:
@@ -70,6 +79,8 @@ jobs:
     needs: lint
     steps:
       - uses: actions/checkout@v7
+      - name: Load pinned tool versions
+        run: grep -E '^[A-Z_]+=' scripts/versions.env >> "$GITHUB_ENV"
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}

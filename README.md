@@ -105,13 +105,18 @@ make synth         # Yosys resource estimates
 make help          # all targets
 ```
 
-Toolchain installation options:
+Toolchain installation (versions pinned in `scripts/versions.env`, same as CI):
 
-- **Debian/Ubuntu**: `sudo apt install verilator yosys` (check `verilator --version` ≥ 5.036),
-  Verible via `scripts/install_verible.sh`.
-- **Everything at once**: [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build)
-  (what CI uses; ~3 GB unpacked).
+```bash
+scripts/install_oss_cad_suite.sh   # Verilator, Yosys, nextpnr -> ~/tools/oss-cad-suite (~3 GB)
+scripts/install_verible.sh         # Verible -> ~/.local/opt/verible
+source scripts/env.sh              # optional: tools + .venv in an interactive shell
+```
+
+The Makefile picks up `~/tools/oss-cad-suite` and `~/.local/bin` by itself.
+Distribution packages are usually too old (cocotb 2.x needs Verilator ≥ 5.036).
 
 ## License
 
-To be decided before the first public release.
+[Apache License 2.0](LICENSE). Every source file carries an
+`SPDX-License-Identifier: Apache-2.0` header (checked by `make spdx-check`).

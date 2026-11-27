@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 The PULSAR Authors
+
 """Stage 0 smoke test: the Python package and its subpackages import cleanly."""
 import importlib
 

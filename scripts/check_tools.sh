@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 The PULSAR Authors
+#
 # Report the toolchain PULSAR needs. Exit code 1 if a required tool is missing
 # or too old; optional tools only produce a warning.
 set -u
