@@ -93,6 +93,12 @@ ifeq ($(strip $(SV_SRCS)),)
 else
 	$(VERILATOR) --lint-only -Wall -Wno-MULTITOP -F $(SYNTH_FILELIST)
 	$(VERILATOR) --lint-only -Wall -F $(BOARD_DIR)/board_sim.f --top-module pulsar_qmtech_top
+	@[ -f $(BUILD_DIR)/litedram/sim/pulsar_litedram_sim.v ] || \
+	  $(PYTHON) $(ROOT)/fpga/litedram/gen_litedram.py --target sim \
+	    --out $(BUILD_DIR)/litedram/sim > /dev/null
+	$(VERILATOR) --lint-only -Wall $(ROOT)/fpga/litedram/generated.vlt \
+	  $(BUILD_DIR)/litedram/sim/pulsar_litedram_sim.v -F $(BOARD_DIR)/board_ddr3_sim.f \
+	  --top-module pulsar_qmtech_ddr3_top
 	$(VERILATOR) --lint-only -Wall $(ROOT)/fpga/common/pulsar_uart_rx.sv \
 	  $(ROOT)/fpga/common/pulsar_uart_tx.sv $(BOARD_DIR)/qmtech_blink_top.sv
 endif

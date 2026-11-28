@@ -24,6 +24,12 @@ Bit layout (bit 0 = LSB of the little-endian 16-byte word):
            [93:82] m_y            output rows (>= 1)
            [109:94] acc_addr      ACC / OBUF row of output pixel 0 (dense, M rows)
            [121:110] p_addr       PBUF row of the post-processing parameter set
+  POOL     [4]     sum            0: max over the window, 1: sum (INT32)
+           [5]     act            result -> post-processing -> OBUF (else raw -> ACC)
+           [21:6]  tap_dy         ABUF row step between kernel rows (kernel columns: +1)
+           [37:22] .. [121:110]   a_base, a_stride_x/y, m_x, m_y, acc_addr, p_addr as CONV
+           [124:122] k_x - 1      kernel width  (1..8)
+           [127:125] k_y - 1      kernel height (1..8)
   SYNC     [4]     queue          0: executed by the DMA queue, 1: by the compute queue
            [5]     wait           consume one token sent by the other queue
            [6]     signal         send one token to the other queue
@@ -32,6 +38,8 @@ Bit layout (bit 0 = LSB of the little-endian 16-byte word):
 
 GEMM is CONV with a_stride_x = 1 and m_y = 1 (the decoder forces them).
 ACT reads M = m_x*m_y ACC rows from acc_addr and writes OBUF rows at acc_addr.
+POOL reduces, per output pixel (y, x), the k_y x k_x ABUF rows
+a_base + y*a_stride_y + x*a_stride_x + i*tap_dy + j lane by lane (ADR-0017).
 """
 from __future__ import annotations
 
@@ -48,6 +56,7 @@ class Op(IntEnum):
     ACT = 5
     SYNC = 6
     END = 7
+    POOL = 8
 
 
 class Buf(IntEnum):
@@ -68,6 +77,10 @@ _DMA_FIELDS = {"buf": (4, 3), "spad_addr": (8, 16), "dram_addr": (24, 32),
 _CMP_FIELDS = {"acc": (4, 1), "act": (5, 1), "w_addr": (6, 16), "a_base": (22, 16),
                "a_stride_x": (38, 16), "a_stride_y": (54, 16), "m_x": (70, 12),
                "m_y": (82, 12), "acc_addr": (94, 16), "p_addr": (110, 12)}
+_POOL_FIELDS = {"sum": (4, 1), "act": (5, 1), "tap_dy": (6, 16), "a_base": (22, 16),
+                "a_stride_x": (38, 16), "a_stride_y": (54, 16), "m_x": (70, 12),
+                "m_y": (82, 12), "acc_addr": (94, 16), "p_addr": (110, 12),
+                "k_x_m1": (122, 3), "k_y_m1": (125, 3)}
 _SYNC_FIELDS = {"queue": (4, 1), "wait": (5, 1), "signal": (6, 1), "chan": (8, 2)}
 
 
@@ -144,6 +157,24 @@ class Act:
 
 
 @dataclass
+class Pool:
+    """Max (or sum) over a k_y x k_x window for m_y x m_x output pixels (ADR-0017)."""
+    a_base: int
+    acc_addr: int
+    m_x: int
+    m_y: int = 1
+    a_stride_x: int = 1
+    a_stride_y: int = 0
+    k_x: int = 1
+    k_y: int = 1
+    tap_dy: int = 0
+    sum: bool = False
+    act: bool = True
+    p_addr: int = 0
+    op = Op.POOL
+
+
+@dataclass
 class Sync:
     queue: Queue
     wait: bool = False
@@ -162,7 +193,7 @@ class Nop:
     op = Op.NOP
 
 
-Instruction = Load | Store | Conv | Gemm | Act | Sync | End | Nop
+Instruction = Load | Store | Conv | Gemm | Act | Pool | Sync | End | Nop
 
 
 def encode(i: Instruction) -> int:
@@ -180,6 +211,12 @@ def encode(i: Instruction) -> int:
             raise ValueError("ACT.m must be in [1, 4095]")
         v.update(m_x=m, m_y=1)
         return _pack(i.op, _CMP_FIELDS, v)
+    if i.op == Op.POOL:
+        kx, ky = v.pop("k_x"), v.pop("k_y")
+        if not (1 <= kx <= 8 and 1 <= ky <= 8):
+            raise ValueError("POOL kernel must be 1..8 x 1..8")
+        v.update(k_x_m1=kx - 1, k_y_m1=ky - 1)
+        return _pack(i.op, _POOL_FIELDS, v)
     if i.op == Op.SYNC:
         return _pack(i.op, _SYNC_FIELDS, v)
     return int(i.op)
@@ -202,6 +239,10 @@ def decode(word: int) -> Instruction:
     if op == Op.ACT:
         f = _unpack(word, _CMP_FIELDS)
         return Act(acc_addr=f["acc_addr"], m=f["m_x"] * max(f["m_y"], 1), p_addr=f["p_addr"])
+    if op == Op.POOL:
+        f = _unpack(word, _POOL_FIELDS)
+        kx, ky = f.pop("k_x_m1") + 1, f.pop("k_y_m1") + 1
+        return Pool(**{**f, "k_x": kx, "k_y": ky, "sum": bool(f["sum"]), "act": bool(f["act"])})
     if op == Op.SYNC:
         f = _unpack(word, _SYNC_FIELDS)
         return Sync(queue=Queue(f["queue"]), wait=bool(f["wait"]), signal=bool(f["signal"]),

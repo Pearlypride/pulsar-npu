@@ -20,6 +20,7 @@ module pulsar_loader #(
     parameter int unsigned DIV = 868,  // clock cycles per UART bit
     parameter int unsigned DW = 128,  // memory word width
     parameter int unsigned WORDS = 16384,
+    parameter bit EXT_CSR = 1'b0,  // 'X' / 'x': 32-bit address space on m_ext_o (phase B)
     localparam int unsigned AW = $clog2(WORDS),
     localparam int unsigned BB = DW / 8
 ) (
@@ -36,15 +37,17 @@ module pulsar_loader #(
     output logic          ld_re_o,
     output logic [AW-1:0] ld_raddr_o,
     input  logic [DW-1:0] ld_rdata_i,
-    // AXI4-Lite master to the CSRs.
-    output logic [   7:0] m_awaddr_o,
+    input  logic          ld_rvalid_i,    // read data valid (block RAM: ld_re_o delayed)
+    // AXI4-Lite master to the CSRs (PULSAR: 8-bit addresses; m_ext_o: extended space).
+    output logic          m_ext_o,
+    output logic [  31:0] m_awaddr_o,
     output logic          m_awvalid_o,
     input  logic          m_awready_i,
     output logic [  31:0] m_wdata_o,
     output logic          m_wvalid_o,
     input  logic          m_wready_i,
     input  logic          m_bvalid_i,
-    output logic [   7:0] m_araddr_o,
+    output logic [  31:0] m_araddr_o,
     output logic          m_arvalid_o,
     input  logic          m_arready_i,
     input  logic [  31:0] m_rdata_i,
@@ -110,6 +113,8 @@ module pulsar_loader #(
       8'h52:   nargs = 4'd8;  // R
       8'h43:   nargs = 4'd5;  // C
       8'h63:   nargs = 4'd1;  // c
+      8'h58:   nargs = EXT_CSR ? 4'd8 : 4'hF;  // X
+      8'h78:   nargs = EXT_CSR ? 4'd4 : 4'hF;  // x
       default: nargs = 4'hF;
     endcase
   endfunction
@@ -151,17 +156,17 @@ module pulsar_loader #(
           addr_q <= arg_q[31:0];
           len_q  <= arg_q[63:32];
           unique case (cmd_q)
-            8'h50:   st_q <= SCsrRd;  // P: read ID
+            8'h50:        st_q <= SCsrRd;  // P: read ID
             8'h45: begin
               txbuf_q      <= 64'(arg_q[7:0]);
               txn_q        <= 4'd1;
               after_send_q <= SIdle;
               st_q         <= SSend;
             end
-            8'h57:   st_q <= arg_q[63:32] == '0 ? SCsrWrResp : SWrData;
-            8'h52:   st_q <= SRdIssue;
-            8'h43:   st_q <= SCsrWr;
-            default: st_q <= SCsrRd;  // c
+            8'h57:        st_q <= arg_q[63:32] == '0 ? SCsrWrResp : SWrData;
+            8'h52:        st_q <= SRdIssue;
+            8'h43, 8'h58: st_q <= SCsrWr;  // C, X
+            default:      st_q <= SCsrRd;  // c, x
           endcase
         end
         SWrData: begin  // one received byte per memory write
@@ -179,13 +184,15 @@ module pulsar_loader #(
             st_q <= SRdWait;
           end
         end
-        SRdWait: begin  // BRAM data valid now
-          txbuf_q      <= 64'(rd_byte);
-          txn_q        <= 4'd1;
-          addr_q       <= addr_q + 32'd1;
-          len_q        <= len_q - 32'd1;
-          after_send_q <= SRdIssue;
-          st_q         <= SSend;
+        SRdWait: begin  // memory data valid
+          if (ld_rvalid_i) begin
+            txbuf_q      <= 64'(rd_byte);
+            txn_q        <= 4'd1;
+            addr_q       <= addr_q + 32'd1;
+            len_q        <= len_q - 32'd1;
+            after_send_q <= SRdIssue;
+            st_q         <= SSend;
+          end
         end
         SCsrWr: begin
           if (m_awready_i) aw_done_q <= 1'b1;
@@ -237,23 +244,24 @@ module pulsar_loader #(
     if (rst_i) tx_hold_q <= 1'b0;
     else tx_hold_q <= st_q == SSend && txn_q != '0 && tx_ready && !tx_hold_q;
   end
-  assign tx_valid = tx_hold_q;
-  assign tx_data  = txbuf_q[7:0];
+  assign tx_valid    = tx_hold_q;
+  assign tx_data     = txbuf_q[7:0];
 
   // ---------------------------------------------------------------- memory port
-  assign ld_we_o    = st_q == SWrData && rx_valid;
-  assign ld_waddr_o = AW'(addr_q >> BW);
-  assign ld_wdata_o = {BB{rx_data}};
-  assign ld_wmask_o = BB'(1) << addr_q[BW-1:0];
-  assign ld_re_o    = st_q == SRdIssue && len_q != '0;
-  assign ld_raddr_o = AW'(addr_q >> BW);
+  assign ld_we_o     = st_q == SWrData && rx_valid;
+  assign ld_waddr_o  = AW'(addr_q >> BW);
+  assign ld_wdata_o  = {BB{rx_data}};
+  assign ld_wmask_o  = BB'(1) << addr_q[BW-1:0];
+  assign ld_re_o     = st_q == SRdIssue && len_q != '0;  // one pulse per byte
+  assign ld_raddr_o  = AW'(addr_q >> BW);
 
   // ---------------------------------------------------------------- CSR master
-  assign m_awaddr_o  = arg_q[7:0];
-  assign m_wdata_o   = arg_q[39:8];
+  assign m_ext_o     = cmd_q == 8'h58 || cmd_q == 8'h78;
+  assign m_awaddr_o  = m_ext_o ? arg_q[31:0] : 32'(arg_q[7:0]);
+  assign m_wdata_o   = m_ext_o ? arg_q[63:32] : arg_q[39:8];
   assign m_awvalid_o = st_q == SCsrWr && !aw_done_q;
   assign m_wvalid_o  = st_q == SCsrWr && !w_done_q;
-  assign m_araddr_o  = cmd_q == 8'h50 ? 8'h0C : arg_q[7:0];
+  assign m_araddr_o  = cmd_q == 8'h50 ? 32'h0C : m_ext_o ? arg_q[31:0] : 32'(arg_q[7:0]);
   assign m_arvalid_o = st_q == SCsrRd;
 
   logic unused_ok;

@@ -93,6 +93,26 @@ class LayerProgram:
         return dram[self.out_addr:self.out_addr + len(self.expected)]
 
 
+def add_multipliers(sa: float, sb: float, so: float) -> tuple[int, int, float]:
+    """Residual add on the array (ADR-0017): integer weights (ma, mb) <= 127 with
+    ma / mb ~= sa / sb (best rational approximation) and the requantization scale of
+    ``ma * (a - za) + mb * (b - zb)`` to the output scale ``so``."""
+    r = sa / sb
+    best = None
+    for q in range(1, 128):
+        p = round(r * q)
+        if 1 <= p <= 127:
+            err = abs(p / q - r) / r
+            if best is None or err < best[0] - 1e-15 or (abs(err - best[0]) <= 1e-15
+                                                          and max(p, q) > max(best[1:])):
+                best = (err, p, q)
+    if best is None:
+        raise NotImplementedError(f"add: scale ratio {r} out of range [1/127, 127]")
+    _, ma, mb = best
+    scale = 0.5 * (sa / ma + sb / mb) / so
+    return ma, mb, scale
+
+
 def _quant_params(scale, n_out: int):
     scale = np.broadcast_to(np.asarray(scale, float), (n_out,))
     qm = [quantize_multiplier(float(s)) for s in scale]

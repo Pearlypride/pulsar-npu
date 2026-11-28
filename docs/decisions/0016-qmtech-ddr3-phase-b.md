@@ -1,6 +1,6 @@
 # ADR-0016: DDR3 on the QMTECH board (phase B): LiteDRAM plan and timing model
 
-- Status: Proposed (plan; not implemented in stage 6)
+- Status: Superseded by [ADR-0018](0018-qmtech-ddr3-litedram.md) (stage 7: implemented in simulation; the 100 MHz / 24-cycle assumptions below were replaced by measured values)
 - Date: 2026-11-28
 - Stage: 6
 

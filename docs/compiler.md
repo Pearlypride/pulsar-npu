@@ -30,11 +30,18 @@ print(predict(cm).table(cm))                       # exact cycles per layer
 ## Supported today
 
 Conv (any kernel/stride, symmetric padding, group 1), Gemm / MatMul (as full-kernel
-conv), Flatten, fused or explicit ReLU; per-channel INT8 weights, per-tensor INT8
-activations. Layer sequences only (one input, one output per layer).
+conv), Flatten, fused or explicit ReLU; MaxPool and GlobalAveragePool (the POOL
+instruction, windows up to 8 × 8), residual Add (two GEMM passes with diagonal weight
+tiles `ma·I`, `mb·I`, no new hardware); per-channel INT8 weights, per-tensor INT8
+activations. Width tiling when a band of input rows does not fit half of ABUF
+(ADR-0013).
 
-Host fallbacks needed for full ResNet-18: MaxPool, residual Add, average pooling.
-Not implemented: width tiling (a full-width band of input rows must fit half of ABUF).
+**Networks are DAGs** (`ir.Network`: layers in topological order, each with its input
+tensors). A tensor's DRAM padding is the largest padding any consumer needs; a consumer
+with less padding reads with an offset. Max-pool padding uses the tensor's border value
+(its zero point when every value is ≥ it, e.g. after ReLU; else −128). A layer's input
+tiles are loaded after the last STORE of every layer producing one of its inputs.
+ResNet-18 runs end to end as one program (ADR-0017).
 
 ## How it schedules
 
@@ -47,8 +54,12 @@ weights while the current layer computes.
 
 - [MNIST-CNN](../benchmarks/results/mnist.md): 98.20 % accuracy (= ONNX Runtime INT8),
   26 557 cycles per image, predicted = measured on RTL.
-- [ResNet-18 convolutions](../benchmarks/results/resnet18.md): 21 layers, ≤ 2 elements per
-  layer differ from ONNX Runtime (rounding of exact halves), 70.9 % of peak on average.
+- [ResNet-18](../benchmarks/results/resnet18.md), whole network on PULSAR (31 layers:
+  21 conv / FC, 8 Add, MaxPool, GAP): 10,027,683 cycles at N = 16, predicted = measured
+  on RTL; MaxPool, GAP and FC bit-exact with ONNX Runtime, Add ±1 in ≤ 0.08 % of
+  elements, convolutions ≤ 2 elements per layer (rounding of exact halves).
+- Phase-B board (QMTECH, DDR3 via LiteDRAM): `predict(cm, LiteDramState(...))` or
+  `litedram_phases(cm)` — the cycle-exact LiteDRAM model (ADR-0019).
 
 ## Prepared for PULSAR v2 (LLMs)
 

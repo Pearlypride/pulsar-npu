@@ -70,7 +70,7 @@ module pulsar_qmtech_top #(
   assign rst = !por_q[POR_BITS];
 
   // ---------------------------------------------------------------- PULSAR
-  logic [7:0] s_awaddr, s_araddr;
+  logic [31:0] s_awaddr, s_araddr;
   logic s_awvalid, s_awready, s_wvalid, s_wready, s_bvalid, s_arvalid, s_arready, s_rvalid;
   logic [31:0] s_wdata, s_rdata;
   logic arid, rid, arvalid, arready, rvalid, rready, rlast, awid, awvalid, awready;
@@ -97,7 +97,7 @@ module pulsar_qmtech_top #(
       .clk_i         (clk),
       .rst_i         (rst),
       .irq_o         (irq),
-      .s_axil_awaddr (s_awaddr),
+      .s_axil_awaddr (s_awaddr[7:0]),
       .s_axil_awvalid(s_awvalid),
       .s_axil_awready(s_awready),
       .s_axil_wdata  (s_wdata),
@@ -107,7 +107,7 @@ module pulsar_qmtech_top #(
       .s_axil_bresp  (s_bresp),
       .s_axil_bvalid (s_bvalid),
       .s_axil_bready (1'b1),
-      .s_axil_araddr (s_araddr),
+      .s_axil_araddr (s_araddr[7:0]),
       .s_axil_arvalid(s_arvalid),
       .s_axil_arready(s_arready),
       .s_axil_rdata  (s_rdata),
@@ -146,7 +146,7 @@ module pulsar_qmtech_top #(
   );
 
   // ---------------------------------------------------------------- memory, loader
-  logic ld_we, ld_re, rx_act;
+  logic ld_we, ld_re, ld_rvalid_q, rx_act, ext_unused;
   logic [MAW-1:0] ld_waddr, ld_raddr;
   logic [AXI_DATA_W-1:0] ld_wdata, ld_rdata;
   logic [BB-1:0] ld_wmask;
@@ -205,6 +205,8 @@ module pulsar_qmtech_top #(
       .ld_re_o      (ld_re),
       .ld_raddr_o   (ld_raddr),
       .ld_rdata_i   (ld_rdata),
+      .ld_rvalid_i  (ld_rvalid_q),
+      .m_ext_o      (ext_unused),
       .m_awaddr_o   (s_awaddr),
       .m_awvalid_o  (s_awvalid),
       .m_awready_i  (s_awready),
@@ -218,6 +220,11 @@ module pulsar_qmtech_top #(
       .m_rdata_i    (s_rdata),
       .m_rvalid_i   (s_rvalid)
   );
+
+  always_ff @(posedge clk) begin  // block RAM: read data one cycle after the request
+    if (rst) ld_rvalid_q <= 1'b0;
+    else ld_rvalid_q <= ld_re;
+  end
 
   // ---------------------------------------------------------------- LEDs (active low)
   localparam int unsigned HbBits = $clog2(ClkHz) - 1;  // heartbeat ~0.5-1 Hz
@@ -237,6 +244,7 @@ module pulsar_qmtech_top #(
   assign led_n_o[1] = !(act_q != '0);
 
   logic unused_ok;
-  assign unused_ok = &{1'b0, irq, s_bresp, s_rresp, arsize, awsize, arburst, awburst, awid, wlast};
+  assign unused_ok = &{1'b0, irq, s_bresp, s_rresp, arsize, awsize, arburst, awburst, awid, wlast,
+                       ext_unused, s_awaddr[31:8], s_araddr[31:8]};
 
 endmodule

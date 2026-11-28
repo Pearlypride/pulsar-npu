@@ -47,6 +47,22 @@ def csr_read(reg: int) -> Cmd:
     return Cmd(b"c" + bytes([reg]), 4)
 
 
+def ext_write(addr: int, value: int) -> Cmd:
+    """Extended CSR space (phase B: LiteDRAM CSRs), 32-bit address."""
+    return Cmd(b"X" + struct.pack("<II", addr, value & 0xFFFFFFFF), 1)
+
+
+def ext_read(addr: int) -> Cmd:
+    return Cmd(b"x" + struct.pack("<I", addr), 4)
+
+
+@dataclass(frozen=True)
+class Wait:
+    """Not a command: the executor waits ``seconds`` of board time (a simulation
+    executor may skip it when the UART latency already covers it)."""
+    seconds: float
+
+
 def parse_ping(rx: bytes) -> dict:
     if rx[:4] != MAGIC:
         raise IOError(f"bad ping reply {rx!r}")
@@ -79,6 +95,10 @@ class Board:
         self.ser.close()
 
     def do(self, cmd: Cmd) -> bytes:
+        if isinstance(cmd, Wait):
+            import time
+            time.sleep(cmd.seconds)
+            return b""
         self.ser.write(cmd.tx)
         rx = self.ser.read(cmd.rx_len)
         if len(rx) != cmd.rx_len:

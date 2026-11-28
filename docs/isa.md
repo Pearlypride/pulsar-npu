@@ -13,7 +13,7 @@ tests, which run assembler-encoded programs on the RTL. Rationale: [ADR-0006](de
 - The fetch unit prefetches instructions (bursts of 4) and dispatches them **in order**
   into two queues that run concurrently:
   - **DMA queue**: `LOAD`, `STORE`, `SYNC` with `queue = 0`;
-  - **compute queue**: `GEMM`, `CONV`, `ACT`, `SYNC` with `queue = 1`.
+  - **compute queue**: `GEMM`, `CONV`, `ACT`, `POOL`, `SYNC` with `queue = 1`.
 - Ordering between the queues is explicit: **counting semaphores**, 4 channels per
   direction (DMA→compute, compute→DMA). `SYNC.signal` posts a token, `SYNC.wait`
   blocks until a token is available and consumes it. Each channel must be used in the
@@ -47,7 +47,12 @@ Bit 0 is the LSB of the 128-bit word. Unused bits must be zero.
 | [119:88] | `dram_stride` (bytes) | | |
 | [121:110] | | `p_addr` | |
 
-Opcodes: `NOP`=0, `LOAD`=1, `STORE`=2, `GEMM`=3, `CONV`=4, `ACT`=5, `SYNC`=6, `END`=7.
+Opcodes: `NOP`=0, `LOAD`=1, `STORE`=2, `GEMM`=3, `CONV`=4, `ACT`=5, `SYNC`=6, `END`=7,
+`POOL`=8 (stage 7).
+
+`POOL` uses the GEMM / CONV fields `a_base`, `a_stride_x`, `a_stride_y`, `m_x`, `m_y`,
+`acc_addr`, `p_addr` at the same positions, plus: [4] `sum` (0: max, 1: sum), [5] `act`,
+[21:6] `tap_dy`, [124:122] `k_x − 1`, [127:125] `k_y − 1` (kernel 1..8 × 1..8).
 
 ## Instructions
 
@@ -73,6 +78,20 @@ M = m_x·m_y activation rows. Output pixel (y, x), m = y·m_x + x, reads ABUF ro
 
 **GEMM** — `CONV` with `a_stride_x = 1`, `m_y = 1` (the decoder forces them): M = `m_x`
 consecutive ABUF rows.
+
+**POOL** `a_base, a_stride_x, a_stride_y, m_x, m_y, k_x, k_y, tap_dy, sum, act, acc_addr, p_addr` —
+lane-wise reduction over a k_y × k_x window, one ABUF row per cycle
+([ADR-0017](decisions/0017-pooling-and-residual-add.md)). For output pixel (y, x),
+m = y·m_x + x, base = `a_base + y·a_stride_y + x·a_stride_x`:
+
+    r = max / sum over i < k_y, j < k_x of A[base + i·tap_dy + j]     (INT8 lanes; sum in INT32)
+    if act: OBUF[acc_addr + m] = postproc(r, PBUF[p_addr .. p_addr+2])
+    else:   ACC[acc_addr + m] = r
+
+Like ACT it starts on a drained pipeline. Max pooling uses identity / rescaling
+parameters (bias = −zp_in); average pooling = sum with bias = −k²·zp_in and
+mult/shift = s_in / (k²·s_out). Residual **Add** needs no instruction: the compiler
+issues two GEMMs over the two input tiles with diagonal weight tiles (ADR-0017).
 
 **ACT** `acc_addr, m_x, m_y, p_addr` — `OBUF[acc_addr+i] = postproc(ACC[acc_addr+i])`
 for i < m_x·m_y. Usually not needed: the last `CONV` of a K loop sets `act` instead.

@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 The PULSAR Authors
-"""Stage-4 ResNet-18 layer-by-layer evaluation -> benchmarks/results/resnet18.{md,json}.
+"""ResNet-18 as ONE PULSAR program (stage 7) -> benchmarks/results/resnet18.{md,json}.
 
-Every Conv / Gemm of the INT8 QDQ ResNet-18 (benchmarks/models/resnet18.py) is compiled
-as a standalone PULSAR program (KV260 configuration, N = 16), fed with the INT8 input
-ONNX Runtime computed for that layer, executed on the bit-exact golden machine and
-compared element by element with ONNX Runtime's INT8 output. The cycle count of every
-layer is predicted statically. MaxPool, residual Add and global average pooling run on
-the host (not supported by PULSAR yet) and are not part of the cycle numbers.
-Inputs are synthetic (no ImageNet data is downloaded), so accuracy is not evaluated.
+The INT8 QDQ ResNet-18 (benchmarks/models/resnet18.py) is compiled whole — 21 conv / FC,
+MaxPool, 8 residual Adds, global average pooling (ADR-0017) — for the KV260
+configuration (N = 16). Checks, on synthetic inputs (no ImageNet data: accuracy is not
+evaluated):
+  * golden machine == independent NumPy reference for every layer (bit-exact);
+  * every layer against ONNX Runtime with ORT's own INT8 inputs for that layer
+    (isolated, so errors do not propagate), and end to end (top-1);
+  * cycles of the whole program predicted statically (memory model MemTiming()), per layer.
 """
 from __future__ import annotations
 
@@ -24,8 +25,7 @@ sys.path.insert(0, str(ROOT / "sw"))
 sys.path.insert(0, str(ROOT / "benchmarks" / "models"))
 
 from pulsar.compiler.backend import compile_network  # noqa: E402
-from pulsar.compiler.ir import Network  # noqa: E402
-from pulsar.compiler.onnx_frontend import extract_conv_layers, ort_intermediates  # noqa: E402
+from pulsar.compiler.onnx_frontend import load_qdq, ort_intermediates  # noqa: E402
 from pulsar.compiler.predict import predict  # noqa: E402
 from pulsar.config import PulsarConfig  # noqa: E402
 from pulsar.golden.machine import Machine  # noqa: E402
@@ -35,83 +35,71 @@ MODEL = ROOT / "benchmarks" / "models" / "resnet18_int8.onnx"
 OUT = ROOT / "benchmarks" / "results"
 
 
-def input_q_name(model, layer_name: str) -> str:
-    """Name of the QuantizeLinear output feeding a Conv/Gemm node (through its DQ)."""
-    import onnx
-    g = model.graph
-    prod = {o: n for n in g.node for o in n.output}
-    node = next(n for n in g.node if n.name == layer_name)
-    dq = prod[node.input[0]]
-    q = prod[dq.input[0]]
-    return q.output[0]
-
-
 def main(n_inputs: int = 2) -> None:
-    import onnx
     from resnet18 import synthetic_images
 
+    from pulsar.compiler.reference import layer_reference, network_reference
     cfg = PulsarConfig()
-    model = onnx.load(str(MODEL))
-    layers = extract_conv_layers(str(MODEL))
-    names = [L.meta["onnx_out"] for L in layers]
-    in_names = [input_q_name(model, L.name) for L in layers]
+    net = load_qdq(str(MODEL), "resnet18")
+    cm = compile_network(net, cfg, dram_size=1 << 26)
+    names = [L.meta["onnx_out"] for L in net.layers]
     xs = synthetic_images(n_inputs, seed=7)
-    ort = [ort_intermediates(str(MODEL), xs[i:i + 1], list(dict.fromkeys(names + in_names)))
-           for i in range(n_inputs)]
-    rows, total_cycles, total_macs = [], 0, 0
-    for k, L in enumerate(layers):
-        cm = compile_network(Network(L.name, [L]), cfg, dram_size=1 << 25)
-        mism = elems = 0
-        for i in range(n_inputs):
-            xq = ort[i][in_names[k]].reshape(L.x.h, L.x.w, L.x.c)
-            mach = Machine(cfg, cm.image_with_input(xq)).run(cm.program)
-            y = cm.read_tensor(mach.dram)
-            ref = ort[i][names[k]].reshape(y.shape)
-            mism += int((y != ref).sum())
-            elems += y.size
-        pred = predict(cm, MemTiming())
-        macs = cm.stats["macs"]
-        total_cycles += pred.total_cycles
-        total_macs += macs
-        rows.append({"layer": L.name, "in": [L.x.h, L.x.w, L.x.c], "out": [L.y.h, L.y.w, L.y.c],
-                     "k": L.kh, "stride": L.stride, "cycles": pred.total_cycles, "macs": macs,
-                     "mac_per_cycle": macs / pred.total_cycles, "mismatched": mism,
-                     "elements": elems, "weight_chunked": not cm.plans[0].whole,
-                     "spatial_tiles": len(cm.plans[0].tiles)})
-        print(f"{L.name:48s} {pred.total_cycles:9d} cyc  {macs / pred.total_cycles:6.1f} MAC/c  "
-              f"mismatch {mism}/{elems}", flush=True)
-
+    mism = [0] * len(net.layers)
+    elems = [0] * len(net.layers)
+    top1 = []
+    for i in range(n_inputs):
+        ort = ort_intermediates(str(MODEL), xs[i:i + 1], names + [net.input.name])
+        xq = ort[net.input.name].reshape(net.input.h, net.input.w, net.input.c)
+        mach = Machine(cfg, cm.image_with_input(xq)).run(cm.program, max_insns=10 ** 7)
+        ref = network_reference(net, xq, keep=True)
+        for k, (L, p) in enumerate(zip(net.layers, cm.plans)):
+            assert np.array_equal(cm.read_tensor(mach.dram, p.yout), ref[k]), L.name
+            ins = [ort[t.name].reshape(t.h, t.w, t.c) for t in L.inputs]
+            y = layer_reference(L, *ins)
+            o = ort[names[k]].reshape(y.shape)
+            mism[k] += int((y != o).sum())
+            elems[k] += y.size
+        top1.append((int(cm.read_tensor(mach.dram).argmax()), int(ort[names[-1]].argmax())))
+        print(f"input {i}: top-1 PULSAR {top1[-1][0]}, ORT {top1[-1][1]}", flush=True)
+    pred = predict(cm, MemTiming())
+    rows = []
+    for k, (L, p) in enumerate(zip(net.layers, cm.plans)):
+        kind = p.kind
+        rows.append({"layer": L.name, "kind": kind, "in": [L.x.h, L.x.w, L.x.c],
+                     "out": [L.y.h, L.y.w, L.y.c], "cycles": pred.layer_cycles[k],
+                     "mismatched": mism[k], "elements": elems[k]})
     res = {"config": {"N": cfg.n, "axi_w": cfg.axi_w}, "memory_model": vars(MemTiming()),
-           "inputs": n_inputs, "layers": rows, "total_cycles": total_cycles,
-           "total_macs": total_macs}
+           "inputs": n_inputs, "layers": rows, "total_cycles": pred.total_cycles,
+           "macs": cm.stats["macs"], "instructions": len(cm.program), "top1": top1}
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "resnet18.json").write_text(json.dumps(res, indent=2) + "\n")
-    lines = [
-        "# ResNet-18 convolutions on PULSAR (stage 4)",
-        "",
-        "Generated by `benchmarks/resnet18_eval.py`. Every Conv/Gemm of an INT8 QDQ ResNet-18",
-        "(ImageNet weights, **synthetic calibration and inputs**, accuracy not evaluated) is",
-        "compiled as its own program for the KV260 configuration (N = 16), fed with ONNX",
-        "Runtime's INT8 input for that layer and run on the bit-exact golden machine.",
-        "MaxPool, residual Add and average pooling run on the host and are not counted.",
-        "",
-        "Cycles are **predicted statically** (cycle-exact model, memory model "
-        f"{vars(MemTiming())}); mismatches are **measured** against ONNX Runtime on "
-        f"{n_inputs} inputs. Peak = 256 MAC/cycle.",
-        "",
-        "| layer | in → out | k/s | cycles | MAC/cycle | weights chunked | mismatched / elements |",
-        "|---|---|---|---|---|---|---|",
-    ]
+    tot = pred.total_cycles
+    by = {}
     for r in rows:
-        short = r["layer"].replace("/Conv", "").replace("/Gemm", "").split("/")[-1]
-        lines.append(f"| {short} | {'x'.join(map(str, r['in']))} → {'x'.join(map(str, r['out']))} "
-                     f"| {r['k']}/{r['stride']} | {r['cycles']:,} | {r['mac_per_cycle']:.1f} "
-                     f"| {'yes' if r['weight_chunked'] else 'no'} | {r['mismatched']} / {r['elements']:,} |")
-    lines += ["", f"Sum over the {len(rows)} layers: **{total_cycles:,} cycles**, "
-              f"{total_macs / 1e9:.2f} GMAC, {total_macs / total_cycles:.1f} MAC/cycle on average "
-              f"({100 * total_macs / total_cycles / 256:.1f} % of peak)."]
+        by[r["kind"]] = by.get(r["kind"], 0) + r["cycles"]
+    lines = [
+        "# ResNet-18 as one PULSAR program (stage 7)", "",
+        "Generated by `benchmarks/resnet18_eval.py`. The whole INT8 QDQ ResNet-18 (ImageNet "
+        "weights, **synthetic calibration and inputs**, accuracy not evaluated) is one "
+        "program for the KV260 configuration (N = 16): convolutions, MaxPool, residual Adds "
+        "and global average pooling run on PULSAR (ADR-0017); nothing returns to the host.", "",
+        f"Cycles **predicted statically** (memory model {vars(MemTiming())}); the same "
+        "program on the RTL (sim/top `resnet18_full`) gives exactly this count. Mismatches "
+        f"are **measured** against ONNX Runtime on {n_inputs} inputs, each layer fed ORT's "
+        "INT8 input (isolated). Peak = 256 MAC/cycle.", "",
+        "| layer | kind | in → out | cycles | mismatched / elements |", "|---|---|---|---:|---|"]
+    for r in rows:
+        short = r["layer"].replace("/Conv", "").replace("/Gemm", "").strip("/")
+        lines.append(f"| {short} | {r['kind']} | {'x'.join(map(str, r['in']))} → "
+                     f"{'x'.join(map(str, r['out']))} | {r['cycles']:,} | "
+                     f"{r['mismatched']} / {r['elements']:,} |")
+    lines += ["", f"Whole network: **{tot:,} cycles**, {len(cm.program):,} instructions, "
+              f"{cm.stats['macs'] / 1e9:.2f} GMAC, {cm.stats['macs'] / tot:.1f} MAC/cycle "
+              f"({100 * cm.stats['macs'] / tot / 256:.1f} % of peak). By kind: "
+              + ", ".join(f"{k} {v:,} ({100 * v / tot:.1f} %)" for k, v in by.items()) + ".",
+              f"Top-1 PULSAR / ORT on the synthetic inputs: {top1}."]
     (OUT / "resnet18.md").write_text("\n".join(lines) + "\n")
-    print("\n".join(lines[-3:]))
+    print("\n".join(lines[-2:]))
 
 
 if __name__ == "__main__":

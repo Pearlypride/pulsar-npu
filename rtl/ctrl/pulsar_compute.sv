@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 The PULSAR Authors
 //
-// pulsar_compute — executes the compute queue (GEMM, CONV, ACT, SYNC.queue=1).
+// pulsar_compute — executes the compute queue (GEMM, CONV, ACT, POOL, SYNC.queue=1).
 //
 //   front (W-seq)  takes instructions in order; SYNC waits/signals; loads the
 //                  post-processing parameters; issues the N-beat weight burst of each
@@ -17,6 +17,10 @@
 //   write-back     WB0 reads the ACC row (accumulate), WB1 adds and either writes ACC
 //                  or sends the row through pulsar_postproc into the OBUF (act).
 //   ACT            drains the pipeline, then injects M ACC rows into WB0 (act path).
+//   POOL           drains the pipeline, then reads the k_y x k_x window of every output
+//                  pixel from ABUF (one row per cycle) and reduces it lane by lane (max or
+//                  sum, ADR-0017); the result row enters WB0 2 cycles after the read of
+//                  its last tap and takes the ACC (act = 0) or post-processing path.
 //
 // Buffer read latency is 1 cycle everywhere, so issue-cycle timing equals array-input
 // timing shifted by one cycle. An accumulate read of an ACC row always comes >= N >= 2
@@ -88,11 +92,15 @@ module pulsar_compute #(
   logic [1:0] f_chan;
   logic [15:0] f_w, f_abase, f_sx, f_sy, f_accaddr;
   logic [11:0] f_mx, f_my, f_paddr;
-  logic is_mm;
+  logic [2:0] f_kx, f_ky;  // POOL kernel size - 1
+  logic is_mm, is_pool;
   /* verilator lint_on UNUSEDSIGNAL */
 
   assign op = q_insn_i[3:0];
   assign is_mm = op == pulsar_isa_pkg::OpGemm || op == pulsar_isa_pkg::OpConv;
+  assign is_pool = op == pulsar_isa_pkg::OpPool;
+  assign f_kx = q_insn_i[pulsar_isa_pkg::FKxLsb+:3];
+  assign f_ky = q_insn_i[pulsar_isa_pkg::FKyLsb+:3];
   assign f_acc = q_insn_i[pulsar_isa_pkg::FAccBit];
   assign f_act = q_insn_i[pulsar_isa_pkg::FActBit];
   assign f_wait = q_insn_i[pulsar_isa_pkg::FWaitBit];
@@ -117,7 +125,8 @@ module pulsar_compute #(
     F_PRM,
     F_BURST_WAIT,
     F_BURST,
-    F_ACT_RUN
+    F_ACT_RUN,
+    F_POOL_RUN
   } front_e;
 
   front_e front_q, prm_next_q;
@@ -139,6 +148,16 @@ module pulsar_compute #(
   // Pipeline occupancy.
   logic [15:0] inflight_q, act_inflight_q;
   logic drained, act_busy;
+
+  // POOL window sequencer (f_w = tap_dy, f_acc = sum).
+  logic pl_iss, pl_tap_last, pl_pix_last, pl_last_all;
+  logic [2:0] pl_j_q, pl_i_q;
+  logic [11:0] pl_x_q, pl_y_q;
+  logic [15:0] pl_tap_q, pl_tline_q, pl_pix_q, pl_line_q, pl_oaddr_q;
+  assign pl_iss = front_q == F_POOL_RUN;
+  assign pl_tap_last = pl_j_q == f_kx && pl_i_q == f_ky;
+  assign pl_pix_last = pl_x_q == f_mx - 12'd1 && pl_y_q == f_my - 12'd1;
+  assign pl_last_all = pl_iss && pl_tap_last && pl_pix_last;
 
   assign drained = !slot_valid_q && !as_busy_q && inflight_q == '0 && front_q != F_BURST;
   assign act_busy = (slot_valid_q && slot_act_q) || (as_busy_q && as_act_q) || act_inflight_q != '0;
@@ -165,7 +184,7 @@ module pulsar_compute #(
             if (op == pulsar_isa_pkg::OpSync) begin
               if (f_wait) front_q <= F_SYNC_WAIT;
               else if (f_sig) front_q <= F_SYNC_DRAIN;
-            end else if (op == pulsar_isa_pkg::OpAct) begin
+            end else if (op == pulsar_isa_pkg::OpAct || is_pool) begin
               front_q <= F_DRAIN;
             end else if (is_mm) begin
               front_q <= f_act ? F_ACT_WAIT : F_BURST_WAIT;
@@ -186,7 +205,7 @@ module pulsar_compute #(
         F_DRAIN: begin
           if (drained) begin
             prm_k_q    <= 2'd0;
-            prm_next_q <= F_ACT_RUN;
+            prm_next_q <= is_pool ? F_POOL_RUN : F_ACT_RUN;
             act_i_q    <= '0;
             act_m_q    <= act_m;
             front_q    <= F_PRM;
@@ -212,8 +231,53 @@ module pulsar_compute #(
           act_i_q <= act_i_q + 24'd1;
           if (act_i_q == act_m_q - 24'd1) front_q <= F_IDLE;
         end
+        F_POOL_RUN: if (pl_last_all) front_q <= F_IDLE;
         default: front_q <= F_IDLE;
       endcase
+    end
+  end
+
+  // POOL window walk: taps j (columns, +1) and i (rows, +tap_dy) of pixel (x, y).
+  always_ff @(posedge clk_i) begin
+    if (front_q == F_DRAIN) begin
+      pl_j_q <= '0;
+      pl_i_q <= '0;
+      pl_x_q <= '0;
+      pl_y_q <= '0;
+      pl_tap_q <= f_abase;
+      pl_tline_q <= f_abase;
+      pl_pix_q <= f_abase;
+      pl_line_q <= f_abase;
+      pl_oaddr_q <= f_accaddr;
+    end else if (pl_iss) begin
+      if (!pl_tap_last) begin
+        if (pl_j_q != f_kx) begin
+          pl_j_q   <= pl_j_q + 3'd1;
+          pl_tap_q <= pl_tap_q + 16'd1;
+        end else begin
+          pl_j_q     <= '0;
+          pl_i_q     <= pl_i_q + 3'd1;
+          pl_tline_q <= pl_tline_q + f_w;
+          pl_tap_q   <= pl_tline_q + f_w;
+        end
+      end else begin
+        pl_j_q     <= '0;
+        pl_i_q     <= '0;
+        pl_oaddr_q <= pl_oaddr_q + 16'd1;
+        if (pl_x_q != f_mx - 12'd1) begin
+          pl_x_q     <= pl_x_q + 12'd1;
+          pl_pix_q   <= pl_pix_q + f_sx;
+          pl_tline_q <= pl_pix_q + f_sx;
+          pl_tap_q   <= pl_pix_q + f_sx;
+        end else begin
+          pl_x_q     <= '0;
+          pl_y_q     <= pl_y_q + 12'd1;
+          pl_line_q  <= pl_line_q + f_sy;
+          pl_pix_q   <= pl_line_q + f_sy;
+          pl_tline_q <= pl_line_q + f_sy;
+          pl_tap_q   <= pl_line_q + f_sy;
+        end
+      end
     end
   end
 
@@ -222,11 +286,12 @@ module pulsar_compute #(
   assign is_act = op == pulsar_isa_pkg::OpAct;
 
   assign q_pop_o = (front_q == F_IDLE && q_valid_i && is_sync && !f_wait && !f_sig) ||
-                   (front_q == F_IDLE && q_valid_i && !is_sync && !is_act && !is_mm) ||
+                   (front_q == F_IDLE && q_valid_i && !is_sync && !is_act && !is_mm && !is_pool) ||
                    (front_q == F_SYNC_WAIT && d2c_nz_i[f_chan] && !f_sig) ||
                    (front_q == F_SYNC_DRAIN && drained) ||
                    burst_start ||
-                   (act_inj && act_i_q == act_m_q - 24'd1);
+                   (act_inj && act_i_q == act_m_q - 24'd1) ||
+                   pl_last_all;
   assign d2c_dec_o = front_q == F_SYNC_WAIT && d2c_nz_i[f_chan];
   assign c2d_inc_o = front_q == F_SYNC_DRAIN && drained;
   assign chan_o = f_chan;
@@ -299,8 +364,48 @@ module pulsar_compute #(
     end
   end
 
-  assign ab_re_o = as_iss;
-  assign ab_raddr_o = AbAw'(as_row_q);
+  assign ab_re_o = as_iss || pl_iss;
+  assign ab_raddr_o = pl_iss ? AbAw'(pl_tap_q) : AbAw'(as_row_q);
+
+  // ------------------------------------------------------------------ POOL reduction
+  // t: read of a tap issued; t+1: ABUF data, reduced into pl_red_q; t+2 (after the last
+  // tap): result row valid for WB0. 16-bit lanes hold any sum of <= 64 INT8 values.
+  localparam int unsigned TagWp = AccAw + 2;
+  logic pl_rd_q, pl_first_q, pl_last_q, pl_sum_q, pl_out_q;
+  logic [TagWp-1:0] pl_tag1_q, pl_tag_q;
+  logic [N*16-1:0] pl_red_q;
+  logic [N*32-1:0] pl_row;
+
+  always_ff @(posedge clk_i) begin
+    if (rst_i) begin
+      pl_rd_q  <= 1'b0;
+      pl_out_q <= 1'b0;
+    end else begin
+      pl_rd_q  <= pl_iss;
+      pl_out_q <= pl_rd_q && pl_last_q;
+    end
+  end
+  always_ff @(posedge clk_i) begin
+    pl_first_q <= pl_j_q == '0 && pl_i_q == '0;
+    pl_last_q  <= pl_tap_last;
+    pl_sum_q   <= f_acc;
+    pl_tag1_q  <= {f_act, 1'b0, AccAw'(pl_oaddr_q)};
+    pl_tag_q   <= pl_tag1_q;
+  end
+
+  for (genvar c = 0; c < N; c++) begin : g_pool
+    logic signed [15:0] d, r;
+    assign d = 16'(signed'(ab_rdata_i[c*8+:8]));
+    assign r = signed'(pl_red_q[c*16+:16]);
+    always_ff @(posedge clk_i) begin
+      if (pl_rd_q) begin
+        if (pl_first_q) pl_red_q[c*16+:16] <= d;
+        else if (pl_sum_q) pl_red_q[c*16+:16] <= r + d;
+        else pl_red_q[c*16+:16] <= (d > r) ? d : r;
+      end
+    end
+    assign pl_row[c*32+:32] = 32'(r);
+  end
 
   // ------------------------------------------------------------------ array
   logic a_valid_q, a_flip_q, w_valid_q, w_last_q;
@@ -369,9 +474,12 @@ module pulsar_compute #(
   logic wb0_valid;
   logic [TagW-1:0] wb0_tag;
   logic [N*32-1:0] wb0_row;
-  assign wb0_valid = arr_valid || act_inj;
-  assign wb0_tag   = arr_valid ? tag_head : {1'b1, 1'b1, AccAw'(f_accaddr) + AccAw'(act_i_q)};
-  assign wb0_row   = arr_valid ? arr_row : '0;
+  // Sources are mutually exclusive: ACT and POOL start only on a drained pipeline, and
+  // a GEMM/CONV after a POOL reaches WB0 >= 3N cycles after its first row was issued.
+  assign wb0_valid = arr_valid || act_inj || pl_out_q;
+  assign wb0_tag   = arr_valid ? tag_head :
+                     act_inj ? {1'b1, 1'b1, AccAw'(f_accaddr) + AccAw'(act_i_q)} : pl_tag_q;
+  assign wb0_row = arr_valid ? arr_row : act_inj ? '0 : pl_row;
 
   logic wb1_valid_q;
   logic [TagW-1:0] wb1_tag_q;
@@ -530,8 +638,10 @@ module pulsar_compute #(
 
   // ------------------------------------------------------------------ occupancy
   logic row_in, act_row_in;
-  assign row_in = as_iss || act_inj;
-  assign act_row_in = (as_iss && as_act_q) || act_inj;
+  logic pl_row_in;
+  assign pl_row_in = pl_iss && pl_tap_last;
+  assign row_in = as_iss || act_inj || pl_row_in;
+  assign act_row_in = (as_iss && as_act_q) || act_inj || (pl_row_in && f_act);
 
   always_ff @(posedge clk_i) begin
     if (rst_i) begin

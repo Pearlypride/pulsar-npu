@@ -16,11 +16,18 @@ Items of a ring are numbered globally across layers, so the single FIFO-ordered 
 channel per ring stays balanced for the whole program: a "free" token is only sent if
 the item two places later exists. The loads of the next unit's W/A items are emitted
 before the current unit's compute (one item of lookahead = double buffering), which also
-prefetches the next layer's weights during the current layer. Input tiles of layer L+1
-are loaded only after the last STORE of layer L (true data dependency through DRAM).
+prefetches the next layer's weights during the current layer. Input tiles of a layer
+are loaded only after the last STORE of every layer producing one of its inputs (true
+data dependency through DRAM; the network is a DAG in topological order).
 
-DRAM tensors use the channel-block-outer padded layout of ADR-0007; borders hold the
-tensor's zero point.
+Layer kinds (ADR-0017): convolutions (and fully-connected layers); pooling with the
+POOL instruction (max, or sum + post-processing for average pooling); residual Add as
+two GEMM passes over the two input tiles with diagonal weight tiles (ma, mb) — the array
+computes ma*(a - za) + mb*(b - zb) exactly, post-processing requantizes.
+
+DRAM tensors use the channel-block-outer padded layout of ADR-0007. A tensor's pad is
+the largest pad of its consumers (a consumer with a smaller pad reads with an offset);
+borders hold the tensor's zero point, or -128 when only a max pool pads it.
 """
 from __future__ import annotations
 
@@ -30,9 +37,9 @@ import numpy as np
 
 from ..config import PulsarConfig
 from ..golden.postproc import FUNC_NONE, FUNC_RELU, quantize_multiplier
-from ..isa.encoding import Buf, Conv, End, Load, Program, Queue, Store, Sync, encode
-from .ir import ConvLayer, Network, TensorSpec
-from .layers import DramImage, _params_rows, _rows_to_beats
+from ..isa.encoding import Buf, Conv, End, Load, Pool, Program, Queue, Store, Sync, encode
+from .ir import AddLayer, ConvLayer, Network, PoolLayer, TensorSpec
+from .layers import DramImage, _params_rows, _rows_to_beats, add_multipliers
 
 CH_A, CH_O, CH_W = 0, 1, 2
 _FUNCS = {"none": FUNC_NONE, "relu": FUNC_RELU}
@@ -43,6 +50,11 @@ class TensorBuf:
     spec: TensorSpec
     pad: int
     addr: int = 0
+    fill: int | None = None        # border value (default: the zero point)
+
+    @property
+    def border(self) -> int:
+        return self.spec.zero_point if self.fill is None else self.fill
 
     @property
     def cb(self) -> int:
@@ -63,7 +75,7 @@ class TensorBuf:
 
 @dataclass
 class LayerPlan:
-    layer: ConvLayer
+    layer: ConvLayer | PoolLayer | AddLayer
     xin: TensorBuf
     yout: TensorBuf
     cbi: int
@@ -79,6 +91,38 @@ class LayerPlan:
     full_width: bool = True
     first_insn: int = 0               # program index where the layer's units start
     last_store: int = -1              # program index of the layer's last STORE
+    srcs: list = field(default_factory=list)   # input TensorBufs (Add: two)
+    kind: str = "conv"                # "conv" | "pool" | "add"
+    deps: tuple = ()                  # indices of the layers producing the inputs
+
+    def offset(self, k: int = 0) -> int:
+        """Rows/columns to skip in source k: its pad minus the pad this layer uses."""
+        return self.srcs[k].pad - self.layer_pad
+
+    @property
+    def layer_pad(self) -> int:
+        return 0 if self.kind == "add" else self.layer.pad
+
+    def tile_cols(self, k: int, tw: int) -> int:
+        """ABUF row stride (input columns) of source k's tile."""
+        L = self.layer
+        kw, s = (1, 1) if self.kind == "add" else (L.kw, L.stride)
+        return self.srcs[k].wp if self.full_width else (tw - 1) * s + kw
+
+    @property
+    def a_blocks(self) -> int:
+        """Channel blocks per A item: all input blocks for a convolution; pooling and
+        Add read only the block of the output channels they compute (one A item per
+        tile and channel block)."""
+        return self.cbi if self.kind == "conv" else 1
+
+    def a_offsets(self) -> list[int]:
+        """ABUF offset of each source inside an A item (sources one after another)."""
+        offs, pos = [], 0
+        for k in range(len(self.srcs)):
+            offs.append(pos)
+            pos += self.a_blocks * self.tih * self.tile_cols(k, self.tiles[0][3])
+        return offs
 
 
 @dataclass
@@ -102,8 +146,7 @@ class CompiledModel:
         """DRAM image with the quantized input [H, W, C] written into its padded tensor."""
         img = self.dram.data.copy()
         b, n, bb = self.x_buf, self.cfg.n, self.cfg.beat_bytes
-        rows = np.full((b.cb, b.hp, b.wp, n), b.spec.zero_point, np.int64)
-        rows[:, :, :, :] = b.spec.zero_point
+        rows = np.full((b.cb, b.hp, b.wp, n), b.border, np.int64)
         full = np.zeros((b.spec.h, b.spec.w, b.cb * n), np.int64)
         full[:, :, :b.spec.c] = xq
         for cb in range(b.cb):
@@ -111,6 +154,9 @@ class CompiledModel:
         raw = _rows_to_beats(rows.reshape(-1, n), bb)
         img[b.addr:b.addr + len(raw)] = raw
         return img
+
+    def tensor(self, name: str) -> TensorBuf:
+        return self.stats["tensors"][name]
 
     def read_tensor(self, dram: np.ndarray, buf: TensorBuf | None = None) -> np.ndarray:
         """Quantized [H, W, C] tensor (interior, real channels) from a DRAM image."""
@@ -137,21 +183,26 @@ class WsConvBackend:
         self.w_half_tiles = self.w_half // n
 
     # ---------------------------------------------------------------- planning
-    def plan(self, layer: ConvLayer, xin: TensorBuf, yout: TensorBuf) -> LayerPlan:
+    def plan(self, layer, srcs: list[TensorBuf], yout: TensorBuf, deps: tuple = ()) -> LayerPlan:
         n = self.cfg.n
-        s, kh, kw = layer.stride, layer.kh, layer.kw
+        kind = ("pool" if isinstance(layer, PoolLayer) else
+                "add" if isinstance(layer, AddLayer) else "conv")
+        s, kh, kw = (1, 1, 1) if kind == "add" else (layer.stride, layer.kh, layer.kw)
+        if kind == "pool" and layer.k > 8:
+            raise NotImplementedError(f"{layer.name}: pooling window {layer.k} > 8 (POOL limit)")
         cbi, cbo = -(-layer.x.c // n), -(-layer.y.c // n)
         oh, ow = layer.y.h, layer.y.w
         # Tile shape: full width if a band of input rows fits half of ABUF, else the
         # widest column tile that does (width tiling with a (kw - 1)-column halo).
-        def fits(th_, tw_, cols_in):
-            return (((th_ - 1) * s + kh) * cols_in * cbi <= self.a_half
+        blocks = cbi if kind == "conv" else 1
+        def fits(th_, tw_, full):
+            cols = sum(b.wp if full else (tw_ - 1) * s + kw for b in srcs)
+            return (((th_ - 1) * s + kh) * cols * blocks <= self.a_half
                     and th_ * tw_ <= self.o_half and tw_ <= 4095 and th_ <= 4095)
         th = tw = 0
         for tw_try in range(ow, 0, -1):
-            cols = xin.wp if tw_try == ow else (tw_try - 1) * s + kw
             th_try = oh
-            while th_try > 0 and not fits(th_try, tw_try, cols):
+            while th_try > 0 and not fits(th_try, tw_try, tw_try == ow):
                 th_try -= 1
             if th_try:
                 th, tw = th_try, tw_try
@@ -159,23 +210,54 @@ class WsConvBackend:
         if not th:
             raise NotImplementedError(f"{layer.name}: does not fit even as a 1x1 output tile")
         tih = (th - 1) * s + kh
-        tiw = xin.wp if tw == ow else (tw - 1) * s + kw     # ABUF row stride of a tile
+        tiw = srcs[0].wp if tw == ow else (tw - 1) * s + kw     # ABUF row stride of a tile
         tiles = [(oy0, min(th, oh - oy0), ox0, min(tw, ow - ox0))
                  for oy0 in range(0, oh, th) for ox0 in range(0, ow, tw)]
-        per_pb = kh * kw * cbi
-        whole = cbo * per_pb <= self.w_half_tiles and 3 * cbo <= self.p_half
-        if whole:
-            chunks = [[(pb * per_pb, per_pb)] for pb in range(cbo)]
+        if kind != "conv":                    # constants: one parameter set (+ 2 tiles)
+            whole, chunks = True, [[(0, 1)] for _ in range(cbo)]
         else:
-            step = self.w_half_tiles
-            chunks = [[(pb * per_pb + k, min(step, per_pb - k)) for k in range(0, per_pb, step)]
-                      for pb in range(cbo)]
-        return LayerPlan(layer, xin, yout, cbi, cbo, th, tih, tiles, chunks, whole, tiw=tiw,
-                         full_width=tw == ow)
+            per_pb = kh * kw * cbi
+            whole = cbo * per_pb <= self.w_half_tiles and 3 * cbo <= self.p_half
+            if whole:
+                chunks = [[(pb * per_pb, per_pb)] for pb in range(cbo)]
+            else:
+                step = self.w_half_tiles
+                chunks = [[(pb * per_pb + k, min(step, per_pb - k)) for k in range(0, per_pb, step)]
+                          for pb in range(cbo)]
+        return LayerPlan(layer, srcs[0], yout, cbi, cbo, th, tih, tiles, chunks, whole, tiw=tiw,
+                         full_width=tw == ow, srcs=list(srcs), kind=kind, deps=tuple(deps))
 
     # ---------------------------------------------------------------- data
+    def _params_set(self, bias, scale, zp, func, lanes: int):
+        """Parameter rows of `lanes` output channels sharing one requantization."""
+        n = self.cfg.n
+        m, sh = quantize_multiplier(float(scale))
+        return np.concatenate([_params_rows(self.cfg, np.full(n, bias), np.full(n, m),
+                                            np.full(n, sh), np.full(n, zp), func)
+                               for _ in range(lanes)])
+
     def _put_layer_data(self, img: DramImage, p: LayerPlan) -> None:
         n, bb, L = self.cfg.n, self.cfg.beat_bytes, p.layer
+        if p.kind == "pool":
+            k2 = L.k * L.k
+            if L.kind == "max":
+                bias, scale = -L.x.zero_point, L.x.scale / L.y.scale
+            else:
+                bias, scale = -k2 * L.x.zero_point, L.x.scale / (k2 * L.y.scale)
+            p.p_addr = img.alloc(3 * 4 * n)
+            img.put(p.p_addr, self._params_set(bias, scale, L.y.zero_point, FUNC_NONE, 1))
+            L.meta["requant"] = (bias, scale)
+            return
+        if p.kind == "add":
+            ma, mb, scale = add_multipliers(L.x.scale, L.x2.scale, L.y.scale)
+            diag = np.concatenate([np.eye(n, dtype=np.int64) * ma, np.eye(n, dtype=np.int64) * mb])
+            p.w_addr = img.alloc(2 * n * bb)
+            img.put(p.w_addr, _rows_to_beats(diag, bb))
+            bias = -(ma * L.x.zero_point + mb * L.x2.zero_point)
+            p.p_addr = img.alloc(3 * 4 * n)
+            img.put(p.p_addr, self._params_set(bias, scale, L.y.zero_point, _FUNCS[L.func], 1))
+            L.meta["add"] = (ma, mb, scale)
+            return
         wpad = np.zeros((L.kh, L.kw, p.cbi * n, p.cbo * n), np.int64)
         wpad[:, :, :L.x.c, :L.y.c] = L.w
         w_rows = np.concatenate([wpad[ky, kx, cb * n:(cb + 1) * n, pb * n:(pb + 1) * n]
@@ -206,8 +288,33 @@ class WsConvBackend:
         n, bb = self.cfg.n, self.cfg.beat_bytes
         t.layout(n)
         t.addr = img.alloc(t.rows() * bb)
-        border = np.full((t.rows(), n), t.spec.zero_point, np.int64)
+        border = np.full((t.rows(), n), t.border, np.int64)
         img.put(t.addr, _rows_to_beats(border, bb))
+
+    def _tensors(self, net: Network) -> dict[str, TensorBuf]:
+        """One DRAM tensor per IR tensor: pad = largest consumer pad; border value."""
+        bufs = {net.input.name: TensorBuf(net.input, 0)}
+        for L in net.layers:
+            bufs.setdefault(L.y.name, TensorBuf(L.y, 0))
+        prod = net.producers()
+        for L in net.layers:
+            need = 0 if isinstance(L, AddLayer) else L.pad
+            for t in L.inputs:
+                bufs[t.name].pad = max(bufs[t.name].pad, need)
+        for L in net.layers:
+            if not (isinstance(L, PoolLayer) and L.kind == "max" and L.pad):
+                continue
+            t, b = L.x, bufs[L.x.name]
+            pl = net.layers[prod[t.name]] if t.name in prod else None
+            if t.zero_point == -128 or (pl is not None and pl.func == "relu"):
+                continue                       # every value >= zero point: zp border is safe
+            others = [C for C in net.layers if C is not L and t.name in [u.name for u in C.inputs]
+                      and not isinstance(C, AddLayer) and C.pad]
+            if others:
+                raise NotImplementedError(f"{L.name}: max-pool padding conflicts with the zero "
+                                          f"padding another layer needs on {t.name}")
+            b.fill = -128
+        return bufs
 
     # ---------------------------------------------------------------- lowering
     def compile(self, net: Network) -> CompiledModel:
@@ -217,10 +324,13 @@ class WsConvBackend:
                                       "has no activation table (act_lut=False)")
         cfg, n, bb = self.cfg, self.cfg.n, self.cfg.beat_bytes
         img = DramImage(self.dram_size, align=self.align)
-        bufs = [TensorBuf(L.x, L.pad) for L in net.layers] + [TensorBuf(net.output, 0)]
-        for b in bufs:
+        tensors = self._tensors(net)
+        for b in tensors.values():
             self._alloc_tensor(img, b)
-        plans = [self.plan(L, bufs[i], bufs[i + 1]) for i, L in enumerate(net.layers)]
+        prod = net.producers()
+        plans = [self.plan(L, [tensors[t.name] for t in L.inputs], tensors[L.y.name],
+                           tuple(sorted({prod[t.name] for t in L.inputs if t.name in prod})))
+                 for L in net.layers]
         for p in plans:
             self._put_layer_data(img, p)
 
@@ -231,8 +341,9 @@ class WsConvBackend:
                 for pb in range(p.cbo):
                     for c in range(len(p.chunks[pb])):
                         w_key = (li,) if p.whole else (li, t, pb, c)
+                        a_key = (li, t) if p.kind == "conv" else (li, t, pb)
                         units.append({"li": li, "t": t, "pb": pb, "c": c, "W": w_key,
-                                      "A": (li, t), "O": (li, t, pb)})
+                                      "A": a_key, "O": (li, t, pb)})
         rings = {}
         for r in ("W", "A", "O"):
             seq = list(dict.fromkeys(u[r] for u in units))
@@ -252,7 +363,11 @@ class WsConvBackend:
                 prog.append(Sync(Queue.DMA, wait=True, chan=CH_W))
             p = plans[key[0]]
             slot = idx % 2
-            if p.whole:
+            if p.kind == "add":
+                prog.append(Load(Buf.W, slot * self.w_half, p.w_addr, seg_rows=2 * n))
+            if p.kind != "conv":
+                prog.append(Load(Buf.P, slot * self.p_half, p.p_addr, seg_rows=3))
+            elif p.whole:
                 tiles = p.cbo * p.layer.kh * p.layer.kw * p.cbi
                 prog.append(Load(Buf.W, slot * self.w_half, p.w_addr, seg_rows=tiles * n))
                 prog.append(Load(Buf.P, slot * self.p_half, p.p_addr,
@@ -268,36 +383,38 @@ class WsConvBackend:
             produced["W"].add(key)
 
         def produce_a(key):
-            li, t = key
+            li, t = key[:2]
             p = plans[li]
+            blocks = range(p.cbi) if p.kind == "conv" else [key[2]]
             idx = rings["A"][key]
             if idx >= 2:
                 prog.append(Sync(Queue.DMA, wait=True, chan=CH_A))
             oy0, th, ox0, tw = p.tiles[t]
-            s_ = p.layer.stride
-            rows_in = (th - 1) * s_ + p.layer.kh
+            s_, kh_, kw_ = (1, 1, 1) if p.kind == "add" else (p.layer.stride, p.layer.kh, p.layer.kw)
+            rows_in = (th - 1) * s_ + kh_
             base = (idx % 2) * self.a_half
-            xb = p.xin
-            for cb in range(p.cbi):
-                if p.full_width:
-                    prog.append(Load(Buf.A, base + cb * p.tih * p.tiw,
-                                     xb.addr + xb.row_index(cb, oy0 * s_, 0) * bb,
-                                     seg_rows=rows_in * xb.wp))
-                else:
-                    cols = (tw - 1) * s_ + p.layer.kw
-                    prog.append(Load(Buf.A, base + cb * p.tih * p.tiw,
-                                     xb.addr + xb.row_index(cb, oy0 * s_, ox0 * s_) * bb,
-                                     seg_count=rows_in, seg_rows=cols,
-                                     dram_stride=xb.wp * bb))
+            for k, (xb, a_off) in enumerate(zip(p.srcs, p.a_offsets())):
+                o = p.offset(k)
+                tcols = p.tile_cols(k, p.tiles[0][3])
+                for j, cb in enumerate(blocks):
+                    if p.full_width:
+                        prog.append(Load(Buf.A, base + a_off + j * p.tih * tcols,
+                                         xb.addr + xb.row_index(cb, oy0 * s_ + o, 0) * bb,
+                                         seg_rows=rows_in * xb.wp))
+                    else:
+                        cols = (tw - 1) * s_ + kw_
+                        prog.append(Load(Buf.A, base + a_off + j * p.tih * tcols,
+                                         xb.addr + xb.row_index(cb, oy0 * s_ + o, ox0 * s_ + o) * bb,
+                                         seg_count=rows_in, seg_rows=cols,
+                                         dram_stride=xb.wp * bb))
             prog.append(Sync(Queue.DMA, signal=True, chan=CH_A))
             produced["A"].add(key)
 
-        def ensure(u, allow_next_layer_input: bool):
+        def ensure(u):
             if u["W"] not in produced["W"]:
                 produce_w(u["W"])
             if u["A"] not in produced["A"]:
-                li = u["A"][0]
-                if allow_next_layer_input or li == 0 or (li - 1) in stored_layers:
+                if all(d in stored_layers for d in plans[u["li"]].deps):
                     produce_a(u["A"])
 
         first_use = {r: set() for r in ("W", "A", "O")}
@@ -305,11 +422,11 @@ class WsConvBackend:
             p = plans[u["li"]]
             if ui == 0 or units[ui - 1]["li"] != u["li"]:
                 p.first_insn = len(prog)
-            ensure(u, allow_next_layer_input=False)
+            ensure(u)
             if u["A"] not in produced["A"]:
                 produce_a(u["A"])   # layer boundary: input ready only now
             if ui + 1 < len(units):
-                ensure(units[ui + 1], allow_next_layer_input=False)
+                ensure(units[ui + 1])
 
             # compute
             if u["A"] not in first_use["A"]:
@@ -325,25 +442,43 @@ class WsConvBackend:
                 first_use["O"].add(u["O"])
             L = p.layer
             oy0, th, ox0, tw = p.tiles[u["t"]]
-            cols = p.tiw if p.full_width else (tw - 1) * L.stride + L.kw   # ABUF row stride
             w_slot = (rings["W"][u["W"]] % 2) * self.w_half
-            p_slot = (rings["W"][u["W"]] % 2) * self.p_half + (3 * u["pb"] if p.whole else 0)
+            p_slot = (rings["W"][u["W"]] % 2) * self.p_half + \
+                (3 * u["pb"] if p.whole and p.kind == "conv" else 0)
             a_slot = (rings["A"][u["A"]] % 2) * self.a_half
             o_slot = (o_idx % 2) * self.o_half
-            first, cnt = p.chunks[u["pb"]][u["c"]]
-            item_first = first if not p.whole else 0
-            per_pb = L.kh * L.kw * p.cbi
             nchunks = len(p.chunks[u["pb"]])
-            for j in range(first, first + cnt):
-                kk = j - u["pb"] * per_pb               # K-tile index within the pb
-                ky, rem = divmod(kk, L.kw * p.cbi)
-                kx, cb = divmod(rem, p.cbi)
-                prog.append(Conv(
-                    w_addr=w_slot + (j - item_first) * n,
-                    a_base=a_slot + cb * p.tih * p.tiw + ky * cols + kx,
-                    a_stride_x=L.stride, a_stride_y=L.stride * cols,
-                    m_x=tw, m_y=th, acc_addr=o_slot,
-                    acc=kk > 0, act=(kk == per_pb - 1), p_addr=p_slot))
+            if p.kind == "conv":
+                o = p.offset() if p.full_width else 0
+                cols = p.tiw if p.full_width else (tw - 1) * L.stride + L.kw   # ABUF row stride
+                first, cnt = p.chunks[u["pb"]][u["c"]]
+                item_first = first if not p.whole else 0
+                per_pb = L.kh * L.kw * p.cbi
+                for j in range(first, first + cnt):
+                    kk = j - u["pb"] * per_pb               # K-tile index within the pb
+                    ky, rem = divmod(kk, L.kw * p.cbi)
+                    kx, cb = divmod(rem, p.cbi)
+                    prog.append(Conv(
+                        w_addr=w_slot + (j - item_first) * n,
+                        a_base=a_slot + cb * p.tih * p.tiw + ky * cols + kx + o,
+                        a_stride_x=L.stride, a_stride_y=L.stride * cols,
+                        m_x=tw, m_y=th, acc_addr=o_slot,
+                        acc=kk > 0, act=(kk == per_pb - 1), p_addr=p_slot))
+            elif p.kind == "pool":
+                o = p.offset() if p.full_width else 0
+                cols = p.tile_cols(0, tw)                     # row stride of this tile
+                prog.append(Pool(a_base=a_slot + o,
+                                 acc_addr=o_slot, m_x=tw, m_y=th, a_stride_x=L.stride,
+                                 a_stride_y=L.stride * cols, k_x=L.k, k_y=L.k, tap_dy=cols,
+                                 sum=L.kind == "avg", act=True, p_addr=p_slot))
+            else:  # add: two GEMM passes with diagonal weight tiles
+                for k, a_off in enumerate(p.a_offsets()):
+                    cols = p.tile_cols(k, tw)
+                    o = p.offset(k) if p.full_width else 0
+                    prog.append(Conv(w_addr=w_slot + k * n,
+                                     a_base=a_slot + a_off + o,
+                                     a_stride_x=1, a_stride_y=cols, m_x=tw, m_y=th,
+                                     acc_addr=o_slot, acc=k > 0, act=k == 1, p_addr=p_slot))
             if last_use["W"][u["W"]] == ui and rings["W"][u["W"]] + 2 < len(rings["W"]):
                 prog.append(Sync(Queue.COMPUTE, signal=True, chan=CH_W))
             if u["c"] == nchunks - 1:
@@ -363,11 +498,15 @@ class WsConvBackend:
         prog_addr = img.alloc(16 * (len(prog) + 8))   # + prefetch overrun after END
         img.put(prog_addr, prog.to_bytes())
 
-        macs = sum(L.y.h * L.y.w * L.y.c * L.x.c * L.kh * L.kw for L in net.layers)
+        convs = [p for p in plans if p.kind == "conv"]
+        macs = sum(L.y.h * L.y.w * L.y.c * L.x.c * L.kh * L.kw for L in (p.layer for p in convs))
         issued = sum(p.layer.y.h * p.layer.y.w * p.cbo * p.cbi * p.layer.kh * p.layer.kw * n * n
-                     for p in plans)
-        return CompiledModel(cfg, net, prog, img, plans, bufs[0], bufs[-1], prog_addr,
-                             {"macs": macs, "macs_issued": issued, "insns": len(prog)})
+                     for p in convs)
+        issued += sum(2 * p.layer.y.h * p.layer.y.w * p.cbo * n * n for p in plans if p.kind == "add")
+        return CompiledModel(cfg, net, prog, img, plans, tensors[net.input.name],
+                             tensors[net.output.name], prog_addr,
+                             {"macs": macs, "macs_issued": issued, "insns": len(prog),
+                              "tensors": tensors})
 
 
 def compile_network(net: Network, cfg: PulsarConfig, dram_size: int = 1 << 24,

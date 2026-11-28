@@ -96,10 +96,12 @@ def load_input_q_name(path):
     return next(n.output[0] for n in m.graph.node if n.op_type == "QuantizeLinear" and n.input[0] == "x")
 
 
-def test_unsupported_op_is_reported(tmp_path):
-    node = helper.make_node("MaxPool", ["x"], ["y"], kernel_shape=[2, 2])
+@pytest.mark.parametrize("op", ["AveragePool", "MaxPool"])
+def test_unsupported_op_is_reported(tmp_path, op):
+    """AveragePool is not supported; a MaxPool outside QDQ is not either."""
+    node = helper.make_node(op, ["x"], ["y"], kernel_shape=[2, 2])
     g = helper.make_graph([node], "g", [helper.make_tensor_value_info("x", TensorProto.FLOAT, [1, 1, 4, 4])],
                           [helper.make_tensor_value_info("y", TensorProto.FLOAT, [1, 1, 2, 2])])
     m = helper.make_model(g, opset_imports=[helper.make_opsetid("", 17)])
-    with pytest.raises(UnsupportedOp, match="MaxPool"):
+    with pytest.raises(UnsupportedOp, match=op):
         load_qdq(m)

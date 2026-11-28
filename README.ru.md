@@ -7,12 +7,17 @@ PULSAR — открытый ускоритель инференса нейрос
 scratchpad-память, блок постобработки и компактный ISA — плюс всё вокруг:
 RTL, симулятор, компилятор и бенчмарки в одном открытом репозитории.
 
-> Статус: **Этап 6 — порт на плату, фаза A (QMTECH XC7A100T).** PULSAR (по умолчанию N = 8;
-> N = 12 помещается, но открытый роутер его пока не разводит) с 256 КиБ встроенной памяти и UART-загрузчиком собирается открытым тулчейном openXC7 (без
-> Vivado); обёртка платы в симуляции через вывод UART выдаёт эталонный результат, а все 10
-> счётчиков совпадают с предсказанием компилятора. Как запускать плату:
-> [docs/board-bringup.md](docs/board-bringup.md); решения: ADR-0015 / 0016. На самой плате
-> ещё не запускалось.
+> Статус: **Этап 7 — ResNet-18 целиком на PULSAR, DDR3 (фаза B) в симуляции, джиттер
+> задержки.** MaxPool и средний пулинг (новая инструкция POOL) и сложение остаточной связи
+> (два GEMM с диагональными весами, без нового железа) выполняются на PULSAR, поэтому
+> ResNet-18 — одна программа: 10 027 683 такта при N = 16, предсказание = RTL до такта
+> (ADR-0017). Фаза B платы QMTECH XC7A100T держит сеть в DDR3 за контроллером LiteDRAM;
+> тракт памяти LiteDRAM смоделирован по регистрам, и предсказание совпадает с RTL всей
+> платы до такта по всем счётчикам (ADR-0018 / 0019). Джиттер против ONNX Runtime на CPU / GPU:
+> [benchmarks/results/jitter.md](benchmarks/results/jitter.md). Как запускать плату:
+> [docs/board-bringup.md](docs/board-bringup.md). **План по железу:** плату QMTECH не заказываем;
+> фаза A остаётся поддерживаемой open-source целью, фаза B (DDR3) заморожена в симуляции
+> (ADR-0018). Следующие цели: AWS EC2 F2 (VU47P), затем AMD KV260.
 
 ## Цели
 
@@ -49,7 +54,9 @@ RTL, симулятор, компилятор и бенчмарки в одно�
 | 4    | Python-компилятор: квантованный ONNX → бинарник PULSAR (MNIST-CNN, затем ResNet-18) | готово |
 | 5    | Cycle-accurate отчёт (такты, утилизация массива, трафик памяти), оценка мощности | готово |
 | 6    | Порт на QMTECH XC7A100T: openXC7, UART-загрузчик, встроенная память (фаза A); план DDR3 (фаза B) | готово (на плате ещё не запускалось) |
-| 7    | `benchmarks/REPORT.md`: TOPS/W против Jetson Orin Nano и Coral Edge TPU (измерено на плате) | —      |
+| 7    | ResNet-18 целиком на PULSAR (POOL, Add, компилятор графов); фаза B: DDR3 через LiteDRAM в симуляции, потактовая модель памяти; бенчмарк джиттера против CPU / GPU | готово в симуляции (QMTECH заморожен) |
+| 8    | AWS EC2 F2 (VU47P): PULSAR за оболочкой AWS, DDR4 / HBM, сборка в Vivado, первый запуск на железе | ждём квоту |
+| 9    | `benchmarks/REPORT.md`: TOPS/W против Jetson Orin Nano и Coral Edge TPU (измерено на F2 / KV260) | —      |
 
 Каждый этап заканчивается зелёными тестами и коммитом; следующий этап не
 начинается, пока текущий не покрыт тестами.
@@ -68,9 +75,10 @@ RTL, симулятор, компилятор и бенчмарки в одно�
 │   └── board/        CLI pulsar-board (протокол UART, сценарии работы с платой)
 ├── sw/tests/       тесты чистого Python
 ├── syn/            синтез Yosys + отчёт по ресурсам
-├── fpga/           обёртки плат: common/ (UART-загрузчик, AXI-BRAM), xilinx/, sim/,
-│                   qmtech_xc7a100t/ (top, XDC, списки файлов)
-├── benchmarks/     модели, скрипты, REPORT.md (этап 6)
+├── fpga/           обёртки плат: common/ (UART-загрузчик, AXI-BRAM, мост Wishbone),
+│                   xilinx/, sim/, qmtech_xc7a100t/ (top, XDC, списки файлов),
+│                   litedram/ (генератор ядра DDR3 LiteDRAM, фаза B)
+├── benchmarks/     модели, скрипты, results/ (MNIST, ResNet-18, джиттер), REPORT.md
 ├── docs/           архитектура, ISA, ADR (EN + RU)
 ├── scripts/        установка / проверка инструментов
 └── .github/        CI
@@ -108,6 +116,9 @@ scripts/build_qmtech.sh pulsar        # битстрим (также: blink, bri
 scripts/flash_qmtech.sh sram build/fpga/pulsar/pulsar_qmtech_top.bit
 pulsar-board selftest                 # выход и счётчики тактов против предсказания
 pulsar-board run mnist --image 0
+# фаза B (DDR3, ResNet-18): собрать ddr3, затем
+pulsar-board --ddr3 build/fpga/ddr3-litedram-SSTL15/csr.json ddr3-init
+pulsar-board --ddr3 build/fpga/ddr3-litedram-SSTL15/csr.json run resnet18 --image synthetic:0
 ```
 
 ## Лицензия

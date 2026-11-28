@@ -14,7 +14,8 @@ from __future__ import annotations
 import numpy as np
 
 from ..config import PulsarConfig
-from ..isa.encoding import Act, Buf, Conv, End, Gemm, Instruction, Load, Nop, Store, Sync, as_conv
+from ..isa.encoding import (Act, Buf, Conv, End, Gemm, Instruction, Load, Nop, Pool, Store, Sync,
+                            as_conv)
 from .array import tile_matmul, wrap_array
 from .postproc import requant
 
@@ -139,6 +140,26 @@ class Machine:
         self.stats["acc_reads"] += i.m
         self.stats["o_writes"] += i.m
 
+    def pool(self, i: Pool) -> None:
+        """Lane-wise max / sum over a k_y x k_x window of ABUF rows (ADR-0017)."""
+        self._check(i.m_x >= 1 and i.m_y >= 1, "empty POOL")
+        m = i.m_x * i.m_y
+        self._check(i.acc_addr + m <= len(self.acc), "POOL output range out of range")
+        base = np.array([i.a_base + y * i.a_stride_y + x * i.a_stride_x
+                         for y in range(i.m_y) for x in range(i.m_x)], np.int64)
+        taps = np.array([r * i.tap_dy + c for r in range(i.k_y) for c in range(i.k_x)], np.int64)
+        rows = (base[:, None] + taps[None, :]) & 0xFFFF     # 16-bit address arithmetic
+        self._check(int(rows.max()) < len(self.abuf), "POOL activation row out of range")
+        win = self.abuf[rows]                                # [m, taps, N]
+        res = win.sum(axis=1) if i.sum else win.max(axis=1)
+        dst = slice(i.acc_addr, i.acc_addr + m)
+        if i.act:
+            self.obuf[dst] = self.postproc(res, i.p_addr)
+        else:
+            self.acc[dst] = res
+        self.stats["a_reads"] += m * len(taps)
+        self.stats["acc_writes" if not i.act else "o_writes"] += m
+
     # ------------------------------------------------------------------ program
     def run(self, program: list[Instruction], max_insns: int = 1_000_000) -> "Machine":
         for k, i in enumerate(program):
@@ -152,6 +173,8 @@ class Machine:
                 self.compute(i)
             elif isinstance(i, Act):
                 self.act(i)
+            elif isinstance(i, Pool):
+                self.pool(i)
             elif isinstance(i, (Sync, Nop)):
                 pass
             elif isinstance(i, End):

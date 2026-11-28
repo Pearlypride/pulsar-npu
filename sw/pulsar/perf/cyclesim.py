@@ -5,10 +5,12 @@
 
 PULSAR has no data-dependent timing, so the control state machines alone determine
 when every instruction starts and finishes. This module mirrors them register by
-register — fetch + prefetch buffer, read arbiter (fetch priority), DMA queue
+register — fetch + prefetch buffer, read arbiter (fetch priority, locked while an
+address waits for ARREADY), DMA queue
 executor, DMA engine, semaphores, compute front / slot / A-sequencer, array latency
 (2N-1), write-back, post-processing pipeline (5) — together with the deterministic
-memory model of ``pulsar.perf.axi_mem``. Each simulated cycle first evaluates every
+memory model of ``pulsar.perf.axi_mem`` (or the cycle-exact LiteDRAM model of
+``pulsar.perf.litedram`` for the phase-B board). Each simulated cycle first evaluates every
 combinational signal from the current registers, then updates all registers at once,
 exactly like the RTL.
 
@@ -24,6 +26,7 @@ from dataclasses import dataclass, field
 from ..config import PulsarConfig
 from ..isa.encoding import Op
 from .axi_mem import AxiMasterSignals, DetAxiMem, MemTiming
+from .litedram import LiteDramAxi, LiteDramState
 
 COUNTERS = ["cycles", "array_rows", "array_wait_data", "array_wait_drain", "array_starve",
             "dma_busy", "dma_wait_sync", "insns", "prologue", "array_wait_data_steady"]
@@ -55,13 +58,21 @@ class SimResult:
         return self.mem_beats / self.cycles if self.cycles else 0.0
 
 
-def simulate(words: list[int], cfg: PulsarConfig, timing: MemTiming,
+def simulate(words: list[int], cfg: PulsarConfig,
+             timing: MemTiming | LiteDramState | LiteDramAxi,
              prog_addr: int = 0, max_cycles: int = 100_000_000) -> SimResult:
-    """Run a program (list of 128-bit instruction words, at ``prog_addr``)."""
+    """Run a program (list of 128-bit instruction words, at ``prog_addr``). ``timing``:
+    a MemTiming (pulsar.perf.axi_mem), or the initial state of the LiteDRAM controller
+    of the phase-B board (pulsar.perf.litedram; a LiteDramAxi is copied, not changed)."""
     n, bb = cfg.n, cfg.beat_bytes
     beats_per_insn = 128 // cfg.axi_w
     p_beats = cfg.p_row_beats
-    mem = DetAxiMem(timing, bb)
+    if isinstance(timing, LiteDramAxi):
+        mem = timing.copy()
+    elif isinstance(timing, LiteDramState):
+        mem = LiteDramAxi(timing, bb)
+    else:
+        mem = DetAxiMem(timing, bb)
     cnt = {k: 0 for k in COUNTERS}
     res = SimResult(cnt)
 
@@ -71,6 +82,7 @@ def simulate(words: list[int], cfg: PulsarConfig, timing: MemTiming,
 
     # fetch
     run, end, out = True, False, False
+    arb_lock, arb_sel = False, False         # pulsar_axi_rd_arb
     pc, beat, k_burst, got, burst_addr = prog_addr, 0, 0, 0, prog_addr
     pf: deque = deque()                      # (word, index)
     # queues and semaphores
@@ -98,6 +110,8 @@ def simulate(words: list[int], cfg: PulsarConfig, timing: MemTiming,
     rq_q = 0                                     # rows waiting in the requantization FIFO
     e_busy, e_g = False, 0
     seen_row = False
+    pl_i = pl_j = pl_x = pl_y = 0              # POOL window walk
+    pl_pipe: deque = deque([None] * 2)         # POOL result rows: act flag, 2 cycles to WB0
 
     while run:
         if cnt["cycles"] > max_cycles:
@@ -116,7 +130,7 @@ def simulate(words: list[int], cfg: PulsarConfig, timing: MemTiming,
         h_op = head[0] & 0xF if head else 0
         h_q = _f(head[0], 4, 1) if head else 0
         to_dma = h_op in (Op.LOAD, Op.STORE) or (h_op == Op.SYNC and not h_q)
-        to_cmp = h_op in (Op.GEMM, Op.CONV, Op.ACT) or (h_op == Op.SYNC and h_q)
+        to_cmp = h_op in (Op.GEMM, Op.CONV, Op.ACT, Op.POOL) or (h_op == Op.SYNC and h_q)
         known = to_dma or to_cmp or h_op in (Op.NOP, Op.END)
         if head_ok and not known:
             raise RuntimeError(f"unknown opcode at instruction {head[1]}")
@@ -149,8 +163,12 @@ def simulate(words: list[int], cfg: PulsarConfig, timing: MemTiming,
         blen_next = min(d_beats_left, MAX_BURST, to_4k)
         issue_ok = ds == "RUN" and ag == "ISSUE" and d_beats_left != 0 and d_out < max_out
         d_arvalid = issue_ok and not d_store
-        d_ar_fire = d_arvalid and not f_arvalid
-        d_aw_fire = issue_ok and d_store
+        a_sel = arb_sel if arb_lock else f_arvalid          # True: fetch
+        m_arvalid = f_arvalid if a_sel else d_arvalid
+        f_ar_fire = a_sel and f_arvalid and mo.arready
+        d_ar_fire = (not a_sel) and d_arvalid and mo.arready
+        d_awvalid = issue_ok and d_store
+        d_aw_fire = d_awvalid and mo.awready
         ob_re = ds == "RUN" and d_store and d_rd_left != 0 and d_fifo + int(d_rd_pend) < 4
         w_valid = ds == "RUN" and d_store and d_fifo > 0 and bool(d_wl)
         w_fire = w_valid and mo.wready
@@ -177,14 +195,21 @@ def simulate(words: list[int], cfg: PulsarConfig, timing: MemTiming,
         burst_last_now = w_iss and ((n == 1) if burst_start else beat_w == n - 1)
         act_inj = front == "ACT_RUN"
         act_m = f_mx * f_my
+        is_pool = op == Op.POOL
+        pl_iss = front == "POOL_RUN"
+        pl_tap_last = pl_j == _f(cw, 122, 3) and pl_i == _f(cw, 125, 3)
+        pl_row_in = pl_iss and pl_tap_last
+        pl_last_all = pl_row_in and pl_x == f_mx - 1 and pl_y == f_my - 1
         as_last = as_busy and as_x == as_mx - 1 and as_y == as_my - 1
         take = slot is not None and (slot["bdone"] or burst_last_now) and (not as_busy or as_last)
         c_pop = ((front == "IDLE" and q_valid and op == Op.SYNC and not f_wait and not f_sig)
-                 or (front == "IDLE" and q_valid and op not in (Op.SYNC, Op.ACT) and not is_mm)
+                 or (front == "IDLE" and q_valid and op not in (Op.SYNC, Op.ACT, Op.POOL)
+                     and not is_mm)
                  or (front == "SYNC_WAIT" and nz and not f_sig)
                  or (front == "SYNC_DRAIN" and drained)
                  or burst_start
-                 or (act_inj and act_i == act_m - 1))
+                 or (act_inj and act_i == act_m - 1)
+                 or pl_last_all)
         d2c_dec = front == "SYNC_WAIT" and nz
         c2d_inc = front == "SYNC_DRAIN" and drained
         cmp_idle = front == "IDLE" and not q_valid and drained
@@ -193,7 +218,7 @@ def simulate(words: list[int], cfg: PulsarConfig, timing: MemTiming,
         p_wdrain = (front == "SYNC_DRAIN" and not drained) or front in ("ACT_WAIT", "DRAIN", "PRM")
         p_starve = front == "IDLE" and not q_valid
         arr = arr_pipe[0]
-        wb0 = arr if arr is not None else (True if act_inj else None)
+        wb0 = arr if arr is not None else (True if act_inj else pl_pipe[0])
         acc_we = wb1 is not None and not wb1
         wb1_act = wb1 is not None and wb1
         if groups == 1:
@@ -226,12 +251,16 @@ def simulate(words: list[int], cfg: PulsarConfig, timing: MemTiming,
 
         # ============================ memory edge ============================
         mem.edge(AxiMasterSignals(
-            arvalid=f_arvalid or d_arvalid, arid=1 if f_arvalid else 0,
-            araddr=pc if f_arvalid else d_cur,
-            arlen=(k_next * beats_per_insn - 1) if f_arvalid else (blen_next - 1),
+            arvalid=m_arvalid, arid=1 if a_sel else 0,
+            araddr=pc if a_sel else d_cur,
+            arlen=(k_next * beats_per_insn - 1) if a_sel else (blen_next - 1),
             rready=out if mo.rid == 1 else (ds == "RUN" and not d_store),
-            awvalid=d_aw_fire, awaddr=d_cur, awlen=blen_next - 1,
-            wvalid=w_valid, bready=ds == "RUN" and d_store))
+            awvalid=d_awvalid, awaddr=d_cur, awlen=blen_next - 1,
+            wvalid=w_valid, wlast=w_last, bready=ds == "RUN" and d_store))
+        if m_arvalid and mo.arready:
+            arb_lock = False
+        elif m_arvalid:
+            arb_lock, arb_sel = True, a_sel
 
         # ============================ registers ============================
         # semaphores
@@ -254,7 +283,7 @@ def simulate(words: list[int], cfg: PulsarConfig, timing: MemTiming,
                 pf.append(insn_at(burst_addr + 16 * got))
         if head_ok and h_op == Op.END:
             end = True
-        if f_arvalid:
+        if f_ar_fire:
             out, k_burst, got, beat, burst_addr = True, k_next, 0, 0, pc
             pc += 16 * k_next
         if f_rfire:
@@ -338,7 +367,7 @@ def simulate(words: list[int], cfg: PulsarConfig, timing: MemTiming,
             if q_valid:
                 if op == Op.SYNC:
                     nf = "SYNC_WAIT" if f_wait else ("SYNC_DRAIN" if f_sig else "IDLE")
-                elif op == Op.ACT:
+                elif op in (Op.ACT, Op.POOL):
                     nf = "DRAIN"
                 elif is_mm:
                     nf = "ACT_WAIT" if f_act else "BURST_WAIT"
@@ -353,7 +382,9 @@ def simulate(words: list[int], cfg: PulsarConfig, timing: MemTiming,
                 prm_k, prm_next, nf = 0, "BURST_WAIT", "PRM"
         elif front == "DRAIN":
             if drained:
-                prm_k, prm_next, act_i, nf = 0, "ACT_RUN", 0, "PRM"
+                prm_k, act_i, nf = 0, 0, "PRM"
+                prm_next = "POOL_RUN" if is_pool else "ACT_RUN"
+                pl_i = pl_j = pl_x = pl_y = 0
         elif front == "PRM":
             if prm_k == 3:
                 nf = prm_next
@@ -370,6 +401,20 @@ def simulate(words: list[int], cfg: PulsarConfig, timing: MemTiming,
             if act_i == act_m - 1:
                 nf = "IDLE"
             act_i += 1
+        elif front == "POOL_RUN":
+            if pl_last_all:
+                nf = "IDLE"
+            if not pl_tap_last:
+                if pl_j != _f(cw, 122, 3):
+                    pl_j += 1
+                else:
+                    pl_j, pl_i = 0, pl_i + 1
+            else:
+                pl_i = pl_j = 0
+                if pl_x != f_mx - 1:
+                    pl_x += 1
+                else:
+                    pl_x, pl_y = 0, pl_y + 1
 
         # slot and A-sequencer
         as_act_now = as_act
@@ -393,8 +438,11 @@ def simulate(words: list[int], cfg: PulsarConfig, timing: MemTiming,
                 as_x += 1
 
         # occupancy and pipelines
-        inflight += int(p_row or act_inj) - int(acc_we) - int(row_done)
-        act_inflight += int((p_row and as_act_now) or act_inj) - int(row_done)
+        inflight += int(p_row or act_inj or pl_row_in) - int(acc_we) - int(row_done)
+        act_inflight += (int((p_row and as_act_now) or act_inj or (pl_row_in and bool(f_act)))
+                         - int(row_done))
+        pl_pipe.popleft()
+        pl_pipe.append(bool(f_act) if pl_row_in else None)
         if groups > 1:
             rq_q += int(wb1_act) - int(e_start)
             if e_start:

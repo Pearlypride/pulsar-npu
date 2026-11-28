@@ -43,6 +43,10 @@ class MemTiming:
     t_rfc: int = 0             # refresh duration: no R beats / W beats accepted
     refresh_phase: int = 0     # cycles into the refresh period at cycle 0
     all_miss: bool = False     # treat every burst as a row miss (worst case)
+    # Bound only: extra latency per burst for controller effects the model does not
+    # describe (command-bus queueing of row misses in several banks, clock-domain
+    # crossings); calibrated as max measured latency - (rd_latency + row_miss + t_rfc).
+    wc_extra: int = 0
 
     def __post_init__(self) -> None:
         if min(self.rd_latency, self.rd_gap, self.wr_gap, self.b_latency) < 1:
@@ -58,8 +62,9 @@ class MemTiming:
         """Pessimistic timing for the latency bound: every burst misses its row and pays
         one full refresh on top of its latency, refresh windows still steal bandwidth
         (phase 0). Validated, not proven, to dominate every refresh phase (ADR-0012)."""
-        return replace(self, rd_latency=self.rd_latency + self.t_rfc,
-                       b_latency=self.b_latency + self.t_rfc, all_miss=True, refresh_phase=0)
+        return replace(self, rd_latency=self.rd_latency + self.t_rfc + self.wc_extra,
+                       b_latency=self.b_latency + self.t_rfc + self.wc_extra, all_miss=True,
+                       refresh_phase=0)
 
     def refreshing(self, cycle: int) -> bool:
         return bool(self.t_refi) and (cycle + self.refresh_phase) % self.t_refi < self.t_rfc
@@ -72,13 +77,16 @@ class MemTiming:
 KV260_DDR = MemTiming(rd_latency=32, rd_gap=1, wr_gap=1, b_latency=16, row_miss=8,
                       row_bits=11, banks=16, t_refi=1950, t_rfc=88)
 
-# QMTECH XC7A100T board, phase B (ADR-0016, not built yet): one x16 MT41K128M16JT-125
-# (2 Gb DDR3L, 8 banks, 2 KiB pages) behind LiteDRAM, accelerator at 100 MHz.
-# Datasheet values: tREFI 7.8 us = 780 cycles, tRFC 160 ns = 16 cycles, tRP + tRCD =
-# 27.5 ns = 3 cycles. ASSUMED (to be calibrated on the board): 24 cycles read latency
-# and 12 cycles write response through LiteDRAM's AXI port.
-QMTECH_DDR3 = MemTiming(rd_latency=24, rd_gap=1, wr_gap=1, b_latency=12, row_miss=3,
-                        row_bits=11, banks=8, t_refi=780, t_rfc=16)
+# QMTECH XC7A100T board, phase B (ADR-0018): one x16 MT41K128M16JT-125 (2 Gb DDR3L,
+# 8 banks, 2 KiB pages, DDR3-800) behind LiteDRAM (controller 100 MHz, 1:4), PULSAR at
+# 50 MHz on a 128-bit AXI port; in PULSAR cycles. MEASURED in simulation (LiteDRAM RTL +
+# its PHY model with the A7DDRPHY settings, sim/board_ddr3 `characterize`): read row
+# hit 12, row miss +4 (tRP + tRCD + bank machine), refresh every 391 cycles (tREFI
+# 7.8 us) blocking 18 cycles, write response 3, worst read latency 45 = 12 + 4 + 18 +
+# 11 (queueing of row misses in several banks). To be re-calibrated on the board
+# (docs/board-bringup.md, ADR-0018 "assumptions").
+QMTECH_DDR3 = MemTiming(rd_latency=12, rd_gap=1, wr_gap=1, b_latency=3, row_miss=4,
+                        row_bits=11, banks=8, t_refi=391, t_rfc=18, wc_extra=11)
 
 
 @dataclass
@@ -92,6 +100,7 @@ class AxiMasterSignals:
     awaddr: int = 0
     awlen: int = 0
     wvalid: bool = False
+    wlast: bool = False
     wdata: int = 0
     wstrb: int = 0
     bready: bool = False

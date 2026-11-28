@@ -14,12 +14,15 @@ cocotb tests:
   gemm_layers       tiled GEMM + post-processing (none / relu / GELU LUT)
   conv_layers       3x3 s1, 3x3 s2, 1x1, 5x5 s2 p2 convolutions, single and double buffered
   act_standalone    GEMM into ACC, then ACT (separate instruction) with the LUT
+  pool_ops          POOL max / sum, to OBUF and to ACC (+ ACT), interleaved with GEMMs
   dma_boundaries    LOAD/STORE segments straddling 4 KiB boundaries (identity GEMM)
   throttled_dram    conv with 20-cycle read latency and 25 % DRAM throughput
   perf_conv         KV260-like layer, nbuf 1 vs 2 x DRAM throughput; writes perf.json
   network_random    compiled multi-layer network: per-layer latency predicted vs measured
+  network_residual  ResNet-shaped random DAG (max pool, residual adds, GAP, FC), stage 7
   network_mnist     MNIST CNN from ONNX (if built locally): logits, cycles per layer
   resnet_layers     three ResNet-18 convolutions (if built locally, N = 16), exact latency
+  resnet18_full     the whole ResNet-18 as one program (opt-in: RESNET18_FULL=1, N = 16)
   ddr_wcet          KV260 DDR model at random refresh phases: exact, and <= latency bound
   mnist_latency     MNIST back to back on DDR for the latency histogram (opt-in)
   gemv_bandwidth    batch-1 FC 64N x 64N: DDR utilization
@@ -46,7 +49,8 @@ from pulsar.compiler.reference import network_reference
 from pulsar.config import PulsarConfig
 from pulsar.golden.machine import Machine
 from pulsar.golden.postproc import gelu_lut
-from pulsar.isa.encoding import Act, Buf, End, Gemm, Load, Program, Queue, Store, Sync, encode
+from pulsar.isa.encoding import (Act, Buf, End, Gemm, Load, Pool, Program, Queue, Store, Sync,
+                                 encode)
 from pulsar.perf.axi_mem import AxiMasterSignals, DetAxiMem, MemTiming
 from pulsar.perf.cyclesim import simulate
 
@@ -307,6 +311,62 @@ async def act_standalone(dut):
 
 
 @cocotb.test()
+async def pool_ops(dut):
+    """POOL (ADR-0017) on a random 10x10 activation tile: max 3x3 s2 and 1x1 through
+    post-processing, sum 2x2 s2 into ACC + ACT, sum 8x1, GEMMs before and after."""
+    from pulsar.compiler.layers import DramImage, _params_rows, _rows_to_beats
+    from pulsar.golden.postproc import requant
+    tb = TopTB(dut)
+    n, bb, r = tb.cfg.n, tb.cfg.beat_bytes, tb.rng
+    await tb.start(1 << 16)
+    img = DramImage(1 << 16)
+    a = r.integers(-128, 128, (100, n))                       # 10 x 10 pixels
+    w = r.integers(-128, 128, (n, n))
+    prm = [(r.integers(-500, 500, n), r.integers(1 << 22, 1 << 24, n), r.integers(20, 26, n),
+            r.integers(-20, 20, n), r.integers(0, 2, n)) for _ in range(2)]
+    a_addr = img.alloc(100 * bb)
+    img.put(a_addr, _rows_to_beats(a, bb))
+    w_addr = img.alloc(n * bb)
+    img.put(w_addr, _rows_to_beats(w, bb))
+    p_addr = img.alloc(6 * 4 * n)
+    img.put(p_addr, np.concatenate([_params_rows(tb.cfg, *q) for q in prm]))
+    out_addr = img.alloc(128 * bb)
+    pp = lambda acc, k: requant(acc, *prm[k])                 # noqa: E731
+    exp = np.zeros((128, n), np.int64)
+    grid = a.reshape(10, 10, n)
+    exp[0:16] = pp(np.stack([grid[2 * y:2 * y + 3, 2 * x:2 * x + 3].max(axis=(0, 1))
+                             for y in range(4) for x in range(4)]), 0)
+    exp[32:57] = pp(np.stack([grid[2 * y:2 * y + 2, 2 * x:2 * x + 2].sum(axis=(0, 1))
+                              for y in range(5) for x in range(5)]), 1)
+    exp[64:80] = pp(a[0:16] @ w, 0)
+    exp[96:106] = pp(a[10:20], 1)
+    exp[112:122] = pp(np.stack([grid[y, 2:10].sum(axis=0) for y in range(10)]), 0)
+    prog = Program([
+        Load(Buf.W, 0, w_addr, seg_rows=n), Load(Buf.A, 0, a_addr, seg_rows=100),
+        Load(Buf.P, 0, p_addr, seg_rows=6),
+        Sync(Queue.DMA, signal=True, chan=0), Sync(Queue.COMPUTE, wait=True, chan=0),
+        Gemm(w_addr=0, a_base=50, acc_addr=80, m=8, act=True, p_addr=3),
+        Pool(a_base=0, acc_addr=0, m_x=4, m_y=4, a_stride_x=2, a_stride_y=20, k_x=3, k_y=3,
+             tap_dy=10, act=True, p_addr=0),
+        Gemm(w_addr=0, a_base=0, acc_addr=64, m=16, act=True, p_addr=0),
+        Pool(a_base=0, acc_addr=32, m_x=5, m_y=5, a_stride_x=2, a_stride_y=20, k_x=2, k_y=2,
+             tap_dy=10, sum=True, act=False),
+        Act(acc_addr=32, m=25, p_addr=3),
+        Pool(a_base=10, acc_addr=96, m_x=10, act=True, p_addr=3),
+        Pool(a_base=2, acc_addr=112, m_x=1, m_y=10, a_stride_y=10, k_x=8, sum=True, act=True),
+        Sync(Queue.COMPUTE, signal=True, chan=0), Sync(Queue.DMA, wait=True, chan=0),
+        Store(0, out_addr, seg_rows=16), Store(32, out_addr + 32 * bb, seg_rows=25),
+        Store(64, out_addr + 64 * bb, seg_rows=16), Store(96, out_addr + 96 * bb, seg_rows=10),
+        Store(112, out_addr + 112 * bb, seg_rows=10), End()])
+    expected = np.zeros(128 * bb, np.uint8)
+    for lo, hi in ((0, 16), (32, 57), (64, 80), (96, 106), (112, 122)):
+        expected[lo * bb:hi * bb] = _rows_to_beats(exp[lo:hi], bb)
+    lp = LayerProgram(prog, img, out_addr, expected)
+    perf = await tb.run_program(lp)
+    report(dut, "pool_ops", perf)
+
+
+@cocotb.test()
 async def dma_boundaries(dut):
     """LOAD / STORE segments that straddle 4 KiB boundaries (split by the DMA), passed
     through an identity GEMM: output rows must equal input rows."""
@@ -394,6 +454,25 @@ async def network_random(dut):
 
 
 @cocotb.test()
+async def network_residual(dut):
+    """Stage 7 (ADR-0017): ResNet-shaped random network — stem conv, max pool 3x3 s2 p1
+    (padding with the zero point and with -128), identity and projection residual adds,
+    global average pooling, FC — exact output per layer and exact latency."""
+    from pulsar.compiler.testnets import random_resnet
+    tb = TopTB(dut)
+    await tb.start(1 << 21)
+    rows = []
+    for stem_relu in (True, False):
+        net = random_resnet(np.random.default_rng(4), stem_relu=stem_relu)
+        cm = compile_network(net, tb.cfg, dram_size=1 << 21)
+        xq = tb.rng.integers(-128, 128, (net.input.h, net.input.w, net.input.c))
+        perf, r, _ = await tb.run_compiled(cm, xq, f"resnet(stem_relu={stem_relu})")
+        rows.append({"stem_relu": stem_relu, "cycles": perf["cycles"], "layers": r})
+    with open("network_residual.json", "w") as f:
+        json.dump(rows, f, indent=2)
+
+
+@cocotb.test()
 async def network_mnist(dut):
     """MNIST CNN (benchmarks/models/mnist_cnn_int8.onnx, built by mnist_cnn.py) on RTL.
     Skipped when the model has not been built (CI)."""
@@ -456,6 +535,28 @@ async def resnet_layers(dut):
         results.append({"layer": L.name, "cycles": perf["cycles"], **rows[0]})
     with open("resnet_layers.json", "w") as f:
         json.dump(results, f, indent=2)
+
+
+@cocotb.test()
+async def resnet18_full(dut):
+    """Whole ResNet-18 (benchmarks/models/resnet18_int8.onnx) as one program: every
+    layer's output tensor vs the NumPy reference, the DRAM image vs the golden machine,
+    all counters and queue traces vs the cycle model. Opt-in (~10 M cycles)."""
+    from pathlib import Path
+    model = Path(simlib.ROOT) / "benchmarks" / "models" / "resnet18_int8.onnx"
+    if simlib.param("RESNET18_FULL", 0) == 0 or not model.exists():
+        dut._log.info("resnet18_full: opt-in (RESNET18_FULL=1) and needs the built model")
+        return
+    from pulsar.compiler.onnx_frontend import load_qdq
+    tb = TopTB(dut)
+    await tb.start(1 << 26)
+    net = load_qdq(str(model), "resnet18")
+    cm = compile_network(net, tb.cfg, dram_size=1 << 26)
+    xq = tb.rng.integers(-128, 128, (net.input.h, net.input.w, net.input.c))
+    perf, rows, dram = await tb.run_compiled(cm, xq, "resnet18")
+    with open("resnet18_full.json", "w") as f:
+        json.dump({"cycles": perf["cycles"], "counters": perf, "layers": rows,
+                   "top1": int(cm.read_tensor(dram).argmax())}, f, indent=2)
 
 
 @cocotb.test()
@@ -570,6 +671,15 @@ EXTRA = {"N16-out1": (PulsarConfig(dma_outstanding=1), ["gemv_bandwidth", "netwo
 def test_top(name):
     cfg, cases = (TOP_CONFIGS[name], None) if name in TOP_CONFIGS else EXTRA[name]
     simlib.run("pulsar_top", "test_top", cfg.rtl_params(), block="top", testcase=cases)
+
+
+def test_resnet18_full():
+    """Opt-in (RESNET18_FULL=1): the whole ResNet-18 on the KV260 configuration RTL."""
+    import os
+    if os.environ.get("RESNET18_FULL", "0") == "0":
+        pytest.skip("set RESNET18_FULL=1 to run")
+    simlib.run("pulsar_top", "test_top", PulsarConfig().rtl_params(), block="top-resnet18",
+               testcase="resnet18_full", extra_env={"PULSAR_P_RESNET18_FULL": "1"})
 
 
 def test_mnist_latency():

@@ -20,6 +20,7 @@ package pulsar_isa_pkg;
   localparam logic [3:0] OpAct = 4'd5;
   localparam logic [3:0] OpSync = 4'd6;
   localparam logic [3:0] OpEnd = 4'd7;
+  localparam logic [3:0] OpPool = 4'd8;
 
   localparam logic [2:0] BufW = 3'd0;
   localparam logic [2:0] BufA = 3'd1;
@@ -45,6 +46,13 @@ package pulsar_isa_pkg;
   localparam int unsigned FMyLsb = 82;  // 12
   localparam int unsigned FAccAddrLsb = 94;  // 16
   localparam int unsigned FPAddrLsb = 110;  // 12
+
+  // POOL (ADR-0017): [4] sum (else max), [5] act, tap_dy in the w_addr field, a_base ..
+  // p_addr as CONV, kernel size - 1 in the top bits.
+  localparam int unsigned FPoolSumBit = 4;
+  localparam int unsigned FTapDyLsb = 6;  // 16
+  localparam int unsigned FKxLsb = 122;  // 3 (k_x - 1)
+  localparam int unsigned FKyLsb = 125;  // 3 (k_y - 1)
 
   // SYNC
   localparam int unsigned FQueueBit = 4;  // 0: DMA queue, 1: compute queue

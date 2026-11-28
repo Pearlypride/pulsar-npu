@@ -109,8 +109,11 @@ Therefore the compiler predicts the exact number of cycles of every layer and of
 whole network **before** it runs, and the RTL must hit that number to the cycle
 (ADR-0011). The only external source of variation is DRAM: the prediction holds for a
 given memory timing model (latency, throughput); with a real DDR controller the same
-model gives a bound once its worst-case timing is plugged in. In stage 6 this becomes
-the latency-jitter comparison against Jetson (GPU + OS scheduling).
+model gives a bound once its worst-case timing is plugged in. For the QMTECH board's
+DDR3 (LiteDRAM, phase B) the memory path itself is modelled register by register
+(ADR-0019): prediction = RTL to the cycle for a known controller state at the start;
+on the board the refresh-timer phase is unknown, so the prediction is a set of 782
+values plus a guaranteed bound. Jitter against CPU / GPU: benchmarks/results/jitter.md.
 
 ## 8. Future direction: PULSAR v2 — small LLMs on KV260 (not implemented)
 
@@ -135,7 +138,6 @@ outstanding bursts.
 
 | topic                                                 | stage |
 |-------------------------------------------------------|-------|
-| MaxPool and the residual Add in hardware (host fallbacks today; needed for full ResNet-18 on chip) | 6+ |
 | Deeper prefetch of the next layer's weights (today: one unit of lookahead, ADR-0010), to shrink the prologue | 6+ |
 | Instruction-stream starvation for GEMV: in-order DDR serves the fetch behind every DMA burst in flight (stage 5: 8 bursts in flight is slower than 4). Options: memory QoS / separate instruction path, compressed GEMV instructions | v2 |
 | Formal proof of timing monotonicity (the WCET bound is validated, not proven; ADR-0012) | v2 |
@@ -144,7 +146,8 @@ outstanding bursts.
 | GEMV / batch-1 mode for FC and transformer layers (M = 1 is weight-ingest bound, ADR-0004); needed for v2 | 5 |
 | Two INT8 multiplies per DSP48E2 (shared-operand packing, AMD WP487) to halve DSP use | 5 |
 | AWS F2 (VU47P) port: cloud FPGA run of the same RTL (deferred from stage 6) | 7+ |
-| DDR3 on the QMTECH board via LiteDRAM, calibrated memory model (phase B, ADR-0016) | 6B |
+| Start PULSAR on LiteDRAM's refresh-timer pulse: one exactly predictable latency per program on the board (ADR-0019) | 8 |
+| POOL with k > 8 (global pooling of maps larger than 8 × 8) and a dedicated element-wise unit if Add's ±1 matters (ADR-0017) | 8 |
 | DSP cascades for the array columns (PCOUT→PCIN) once nextpnr-xilinx can place 12-long chains (ADR-0015) | 6B |
 
 ## Prior art

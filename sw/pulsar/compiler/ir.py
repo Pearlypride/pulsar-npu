@@ -3,9 +3,11 @@
 
 """PULSAR compiler IR (ADR-0010).
 
-A network is a sequence of quantized layers over activation tensors. Every layer
-that the hardware runs today is a :class:`ConvLayer` (a fully-connected layer is a
-convolution whose kernel covers the whole input). Tensor formats are explicit so
+A network is a list of quantized layers in topological order over named activation
+tensors (a DAG: a tensor may feed several layers, e.g. residual connections). Layers:
+:class:`ConvLayer` (a fully-connected layer is a convolution whose kernel covers the
+whole input), :class:`PoolLayer` (max / average pooling) and :class:`AddLayer`
+(element-wise sum of two tensors, ADR-0017). Tensor formats are explicit so
 that later backends can add INT4 weights with group scales, GEMV dataflow for
 batch-1 transformer layers and DDR-resident state (KV cache) without changing the
 frontend (see docs/compiler.md).
@@ -74,6 +76,10 @@ class ConvLayer:
         return self.w.shape[1]
 
     @property
+    def inputs(self) -> list[TensorSpec]:
+        return [self.x]
+
+    @property
     def requant_scale(self) -> np.ndarray:
         return (np.float64(self.x.scale) * np.asarray(self.w_scale, np.float64)
                 / np.float64(self.y.scale))
@@ -88,9 +94,71 @@ class ConvLayer:
 
 
 @dataclass
+class PoolLayer:
+    """y = requant(pool(x)) over k x k windows (same channels).
+
+    kind "max": max of the window (padding never wins: it holds the minimum INT8 or a
+    value <= every real input, see the backend); kind "avg": mean of the k*k window
+    (no padding; global average pooling is k = H = W).
+    """
+    name: str
+    x: TensorSpec
+    y: TensorSpec
+    kind: str                   # "max" | "avg"
+    k: int
+    stride: int = 1
+    pad: int = 0
+    meta: dict = field(default_factory=dict)
+
+    func = "none"
+
+    @property
+    def kh(self) -> int:
+        return self.k
+
+    @property
+    def kw(self) -> int:
+        return self.k
+
+    @property
+    def inputs(self) -> list[TensorSpec]:
+        return [self.x]
+
+    def check(self) -> None:
+        assert self.kind in ("max", "avg"), self.kind
+        assert self.x.c == self.y.c, f"{self.name}: channel mismatch"
+        assert self.kind == "max" or self.pad == 0, f"{self.name}: padded average pooling"
+        oh = (self.x.h + 2 * self.pad - self.k) // self.stride + 1
+        ow = (self.x.w + 2 * self.pad - self.k) // self.stride + 1
+        assert (oh, ow) == (self.y.h, self.y.w), f"{self.name}: output shape mismatch"
+
+
+@dataclass
+class AddLayer:
+    """y = act(quantize(dequantize(x) + dequantize(x2))): residual connection."""
+    name: str
+    x: TensorSpec
+    x2: TensorSpec
+    y: TensorSpec
+    func: str = "none"          # "none" | "relu"
+    meta: dict = field(default_factory=dict)
+
+    @property
+    def inputs(self) -> list[TensorSpec]:
+        return [self.x, self.x2]
+
+    def check(self) -> None:
+        for t in self.inputs:
+            assert (t.h, t.w, t.c) == (self.y.h, self.y.w, self.y.c), f"{self.name}: shape"
+
+
+Layer = ConvLayer | PoolLayer | AddLayer
+
+
+@dataclass
 class Network:
     name: str
-    layers: list[ConvLayer]
+    layers: list[Layer]
 
     @property
     def input(self) -> TensorSpec:
@@ -100,8 +168,15 @@ class Network:
     def output(self) -> TensorSpec:
         return self.layers[-1].y
 
+    def producers(self) -> dict[str, int]:
+        """Tensor name -> index of the layer producing it."""
+        return {L.y.name: i for i, L in enumerate(self.layers)}
+
     def check(self) -> None:
-        for a, b in zip(self.layers, self.layers[1:]):
-            assert a.y is b.x or a.y.name == b.x.name, f"{a.name} -> {b.name} not chained"
+        known = {self.input.name}
         for layer in self.layers:
+            for t in layer.inputs:
+                assert t.name in known, f"{layer.name}: input {t.name} not produced earlier"
+            assert layer.y.name not in known, f"{layer.y.name} produced twice"
+            known.add(layer.y.name)
             layer.check()

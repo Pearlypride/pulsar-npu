@@ -7,12 +7,17 @@ weight-stationary systolic array with on-chip scratchpads, a post-processing
 unit and a small ISA, plus everything around it — RTL, simulator, compiler and
 benchmarks — in one open repository.
 
-> Status: **Stage 6 — board port, phase A (QMTECH XC7A100T).** PULSAR (N = 8 by default;
-> N = 12 fits but does not route yet with the open router) with 256 KiB of on-chip memory and a UART loader, built with the open openXC7 flow (no
-> Vivado); the board top is simulated through its UART pin and returns the golden output
-> with all 10 performance counters equal to the compiler's prediction. Bring-up guide:
-> [docs/board-bringup.md](docs/board-bringup.md) (RU); decisions: ADR-0015 / 0016. The
-> board itself has not been run yet.
+> Status: **Stage 7 — whole ResNet-18 on PULSAR, DDR3 (phase B) in simulation, latency
+> jitter.** MaxPool / average pooling (new POOL instruction) and the residual Add (two
+> GEMMs with diagonal weights, no new hardware) run on PULSAR, so ResNet-18 is one
+> program: 10,027,683 cycles at N = 16, predicted = RTL to the cycle (ADR-0017). Phase B
+> of the QMTECH XC7A100T board keeps the network in DDR3 behind LiteDRAM; the LiteDRAM
+> memory path is modelled register by register, and the prediction equals the board-top
+> RTL to the cycle in every counter (ADR-0018 / 0019). Jitter against ONNX Runtime on
+> CPU / GPU: [benchmarks/results/jitter.md](benchmarks/results/jitter.md). Bring-up guide:
+> [docs/board-bringup.md](docs/board-bringup.md) (RU). **Hardware plan:** the QMTECH board is
+> not ordered; phase A stays the supported open-source target, phase B (DDR3) is frozen
+> in simulation (ADR-0018). Next targets: AWS EC2 F2 (VU47P), then AMD KV260.
 
 ## Goals
 
@@ -73,7 +78,9 @@ Details: [docs/architecture.md](docs/architecture.md) · ISA draft: [docs/isa.md
 | 4     | Python compiler: quantized ONNX → PULSAR binary (MNIST-CNN, then ResNet-18) | done |
 | 5     | Cycle-accurate report (cycles, array utilization, memory traffic), power estimate | done |
 | 6     | Board port: QMTECH XC7A100T with openXC7, UART loader, on-chip memory (phase A); DDR3 plan (phase B) | done (board not run yet) |
-| 7     | `benchmarks/REPORT.md`: TOPS/W vs Jetson Orin Nano and Coral Edge TPU (measured on a board) | —      |
+| 7     | Whole ResNet-18 on PULSAR (POOL, residual Add, DAG compiler); phase B: DDR3 via LiteDRAM in simulation, cycle-exact memory model; latency-jitter benchmark vs CPU / GPU | done in simulation (QMTECH frozen) |
+| 8     | AWS EC2 F2 (VU47P): PULSAR behind the AWS shell, DDR4 / HBM, Vivado build, first run on hardware | waiting for quota |
+| 9     | `benchmarks/REPORT.md`: TOPS/W vs Jetson Orin Nano and Coral Edge TPU (measured on F2 / KV260) | —      |
 
 Each stage ends with green tests and a commit; the next stage does not start
 until the current one is covered by tests.
@@ -92,9 +99,10 @@ until the current one is covered by tests.
 │   └── board/        pulsar-board CLI (UART protocol, board sessions)
 ├── sw/tests/       pure-Python tests
 ├── syn/            Yosys synthesis + resource report
-├── fpga/           board wrappers: common/ (UART loader, AXI BRAM), xilinx/, sim/,
-│                   qmtech_xc7a100t/ (top, XDC, filelists)
-├── benchmarks/     models, scripts, REPORT.md (stage 6)
+├── fpga/           board wrappers: common/ (UART loader, AXI BRAM, Wishbone bridge),
+│                   xilinx/, sim/, qmtech_xc7a100t/ (tops, XDC, filelists),
+│                   litedram/ (LiteDRAM DDR3 core generator, phase B)
+├── benchmarks/     models, scripts, results/ (MNIST, ResNet-18, jitter), REPORT.md
 ├── docs/           architecture, ISA, ADRs (EN + RU)
 ├── scripts/        tool installation / checks
 └── .github/        CI
@@ -131,6 +139,9 @@ scripts/build_qmtech.sh pulsar        # bitstream (also: blink, bridge)
 scripts/flash_qmtech.sh sram build/fpga/pulsar/pulsar_qmtech_top.bit
 pulsar-board selftest                 # output + cycle counters vs prediction
 pulsar-board run mnist --image 0
+# phase B (DDR3, ResNet-18): build ddr3, then
+pulsar-board --ddr3 build/fpga/ddr3-litedram-SSTL15/csr.json ddr3-init
+pulsar-board --ddr3 build/fpga/ddr3-litedram-SSTL15/csr.json run resnet18 --image synthetic:0
 ```
 Distribution packages are usually too old (cocotb 2.x needs Verilator ≥ 5.036).
 

@@ -8,15 +8,16 @@ Supported (what ONNX Runtime's static quantizer emits for CNNs):
   DequantizeLinear on INT8 weights (per-channel, symmetric) and INT32 biases,
   Conv (group = 1, dilation 1, symmetric pads), Gemm / MatMul (as a convolution whose
   kernel covers the whole input), Flatten / Reshape to 2-D in front of Gemm,
-  Relu (fused or explicit).
-Anything else raises ``UnsupportedOp`` naming the node (pooling, Add, ... run on the
-host for now; see docs/compiler.md).
+  Relu (fused or explicit), MaxPool (square kernel <= 8, symmetric pads),
+  GlobalAveragePool (feature map <= 8 x 8), Add of two quantized tensors (residual
+  connections; ADR-0017). The graph may be a DAG.
+Anything else raises ``UnsupportedOp`` naming the node (see docs/compiler.md).
 """
 from __future__ import annotations
 
 import numpy as np
 
-from .ir import ConvLayer, Network, TensorSpec
+from .ir import AddLayer, ConvLayer, Network, PoolLayer, TensorSpec
 
 
 class UnsupportedOp(NotImplementedError):
@@ -116,12 +117,15 @@ def load_qdq(path_or_model, name: str | None = None, standalone: bool = False):
             func, out = "relu", cons[0].output[0]
             cons = consumers.get(out, [])
         if len(cons) != 1 or cons[0].op_type != "QuantizeLinear":
-            raise UnsupportedOp(f"{node.name}: output not followed by QuantizeLinear")
+            raise UnsupportedOp(f"{node.op_type} {node.name}: output not followed by QuantizeLinear")
         return cons[0], func
 
     layers = []
     for node in g.node:
         if node.op_type in ("QuantizeLinear", "DequantizeLinear", "Flatten", "Reshape", "Relu"):
+            continue
+        if node.op_type in ("MaxPool", "GlobalAveragePool", "Add") and not standalone:
+            layers.append(_other_layer(node, source_activation, output_q, spec_of_q))
             continue
         if node.op_type not in ("Conv", "Gemm", "MatMul"):
             if standalone:
@@ -174,11 +178,37 @@ def load_qdq(path_or_model, name: str | None = None, standalone: bool = False):
     return Network(name or (g.name or "onnx"), layers)
 
 
+def _other_layer(node, source_activation, output_q, spec_of_q):
+    """MaxPool / GlobalAveragePool / Add -> PoolLayer / AddLayer."""
+    a = _attrs(node)
+    name = node.name or node.output[0]
+    qn, func = output_q(node)
+    y = spec_of_q(qn)
+    meta = {"onnx_out": qn.output[0]}
+    if node.op_type == "Add":
+        x, _ = source_activation(node.input[0])
+        x2, _ = source_activation(node.input[1])
+        return AddLayer(name, x, x2, y, func, meta=meta)
+    x, _ = source_activation(node.input[0])
+    if func != "none":
+        raise UnsupportedOp(f"{name}: activation after pooling")
+    if node.op_type == "GlobalAveragePool":
+        if x.h != x.w or x.h > 8:
+            raise UnsupportedOp(f"{name}: global average pool over {x.h}x{x.w} (POOL window <= 8)")
+        return PoolLayer(name, x, y, "avg", x.h, 1, 0, meta=meta)
+    k, st = a.get("kernel_shape"), a.get("strides", [1, 1])
+    pads = a.get("pads", [0, 0, 0, 0])
+    if (len(set(k)) != 1 or st[0] != st[1] or len(set(pads)) != 1 or a.get("ceil_mode", 0)
+            or any(d != 1 for d in a.get("dilations", [1, 1]))):
+        raise UnsupportedOp(f"{name}: non-square / ceil-mode / dilated max pool")
+    return PoolLayer(name, x, y, "max", k[0], st[0], pads[0], meta=meta)
+
+
 def _chain_flatten(layers: list[ConvLayer]) -> None:
     """A flatten between layers keeps the producer's [H, W, C] tensor: the consumer
     (full-kernel conv) reads it directly, so both must refer to the same spec."""
     for a, b in zip(layers, layers[1:]):
-        if a.y.name == b.x.name and b.x is not a.y:
+        if isinstance(b, ConvLayer) and a.y.name == b.x.name and b.x is not a.y:
             assert (a.y.h, a.y.w, a.y.c) == (b.x.h, b.x.w, b.x.c), (a.name, b.name)
             b.x = a.y
 
