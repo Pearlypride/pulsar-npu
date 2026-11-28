@@ -128,6 +128,11 @@ canvas { width: 100%; background: var(--surface); border: 1px solid var(--ring);
     <div id="build"></div>
   </section>
 
+  <section>
+    <h2>OpenLane (ASIC, sky130)</h2>
+    <div id="ol" class="grid" style="grid-template-columns:repeat(auto-fill,minmax(440px,1fr))"></div>
+  </section>
+
   <section class="two">
     <div><h2>Задачи</h2><div class="card scroll" id="jobs"></div></div>
     <div><h2>Конвейеры</h2><div class="grid" id="pipelines" style="grid-template-columns:1fr"></div></div>
@@ -463,10 +468,35 @@ function renderTimeline() {
   $("timeline").innerHTML = items.map((i) => `<div class="${i.k === "a" ? "adr" : ""}">${i.html}</div>`).join("");
 }
 
+const PH = {synthesis: "синтез", floorplan: "floorplan", place: "размещение", cts: "CTS", route: "трассировка", signoff: "приёмка"};
+function renderOpenlane() {
+  const runs = (S.openlane || {}).runs || [];
+  $("ol").innerHTML = runs.length ? runs.map((r, i) => {
+    const st = {running: ["run", "●", "идёт"], done: ["good", "✓", "готово"], failed: ["crit", "✕", "ошибка"], stopped: ["serious", "!", "остановлен"]}[r.state] || ["", "?", r.state];
+    const pipe = r.phases.map((p, k) => {
+      const cls = k < r.phase_index || r.state === "done" ? "good" : k === r.phase_index ? (r.state === "running" ? "run" : r.state === "failed" ? "crit" : "serious") : "";
+      const icon = cls === "good" ? "✓" : cls === "run" ? "●" : cls === "crit" ? "✕" : "○";
+      return chip(cls, icon, PH[p] || p);
+    }).join(" → ");
+    const cur = r.current, dur = r.finished && r.started ? r.finished - r.started : null;
+    const slow = [...r.steps].filter((x) => x.end).map((x) => ({...x, d: x.end - x.start})).sort((a, b) => b.d - a.d).slice(0, 5);
+    return `<div class="card"><h3>${esc(r.design)} <span class="muted">${esc(r.run)}</span> ${chip(...st)}</h3>
+      <div style="margin:4px 0 8px">${pipe}</div>
+      <div class="sub">${r.state === "running" && cur ? `шаг ${cur.n}: <b>${esc(cur.name)}</b> · идёт ${dur_(r.elapsed_s)}` : `шагов ${r.n_steps}${dur ? ` · весь поток ${dur_(dur)}` : ""}`}</div>
+      <table style="margin-top:6px">${r.metrics.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${typeof v === "number" ? fmt(v, Math.abs(v) < 10 ? 3 : 0) : esc(v)}</td></tr>`).join("") || "<tr><td class='sub'>метрик ещё нет</td></tr>"}</table>
+      ${r.progress ? `<h3 style="margin-top:8px">${esc(r.progress.label)}</h3><div id="ol-ch-${i}"></div>` : ""}
+      <div class="sub" style="margin-top:6px">самые долгие шаги: ${slow.map((x) => `${esc(x.name)} ${dur_(x.d)}${x.peak_rss ? " (" + esc(x.peak_rss) + ")" : ""}`).join(" · ") || "—"}</div></div>`;
+  }).join("") : `<div class="sub">нет прогонов: asic/run.sh &lt;дизайн&gt; (docs/asic.md)</div>`;
+  runs.forEach((r, i) => { if (r.progress && $("ol-ch-" + i)) lineChart($("ol-ch-" + i), [{name: r.progress.label, color: css(r.progress.kind === "violations" ? "--s2" : "--s1"), points: r.progress.points}],
+    {h: 130, xLabel: "итерация", logY: r.progress.kind === "violations" && r.progress.points.every((p) => p[1] > 0), zero: r.progress.kind !== "violations" || r.progress.points.some((p) => p[1] === 0)}); });
+  if (window.__chipOpenlane) window.__chipOpenlane(S.openlane);
+}
+const dur_ = (s) => s == null ? "—" : s < 120 ? `${Math.round(s)} с` : s < 7200 ? `${Math.round(s / 60)} мин` : `${(s / 3600).toFixed(1)} ч`;
 const R = {machine: renderTiles, jobs: () => { renderTiles(); renderJobs(); }, pipelines: renderJobs, logs: renderLogs,
   builds: renderBuilds, tests: () => { renderTests(); renderTiles(); }, model_vs_rtl: () => { renderTests(); renderTiles(); },
   ci: () => { renderTests(); renderTiles(); }, metrics: renderMetrics, actions: renderFeed, timeline: renderTimeline,
   evolution: () => window.__chipEvolution && window.__chipEvolution(S.evolution),
+  openlane: renderOpenlane,
   builds_chip: null};
 
 function connect() {

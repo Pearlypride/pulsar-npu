@@ -1,0 +1,7 @@
+{
+  "DESIGN_NAME": "pulsar_pe",
+  "VERILOG_FILES": ["dir::../../rtl/pe/pulsar_pe.sv"],
+  "CLOCK_PORT": "clk_i",
+  "CLOCK_PERIOD": 20,
+  "FP_CORE_UTIL": 40
+}

@@ -85,3 +85,15 @@ Modes of the Chip 3D tab, all from files on disk:
   not a measurement), PASS / FAIL indicators and ▶ buttons that run whitelisted tests in
   the background (`build/bench/<test>.log`, JUnit).
 - **Silicon** — stage 7c item 4 (open ASIC flow, sky130): see `docs/asic.md` once run.
+
+## OpenLane monitor
+
+The Lab tab follows every OpenLane run under `asic/*/runs/` (`pulsar.lab.openlane`): the
+phase (synthesis → floorplan → place → CTS → route → signoff, from the step names,
+never moving back), the running step and how long it has run, the slowest steps with
+their peak memory, the key metrics of the latest `state_out.json` as soon as a step
+reports them (instances, area, utilization, setup / hold slack, power estimate, DRC, LVS,
+antenna), and the progress of the running step: global-placement overflow per Nesterov
+iteration, detailed-routing violations per optimisation iteration. The Silicon mode of
+Chip 3D lists runs in progress, shows each new step's DEF as it appears, and loads the
+GDS layers and metrics by itself when the run finishes.

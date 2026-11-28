@@ -900,40 +900,56 @@ const SI = {runs: null, run: null, meta: null, steps: [], gap: 1.2, cut: 99, obj
 const SI_COLOR = {nwell: "#b8b8b0", diff: "#2f9e44", tap: "#8fd19e", poly: "#e03131", licon1: "#5c5f66", li1: "#9c36b5",
   mcon: "#343a40", met1: "#1c7ed6", via: "#495057", met2: "#e8590c", via2: "#495057", met3: "#0ca678", via3: "#495057",
   met4: "#f59f00", via4: "#495057", met5: "#d6336c"};
+function siOptions(keep) {
+  const sel = $("s-run"); if (!sel) return;
+  sel.innerHTML = SI.runs.runs.map((x) => `<option value="${esc(x.path)}">${esc(x.design)} · ${esc(x.run)}${x.done ? "" : " (идёт)"}</option>`).join("");
+  sel.value = keep && SI.runs.runs.some((x) => x.path === keep) ? keep : SI.runs.runs[SI.runs.runs.length - 1].path;
+}
 registerMode("silicon", {
   async enter() {
+    if (SI.entering) return;                 // opened twice (tab + #chip/silicon): once is enough
+    SI.entering = true;
+    try { await siEnter(); } finally { SI.entering = false; }
+  },
+  leave() { clearInterval(SI.play); SI.play = null; siClear(); $("c-mode-other").hidden = true; },
+});
+async function siEnter() {
     const o = $("c-mode-other"); o.hidden = false; o.className = "card"; o.style.marginBottom = "12px";
     o.innerHTML = `<div class="sub">загрузка прогонов OpenLane…</div>`;
     const r = await (await fetch("/api/silicon/runs")).json(); SI.runs = r;
-    const done = r.runs.filter((x) => x.done);
+    const done = r.runs;               // finished runs and runs in progress (steps only)
     if (!done.length) { o.innerHTML = `<div class="sub">нет завершённых прогонов: <span class="mono">asic/run.sh array4</span> (OpenLane 2 + sky130, Docker)</div>`; return; }
     o.innerHTML = `<div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
-      <label>прогон<br><select id="s-run">${done.map((x) => `<option value="${esc(x.path)}">${esc(x.design)} · ${esc(x.run)}</option>`).join("")}</select></label>
+      <label>прогон<br><select id="s-run">${done.map((x) => `<option value="${esc(x.path)}">${esc(x.design)} · ${esc(x.run)}${x.done ? "" : " (идёт)"}</option>`).join("")}</select></label>
       <label>раздвинуть слои<br><input type="range" id="s-gap" min="0.2" max="6" step="0.1" value="${SI.gap}"></label>
       <label>срез сверху (скрыть слои выше)<br><input type="range" id="s-cut" min="0" max="${LAYER_ORDER.length}" value="${LAYER_ORDER.length}"></label>
       <button class="chip" id="s-flow">▶ шаги потока</button>
       <span class="sub">колесо — ближе / сквозь слои, перетаскивание — вращение</span></div>
       <div id="s-layers" class="sub" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px"></div>
       <div id="s-metrics" class="sub" style="margin-top:8px"></div>`;
-    $("s-run").value = done[done.length - 1].path;
+    siOptions(SI.run);
     $("s-run").onchange = () => siLoad();
     $("s-gap").oninput = (e) => { SI.gap = +e.target.value; siPlace(); };
     $("s-cut").oninput = (e) => { SI.cut = +e.target.value; siPlace(); };
     $("s-flow").onclick = () => siFlow();
     siLoad();
-  },
-  leave() { clearInterval(SI.play); SI.play = null; siClear(); $("c-mode-other").hidden = true; },
-});
+}
 const LAYER_ORDER = ["nwell", "diff", "tap", "poly", "licon1", "li1", "mcon", "met1", "via", "met2", "via2", "met3", "via3", "met4", "via4", "met5"];
 function siClear() { for (const o of SI.objs) scene?.remove(o); SI.objs = []; }
 async function siLoad() {
   SI.run = $("s-run").value;
   const m = SI.runs.metrics[SI.run] || {};
-  SI.meta = await (await fetch(`/api/silicon/layers?run=${encodeURIComponent(SI.run)}`)).json();
+  const done = (SI.runs.runs.find((x) => x.path === SI.run) || {}).done;
+  SI.meta = done ? await (await fetch(`/api/silicon/layers?run=${encodeURIComponent(SI.run)}`)).json()
+    : {extent_um: [0, 0, 1, 1], layers: [], pending: true};
   SI.steps = await (await fetch(`/api/silicon/steps?run=${encodeURIComponent(SI.run)}`)).json();
   $("s-layers").innerHTML = SI.meta.layers.map((l) => `<label class="chip" title="${esc(l.role)}: ${fmt(l.shapes)} фигур, покрытие ${fmt(100 * l.coverage, 1)} %">
     <input type="checkbox" data-l="${l.name}" ${SI.show[l.name] !== false ? "checked" : ""}> <span style="color:${SI_COLOR[l.name]}">■</span> ${esc(l.name)}</label>`).join("");
   $("s-layers").querySelectorAll("input[data-l]").forEach((c) => c.onchange = () => { SI.show[c.dataset.l] = c.checked; siPlace(); });
+  if (SI.meta.pending) {
+    $("s-metrics").innerHTML = `прогон идёт: слои GDS появятся после приёмки; шаги потока (DEF) — по мере появления, автообновление`;
+    siBuildPending(); return;
+  }
   const fm = m.fmax_mhz_estimate || {}, tt = m.tiny_tapeout || {};
   $("s-metrics").innerHTML = `<b>${esc(m.design)}</b> ${esc((m.params || []).join(" "))} · sky130A, sky130_fd_sc_hd · цель ${m.period_ns} нс<br>
     кристалл ${fmt(m.die_um2 / 1e6, 4)} мм² (${fmt(SI.meta.extent_um[2] - SI.meta.extent_um[0], 1)} × ${fmt(SI.meta.extent_um[3] - SI.meta.extent_um[1], 1)} мкм) · стандартные ячейки ${fmt(m.stdcell_um2 / 1e6, 4)} мм², ${fmt(m.instances)} экземпляров (${fmt(m.sequential)} триггеров), заполнение ${fmt(100 * m.utilization, 1)} %<br>
@@ -975,10 +991,10 @@ function siPlace() {
     m.visible = vis; m.userData.label.visible = vis;
   });
 }
-async function siFlow() {
+async function siFlow(start = 0, once = false) {
   if (SI.play) { clearInterval(SI.play); SI.play = null; $("s-flow").textContent = "▶ шаги потока"; return; }
   if (!SI.steps.length) return;
-  $("s-flow").textContent = "■ стоп";
+  if (!once) $("s-flow").textContent = "■ стоп";
   const loader = new THREE.TextureLoader(), W = SI.W, D = SI.D;
   const frame = new THREE.Group(); scene.add(frame); SI.objs.push(frame);
   frame.position.y = -6;
@@ -997,6 +1013,39 @@ async function siFlow() {
     const lab = label(`шаг: ${st.label} · логика ${fmt(st.counts?.logic)}, буферы ${fmt(st.counts?.buffer)}, такт ${fmt(st.counts?.clock)}${(st.wires || []).length ? " · провода: " + st.wires.map((L) => `${L} ${fmt(st.wire_counts[L])}`).join(", ") : ""}`, 0, 3, D / 2 + 4, 1.1);
     frame.add(lab);
   };
-  let i = 0; await show(0);
+  let i = start; await show(i);
+  if (once) return;
   SI.play = setInterval(async () => { i = (i + 1) % SI.steps.length; await show(i); }, 2200);
 }
+
+// a run in progress: no GDS yet; show the flow's DEF steps on an empty die, refresh as they appear
+function siBuildPending() {
+  if (!scene || !THREE) return;
+  for (const o of [...scene.children]) if (o.isMesh || o.isPoints || o.isLine || o.isSprite || o.isInstancedMesh) scene.remove(o);
+  SI.objs = []; chip = {}; pickables = []; peMesh = null; particles = null; SI.planes = {};
+  const st = SI.steps[SI.steps.length - 1], d = st?.die_um || [0, 0, 1, 1];
+  SI.W = 60; SI.D = 60 * (d[3] - d[1]) / Math.max(1e-9, d[2] - d[0]);
+  cam.target.set(0, 0, 0); cam.r = 85; cam.phi = 0.95;
+  if (SI.steps.length) { SI.lastShown = -1; siShowLatest(); }
+  else SI.objs.push(label("ждём первый DEF (floorplan)…", 0, 2, 0, 1.2));
+}
+async function siShowLatest() {
+  if (!SI.steps.length || SI.lastShown === SI.steps.length - 1) return;
+  SI.lastShown = SI.steps.length - 1;
+  if (SI.play) { clearInterval(SI.play); SI.play = null; }
+  await siFlow(SI.steps.length - 1, true);
+}
+// live: the Lab pushes OpenLane status; reload this run's steps when a new DEF appears,
+// and its GDS layers when the run has finished
+window.__chipOpenlane = async (ol) => {
+  if (C.mode !== "silicon" || !SI.run || !ol) return;
+  const r = (ol.runs || []).find((x) => x.path === SI.run); if (!r) return;
+  const known = SI.steps.length, defs = r.defs.filter((d) => /openroad-(floorplan|tapendcapinsertion|globalplacement|detailedplacement|cts|detailedrouting|fillinsertion)$/.test(d)).length;
+  if (r.state === "done" && SI.meta?.pending) {               // finished: GDS available now
+    SI.runs = await (await fetch("/api/silicon/runs")).json(); siOptions(SI.run); await siLoad(); return;
+  }
+  if (defs !== known) {
+    SI.steps = await (await fetch(`/api/silicon/steps?run=${encodeURIComponent(SI.run)}`)).json();
+    if (SI.meta?.pending) siShowLatest();
+  }
+};

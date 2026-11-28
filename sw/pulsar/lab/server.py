@@ -29,7 +29,7 @@ from .collect import Collector
 STATIC = Path(__file__).parent / "static"
 _GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 SECTIONS = ("machine", "jobs", "pipelines", "logs", "builds", "tests", "model_vs_rtl", "ci",
-            "metrics", "actions", "timeline", "evolution")
+            "metrics", "actions", "timeline", "evolution", "openlane")
 
 
 class Hub:

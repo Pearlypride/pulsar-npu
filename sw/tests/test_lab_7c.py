@@ -126,3 +126,36 @@ def test_layers_of_a_build(tmp_path):
     assert L["route"]["iters"] == [[1, 10, 4, 4]] and L["route"]["tiles"] == [[2, 5, 1]]
     pts = L["timing"]["paths"][0]["points"]
     assert [(p["x"], p["y"]) for p in pts] == [(1, 2), (5, 7)]
+
+
+def test_openlane_monitor(tmp_path):
+    """Phases from step names (monotonic), running step, metrics and routing progress."""
+    import json as _json
+    import time as _time
+    from pulsar.lab import openlane as O
+    run = tmp_path / "asic" / "d" / "runs" / "RUN_1"
+    steps = ["01-verilator-lint", "11-odb-checkmacroantennaproperties", "13-openroad-floorplan",
+             "27-openroad-globalplacement", "34-openroad-cts", "35-openroad-stamidpnr-1",
+             "43-openroad-detailedrouting"]
+    for s in steps:
+        (run / s).mkdir(parents=True)
+        (run / s / "config.json").write_text("{}")
+    for s in steps[:-1]:
+        (run / s / "state_out.json").write_text(_json.dumps({"metrics": {"design__instance__count": 42}}))
+    (run / steps[3] / "gpl.log").write_text("[NesterovSolve] Iter:    1 overflow: 0.9 HPWL: 1\n"
+                                            "[NesterovSolve] Iter:   10 overflow: 0.5 HPWL: 2\n")
+    (run / steps[-1] / "drt.log").write_text("[INFO DRT-0195] Start 0th optimization iteration.\n"
+                                             "[INFO DRT-0199]   Number of violations = 120.\n"
+                                             "[INFO DRT-0195] Start 1st optimization iteration.\n"
+                                             "[INFO DRT-0199]   Number of violations = 3.\n")
+    (run / "flow.log").write_text("Starting…\n")
+    st = O.run_status(run)
+    assert [s["phase"] for s in st["steps"]] == ["synthesis", "synthesis", "floorplan", "place", "cts", "cts", "route"]
+    assert st["state"] == "running" and st["phase"] == "route" and st["current"]["name"] == "openroad-detailedrouting"
+    assert st["metrics"] == [("экземпляров", 42)]
+    assert st["progress"]["kind"] == "violations" and st["progress"]["points"] == [[0, 120], [1, 3]]
+    assert st["elapsed_s"] is not None and st["elapsed_s"] < _time.time()
+    (run / "final").mkdir()
+    (run / "final" / "metrics.json").write_text("{}")
+    (run / "flow.log").write_text("Starting…\nDone\n")
+    assert O.run_status(run)["state"] == "done"

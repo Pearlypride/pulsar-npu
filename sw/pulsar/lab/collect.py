@@ -394,10 +394,14 @@ class Collector:
             self._evo = Evolution(self.root)
         return self._evo.snapshot()
 
+    def openlane(self) -> dict:
+        from .openlane import snapshot
+        return snapshot(self.root)
+
     def snapshot(self) -> dict:
         self.jobs_cache = self.jobs()
         return {"time": time.time(), "root": str(self.root), "machine": self.machine(),
                 "jobs": self.jobs_cache, "pipelines": self.pipelines(), "logs": self.logs(),
                 "builds": self.builds(), "tests": self.tests(), "model_vs_rtl": self.model_vs_rtl(),
                 "ci": self.ci(), "metrics": self.metrics(), "actions": self.actions(),
-                "timeline": self.timeline(), "evolution": self.evolution()}
+                "timeline": self.timeline(), "evolution": self.evolution(), "openlane": self.openlane()}

@@ -19,6 +19,7 @@ the system partition (Docker), about 1.2 GB per run in the checkout.
 
 | design | what | configuration |
 |---|---|---|
+| `pe1` | one processing element | INT8 × INT8 → INT32 MAC |
 | `array4` | the compute core: N × N weight-stationary systolic array | N = 4 (16 PEs, INT8 × INT8 → INT32) |
 | `top4` | the whole accelerator (`pulsar_top`) | N = 4, AXI 32 bit, WBUF 16 / ABUF 32 / ACC 16 / PBUF 12 rows, queues of 4, 1 requantization lane, no activation LUT |
 
@@ -43,6 +44,8 @@ The Fmax figures are derived from the slack at the 20 ns target (the flow optimi
 A sky130 Tiny Tapeout tile is 161 × 111.52 µm (≈ 0.018 mm²); the largest project is
 8 × 2 = 16 tiles.
 
+- `pe1` (one PE): 0.0106 mm² of cells (1,725 instances, 69 flip-flops), die 0.0347 mm², DRC / LVS /
+  antenna / slew all 0, ≈ 55 (ss) – 93 (tt) MHz, 1.8 mW estimated → **1–2 tiles**.
 - `array4`: 0.1156 mm² of standard cells → 16 tiles at the utilization of this run,
   15 at 45 %, 11 at 60 %: **fits only the largest (8 × 2) or a 6 × 2 slot at high
   utilization**. An N = 2 array (4 PEs) would take about a quarter.
