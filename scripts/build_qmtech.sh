@@ -14,7 +14,9 @@
 #           sources fetched at OPENFPGALOADER_BRIDGE_SHA (scripts/versions.env).
 # Env: SEEDS (P&R seeds to try, "1 2 3 4 5"), MARGIN (required Fmax / clock, 1.1, for
 #      every clock domain: PLL outputs get their frequency derived by nextpnr),
-#      PLACER (heap), THREADS (4), OUT (build/fpga/<tag>), ROUTER (router2).
+#      PLACER (heap), THREADS (4), OUT (build/fpga/<tag>), ROUTER (router2),
+#      SNAPSHOTS=1 (an extra place-only run per seed keeps the placed netlist in
+#      $OUT/snapshots/ for the Lab tab's die animation; pulsar-lab).
 # Needs scripts/install_openxc7.sh (toolchain + chip database) and the OSS CAD Suite.
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -118,11 +120,22 @@ TARGET=$CLK
 ok=0
 for seed in ${SEEDS:-${SEED:-1} 2 3 4 5}; do
   echo "[2/4] nextpnr-himbaechel ($PART, clock $CLK MHz, target $TARGET MHz, seed $seed)"
-  "$NEXTPNR" --chipdb "$CHIPDB" --device "$PART" --json "$OUT/$TOP.json" \
-    -o "xdc=$XDC" -o "fasm=$OUT/$TOP.fasm" \
+  NPR=("$NEXTPNR" --chipdb "$CHIPDB" --device "$PART" -o "xdc=$XDC" \
     --freq "$TARGET" --seed "$seed" --timing-allow-fail \
     --router "${ROUTER:-router2}" -o hold-fix --placer "${PLACER:-heap}" --placer-heap-timingweight 60 \
-    --threads "${THREADS:-4}" --report "$OUT/report.json" -l "$OUT/nextpnr.log" \
+    --threads "${THREADS:-4}")
+  if [ "${SNAPSHOTS:-0}" = 1 ]; then
+    # Placement snapshot for the Lab tab (pulsar-lab): an extra place-only run with the
+    # same seed writes the placed netlist (cells with NEXTPNR_BEL). This nextpnr cannot
+    # route a placed netlist it wrote (it re-packs it), so the build itself is the
+    # usual single run below; one snapshot per seed tried.
+    mkdir -p "$OUT/snapshots"
+    "${NPR[@]}" --json "$OUT/$TOP.json" --no-route --write "$OUT/snapshots/placed_seed$seed.json" \
+      -l "$OUT/snapshots/place_seed$seed.log" > /dev/null 2>&1 \
+      || echo "      (placement snapshot failed, see $OUT/snapshots/place_seed$seed.log)"
+  fi
+  "${NPR[@]}" --json "$OUT/$TOP.json" -o "fasm=$OUT/$TOP.fasm" \
+    --report "$OUT/report.json" -l "$OUT/nextpnr.log" \
     > /dev/null 2>&1 || { tail -30 "$OUT/nextpnr.log"; exit 1; }
   # timing after routing: every clock must PASS at the target
   final=$(sed -n '/Routing complete/,$p' "$OUT/nextpnr.log" | grep "Max frequency for clock" || true)
@@ -155,6 +168,14 @@ echo "[4/4] xc7frames2bit -> $OUT/$TOP.bit"
   --frm_file "$OUT/$TOP.frames" --output_file "$OUT/$TOP.bit"
 
 grep -E "Max frequency for clock|Info: +[A-Z0-9_]+: +[0-9]+/ *[0-9]+" "$OUT/nextpnr.log" | tail -30
+# Which source this bitstream was built from (the Lab's "Evolution" view, pulsar-lab).
+python3 - "$OUT" "$ROOT" <<'PY'
+import json, subprocess, sys, time
+out, root = sys.argv[1], sys.argv[2]
+git = lambda *a: subprocess.run(["git", "-C", root, *a], capture_output=True, text=True).stdout.strip()
+json.dump({"commit": git("rev-parse", "HEAD"), "dirty": bool(git("status", "--porcelain", "--", "rtl", "fpga")),
+           "time": time.time()}, open(f"{out}/build_record.json", "w"))
+PY
 if [ "$DESIGN" = bridge ]; then  # the name openFPGALoader expects for --bridge
   cp "$OUT/$TOP.bit" "$OUT/spiOverJtag_$PART.bit"
   OUT_BIT="$OUT/spiOverJtag_${PART%-*}.bit"; mv "$OUT/spiOverJtag_$PART.bit" "$OUT_BIT"

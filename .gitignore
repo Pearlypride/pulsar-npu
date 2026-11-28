@@ -28,3 +28,6 @@ benchmarks/models/*.onnx
 benchmarks/models/*.pth
 benchmarks/models/*.json
 benchmarks/data/
+/.lab/
+/sw/pulsar/lab/static/vendor/
+/asic/*/runs/

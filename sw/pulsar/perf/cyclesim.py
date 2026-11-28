@@ -58,9 +58,19 @@ class SimResult:
         return self.mem_beats / self.cycles if self.cycles else 0.0
 
 
+class Probe:
+    """Per-cycle observer of simulate() (the Lab's chip view, pulsar.lab.chipsim).
+    ``cycle(t, s)`` is called once per cycle with this cycle's signals (a dict, see
+    simulate); it must not change anything. Costs one call per cycle when given."""
+
+    def cycle(self, t: int, s: dict) -> None:  # pragma: no cover - interface
+        pass
+
+
 def simulate(words: list[int], cfg: PulsarConfig,
              timing: MemTiming | LiteDramState | LiteDramAxi,
-             prog_addr: int = 0, max_cycles: int = 100_000_000) -> SimResult:
+             prog_addr: int = 0, max_cycles: int = 100_000_000,
+             probe: Probe | None = None) -> SimResult:
     """Run a program (list of 128-bit instruction words, at ``prog_addr``). ``timing``:
     a MemTiming (pulsar.perf.axi_mem), or the initial state of the LiteDRAM controller
     of the phase-B board (pulsar.perf.litedram; a LiteDramAxi is copied, not changed)."""
@@ -104,6 +114,9 @@ def simulate(words: list[int], cfg: PulsarConfig,
     as_busy, as_act, as_x, as_y, as_mx, as_my = False, False, 0, 0, 0, 0
     inflight = act_inflight = 0
     arr_pipe: deque = deque([None] * (2 * n))   # act flag of rows on their way to WB0
+    # Probe only (no effect on timing): accumulate flag of the same rows, and of WB1.
+    arr_acc: deque = deque([False] * (2 * n))
+    as_acc = wb1_acc = False
     wb1 = None
     pp_pipe: deque = deque([None] * PP_LATENCY)  # group index of the value in each stage
     groups = n // cfg.rq_lanes if cfg.rq_lanes else 1
@@ -248,6 +261,21 @@ def simulate(words: list[int], cfg: PulsarConfig,
             res.dma_pops.append((cnt["cycles"], dmaq[0][1]))
         if c_pop:
             res.cmp_pops.append((cnt["cycles"], cmpq[0][1]))
+
+        if probe is not None:
+            probe.cycle(cnt["cycles"] - 1, {
+                "row_in": p_row, "act_row": p_row and as_act, "w_beat": w_iss, "act_inj": act_inj,
+                "pool_in": pl_row_in, "acc_we": acc_we, "pp_in": wb1_act, "pp_out": row_done,
+                "acc_rmw": wb1 is not None and wb1_acc, "pool_rd": pl_iss,
+                "ob_re": ob_re, "dma_r": r_fire, "dma_buf": d_buf, "dma_w": w_fire,
+                "fetch_r": f_rfire, "ar": f_ar_fire or d_ar_fire,
+                "ar_id": 1 if f_ar_fire else 0, "ar_len": ((k_next * beats_per_insn) if f_ar_fire
+                                                          else blen_next),
+                "aw": d_aw_fire, "aw_len": blen_next, "b": b_fire, "r_valid": mo.rvalid,
+                "r_id": mo.rid, "dma_busy": dma_busy, "out": d_out, "insn": dispatch,
+                "insn_idx": head[1] if dispatch else -1, "op": h_op if dispatch else -1,
+                "d2c": tuple(d2c), "c2d": tuple(c2d), "inflight": inflight, "front": front,
+                "mem": mem})
 
         # ============================ memory edge ============================
         mem.edge(AxiMasterSignals(
@@ -418,8 +446,10 @@ def simulate(words: list[int], cfg: PulsarConfig,
 
         # slot and A-sequencer
         as_act_now = as_act
+        as_acc_now = as_acc
         if burst_start:
-            new_slot = {"act": bool(f_act), "mx": f_mx, "my": f_my, "bdone": n == 1}
+            new_slot = {"act": bool(f_act), "acc": bool(_f(cw, 4, 1)), "mx": f_mx, "my": f_my,
+                        "bdone": n == 1}
         elif take:
             new_slot = None
         elif burst_last_now and slot is not None:
@@ -428,6 +458,7 @@ def simulate(words: list[int], cfg: PulsarConfig,
             new_slot = slot
         if take:
             as_busy, as_act, as_x, as_y = True, slot["act"], 0, 0
+            as_acc = slot["acc"]
             as_mx, as_my = slot["mx"], slot["my"]
         elif as_busy:
             if as_last:
@@ -449,6 +480,10 @@ def simulate(words: list[int], cfg: PulsarConfig,
                 e_busy, e_g = True, 0
             elif e_busy:
                 e_busy, e_g = e_g != groups - 1, e_g + 1
+        if probe is not None:
+            wb1_acc = arr_acc[0] if arr is not None else False
+            arr_acc.popleft()
+            arr_acc.append(p_row and as_acc_now)
         arr_pipe.popleft()
         arr_pipe.append(as_act_now if p_row else None)
         pp_pipe.popleft()

@@ -1,0 +1,87 @@
+# PULSAR Lab (live development view)
+
+**English** · [Русский](lab.ru.md)
+
+```bash
+make lab            # or: pulsar-lab [--port 8770] [--root .]
+```
+Open **http://127.0.0.1:8770**. Bound to localhost; standard library only; reads only
+files on disk (and `/proc` for the machine and running jobs), no network access. A
+watcher re-reads the sources every second (each parser is cached by file mtime / size)
+and pushes the sections that changed over a WebSocket; the log viewer is a live tail.
+
+| panel | source |
+|---|---|
+| machine, project jobs | `/proc` (CPU %, RSS, run time of yosys / nextpnr / Vivado / pytest / Verilator / benchmarks) |
+| FPGA builds | `build/fpga/*/`: `nextpnr.log` (stage, HeAP and SA iterations, router overuse per iteration, Fmax before / after routing, utilization, slack histogram, critical path), `report.json`, Yosys `stat.txt` / `yosys.log` |
+| die map and animation | the routed design's FASM (used logic / DSP / BRAM / IO tiles, interconnect PIPs per tile = routing density); placement snapshots `snapshots/placed_seed*.json` written by `SNAPSHOTS=1 scripts/build_qmtech.sh …` (an extra place-only run per seed: this nextpnr cannot dump intermediate placer iterations) |
+| pipelines, logs | `build/*.status`, `build/**/*.log` (+ `PULSAR_LAB_LOGS=glob:glob`) |
+| tests | JUnit XML: `build/junit.xml`, `build/sim/*/*/results.xml` |
+| model vs RTL | RTL runs that recorded the model's prediction (`sim/board_ddr3` JSON), model phase sets |
+| local CI | `build/ci.log` (`make ci > build/ci.log`): failed make step, pytest summaries |
+| metrics | `benchmarks/results/*.json` now, and at every commit that changed them (`git show`) |
+| Claude Code actions | `.lab/claude_actions.jsonl`, written by the PostToolUse hook in `.claude/settings.json` (`.claude/hooks/lab_action.py`): tool, path or the first line of a command, secrets-looking tokens masked; never file contents, tool output or web queries |
+| commits and ADRs | `git log`, `docs/decisions/*.md` (date, status, stage, committed or not) |
+
+Vivado logs (stage 8, AWS F2) will be parsed by the same build panel once the flow exists.
+
+## Chip 3D tab (stage 7b)
+
+A Three.js model of PULSAR (N × N array, WBUF, ABUF, ACC, post-processing, PBUF, OBUF,
+DMA, controller, memory controller, off-chip DRAM, AXI4 / AXI-Lite) driven by the
+**cycle-exact model** (`pulsar.lab.chipsim` → `pulsar.perf.cyclesim` with a per-cycle
+probe; = RTL to the cycle). Choose the configuration (N = 16 KV260 with the DDR4 model,
+N = 8 QMTECH phase A, N = 8 phase B with the exact LiteDRAM model; F2 later), the network
+(MNIST, ResNet-18, self-test) and a stream of images (rate, count): image *k* arrives at
+*k* / rate, waits while PULSAR is busy, and starts with the DRAM refresh phase of its start
+cycle. Pause, step one cycle (or one window), 1 … 10⁶ cycles per second; at high speed the
+backend sums `res` cycles per sample (power of two, flow-controlled by credits).
+
+- PEs light up with the systolic skew (PE (r, c) sees row *t* at *t* + r + c); data
+  particles follow the model's events (DMA beats per buffer, array rows, weight beats,
+  ACC write-back, post-processing, STORE, instruction fetch); the memory controller
+  flashes during DRAM refresh; fill bars show the SYNC ring semaphores (tiles loaded and
+  not yet taken = the real occupancy of the W / A / O rings) and rows in the array pipeline.
+- Charts: array utilization, memory bandwidth, latency of every image with the WCET line
+  (bound of the service time; queueing shown separately), first-beat latency of every read
+  burst with the worst value of a run of the bound's memory timing.
+- **Power: an estimate from activity (ADR-0014), not a temperature** — per block, from the
+  same event counts as `pulsar.perf.energy`; the real temperature (XADC on a board, the F2
+  sensor) is a placeholder until stage 8.
+- Click a block → the Lab tab's die map highlights it: the placed cells of a placement
+  snapshot (`SNAPSHOTS=1`), or the routing of the block's named nets in a FASM.
+- Without WebGL the 3D view is off; the stream, charts and panels still work.
+- Not done (optional item): replay of an RTL VCD through the same view.
+
+Checked by `sw/tests/test_chipsim.py`: the per-sample events summed over a run equal the
+cycle model's counters and the golden machine's statistics, and the per-block energy sums
+to the ADR-0014 estimate.
+
+## Stage 7c: Evolution, build by layers, virtual bench
+
+Modes of the Chip 3D tab, all from files on disk:
+
+- **Evolution** — a slider over the git history (`pulsar.lab.evolution`). For every
+  commit, from its git objects: the blocks present in the RTL, N and the top-level
+  parameter defaults, the metrics of its `benchmarks/results`, RTL lines / tests / ADRs,
+  and the Yosys xc7 resources of its RTL (synthesised in the background by the server,
+  cached in `build/evolution/`; a commit is shown as queued until then). Fmax per commit
+  comes from FPGA builds: exact when the build recorded its commit
+  (`build_record.json`, written by `scripts/build_qmtech.sh`), otherwise attributed by
+  the build time (marked). Moving forward, new blocks grow and the PE array grows in a
+  diagonal wave; a new commit appears by itself (`--no-synth` disables the synthesis).
+- **Build by layers** — one build as an exploded stack (`pulsar.lab.layers`): synthesis
+  (netlist cells per block), placement (every placed cell flies from its block's cluster
+  to its site in the placement snapshot), routing (PIPs per tile from the FASM; the
+  router's overuse per iteration lights the layer — the log has counts, not places),
+  timing (the critical path of `report.json`, its cells located in the snapshot).
+  Refreshes every 5 s while the build runs. The nextpnr and FASM grids differ; the
+  layers are aligned by the die extent.
+- **Virtual bench** (`pulsar.lab.bench`) — oscilloscope over the VCD of an RTL simulation
+  (`simlib.run(waves=True)`; the bench test `sim/top/test_top.py::test_bench_waves`, N = 4,
+  `PULSAR_BENCH=1`), AXI4 logic analyzer decoding AR / R / AW / W / B at the clock edge
+  (first-beat latency per burst), frequency meter (clock measured in the VCD, Fmax of the
+  nextpnr reports), wattmeter (the activity **estimate** of the running stream, ADR-0014,
+  not a measurement), PASS / FAIL indicators and ▶ buttons that run whitelisted tests in
+  the background (`build/bench/<test>.log`, JUnit).
+- **Silicon** — stage 7c item 4 (open ASIC flow, sky130): see `docs/asic.md` once run.

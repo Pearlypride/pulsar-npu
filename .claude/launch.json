@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "pulsar-lab",
+      "runtimeExecutable": "make",
+      "runtimeArgs": ["lab"],
+      "port": 8770
+    }
+  ]
+}

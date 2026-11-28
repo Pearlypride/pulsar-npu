@@ -1,0 +1,533 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright 2026 The PULSAR Authors -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PULSAR Lab</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7; --surface: #fcfcfb; --raised: #ffffff;
+  --ink: #0b0b0b; --ink2: #52514e; --muted: #898781;
+  --grid: #e1e0d9; --axis: #c3c2b7; --ring: rgba(11,11,11,0.10);
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
+  --good: #0ca30c; --warn: #fab219; --serious: #ec835a; --crit: #d03b3b;
+  --seq0: #f0efec; --seq1: #cde2fb; --seq2: #86b6ef; --seq3: #2a78d6; --seq4: #184f95;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --raised: #222221;
+    --ink: #f0efec; --ink2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --ring: rgba(255,255,255,0.10);
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+    --seq0: #232322; --seq1: #104281; --seq2: #1c5cab; --seq3: #3987e5; --seq4: #86b6ef;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d; --surface: #1a1a19; --raised: #222221;
+  --ink: #f0efec; --ink2: #c3c2b7; --muted: #898781;
+  --grid: #2c2c2a; --axis: #383835; --ring: rgba(255,255,255,0.10);
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+  --seq0: #232322; --seq1: #104281; --seq2: #1c5cab; --seq3: #3987e5; --seq4: #86b6ef;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--ink);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { position: sticky; top: 0; z-index: 5; background: var(--page);
+  border-bottom: 1px solid var(--grid); padding: 10px 16px; display: flex; gap: 16px;
+  align-items: center; flex-wrap: wrap; }
+header h1 { font-size: 16px; margin: 0; font-weight: 650; letter-spacing: .2px; }
+.tabs { display: flex; gap: 4px; }
+.tabs button { border: 1px solid var(--ring); background: transparent; color: var(--ink2);
+  padding: 5px 12px; border-radius: 999px; font: inherit; cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--ink); color: var(--page); border-color: var(--ink); }
+.conn { margin-left: auto; display: flex; gap: 12px; color: var(--ink2); font-size: 13px; align-items: center; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+main { padding: 16px; max-width: 1500px; margin: 0 auto; }
+section { margin-bottom: 22px; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: var(--ink2);
+  margin: 0 0 8px; font-weight: 600; }
+.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+.card h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--ink2); }
+.big { font-size: 24px; font-weight: 600; }
+.sub { color: var(--ink2); font-size: 12.5px; }
+.muted { color: var(--muted); }
+.mono { font-family: var(--mono); font-size: 12px; }
+.bar { height: 6px; background: var(--grid); border-radius: 3px; overflow: hidden; margin: 5px 0 2px; }
+.bar > i { display: block; height: 100%; background: var(--s1); border-radius: 3px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px;
+  font-size: 12px; border: 1px solid var(--ring); color: var(--ink); background: var(--raised); white-space: nowrap; }
+.chip b { font-weight: 700; }
+.chip.good b { color: var(--good); } .chip.crit b { color: var(--crit); }
+.chip.warn b { color: var(--warn); } .chip.serious b { color: var(--serious); }
+.chip.run b { color: var(--s1); }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { color: var(--ink2); font-weight: 600; font-size: 12px; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.scroll { overflow: auto; }
+.two { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+@media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
+.builds { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.builds button { text-align: left; border: 1px solid var(--ring); background: var(--surface);
+  color: var(--ink); border-radius: 10px; padding: 8px 10px; cursor: pointer; font: inherit; min-width: 150px; }
+.builds button[aria-pressed="true"] { outline: 2px solid var(--s1); }
+pre.log { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 10px;
+  max-height: 420px; overflow: auto; margin: 0; font: 12px/1.45 var(--mono); white-space: pre-wrap; word-break: break-all; }
+select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--ring);
+  background: var(--raised); color: var(--ink); max-width: 100%; }
+.feed { max-height: 460px; overflow: auto; }
+.feed div { display: grid; grid-template-columns: 70px 150px minmax(0,1fr); gap: 8px; padding: 4px 0;
+  border-bottom: 1px solid var(--grid); font-size: 13px; }
+.feed .t { color: var(--muted); font-variant-numeric: tabular-nums; }
+.feed .w { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.tip { position: absolute; pointer-events: none; background: var(--raised); border: 1px solid var(--ring);
+  border-radius: 6px; padding: 5px 8px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.12);
+  white-space: nowrap; display: none; z-index: 3; }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--ink2); margin: 2px 0 4px; }
+.legend i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+.tl { border-left: 2px solid var(--grid); margin-left: 6px; padding-left: 14px; max-height: 520px; overflow: auto; }
+.tl div { position: relative; padding: 4px 0; font-size: 13px; }
+.tl div::before { content: ""; position: absolute; left: -20px; top: 10px; width: 10px; height: 10px;
+  border-radius: 50%; background: var(--surface); border: 2px solid var(--s1); }
+.tl div.adr::before { border-color: var(--s2); border-radius: 2px; }
+.die { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) 260px; }
+@media (max-width: 900px) { .die { grid-template-columns: 1fr; } }
+canvas { width: 100%; background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; }
+.placeholder { padding: 40px; text-align: center; color: var(--ink2); }
+.err { color: var(--crit); }
+</style>
+</head>
+<body>
+<header>
+  <h1>PULSAR Lab</h1>
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="lab">Лаборатория</button>
+    <button role="tab" aria-selected="false" data-tab="chip">Чип 3D</button>
+  </div>
+  <div class="conn"><span id="conn"><span class="dot" style="background:var(--muted)"></span>подключение…</span>
+    <span id="age" class="muted"></span><span id="git" class="muted"></span>
+    <button id="theme" class="chip" title="тема">◐</button></div>
+</header>
+<main>
+<div id="tab-lab">
+  <section><div class="grid" id="tiles"></div></section>
+
+  <section>
+    <h2>Сборки FPGA</h2>
+    <div class="builds" id="builds"></div>
+    <div id="build"></div>
+  </section>
+
+  <section class="two">
+    <div><h2>Задачи</h2><div class="card scroll" id="jobs"></div></div>
+    <div><h2>Конвейеры</h2><div class="grid" id="pipelines" style="grid-template-columns:1fr"></div></div>
+  </section>
+
+  <section>
+    <h2>Логи <span class="muted" style="text-transform:none;letter-spacing:0">(живой хвост)</span></h2>
+    <div style="margin-bottom:6px"><select id="logsel"></select></div>
+    <pre class="log" id="log">—</pre>
+  </section>
+
+  <section class="two">
+    <div><h2>Тесты (JUnit)</h2><div class="card scroll" id="tests"></div></div>
+    <div><h2>Модель против RTL</h2><div class="card scroll" id="mvr"></div>
+      <h2 style="margin-top:14px">Локальный CI (make ci)</h2><div class="card" id="ci"></div></div>
+  </section>
+
+  <section>
+    <h2>Метрики PULSAR <span class="muted" style="text-transform:none;letter-spacing:0">(benchmarks/results, история по коммитам)</span></h2>
+    <div class="grid" id="metrics"></div>
+  </section>
+
+  <section class="two">
+    <div><h2>Лента Claude Code</h2><div class="card feed" id="feed"></div></div>
+    <div><h2>Коммиты и ADR</h2><div class="card"><div class="tl" id="timeline"></div></div></div>
+  </section>
+</div>
+<div id="tab-chip" hidden><div id="chip-root"></div></div>
+</main>
+
+<script>
+"use strict";
+const S = {};                  // latest sections
+let lastUpdate = 0, selBuild = null, frames = {}, frameIdx = 0, playing = null, ws = null;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = (n, d = 0) => n == null ? "—" : Number(n).toLocaleString("ru-RU", {maximumFractionDigits: d});
+const ago = (t) => { if (!t) return "—"; const s = Math.max(0, Date.now() / 1000 - t);
+  return s < 90 ? `${Math.round(s)} с назад` : s < 5400 ? `${Math.round(s / 60)} мин назад` :
+    s < 172800 ? `${(s / 3600).toFixed(1)} ч назад` : new Date(t * 1000).toLocaleDateString("ru-RU"); };
+const dur = (s) => s < 120 ? `${s} с` : s < 7200 ? `${Math.round(s / 60)} мин` : `${(s / 3600).toFixed(1)} ч`;
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const chip = (cls, icon, label) => `<span class="chip ${cls}"><b>${icon}</b>${esc(label)}</span>`;
+const STATUS = {
+  passed: ["good", "✓", "прошло"], failed: ["crit", "✕", "упало"], running: ["run", "●", "идёт"],
+  none: ["", "–", "нет данных"], done: ["good", "✓", "готово"], error: ["crit", "✕", "ошибка"],
+  interrupted: ["serious", "!", "прервана"],
+};
+const st = (k, label) => { const [c, i, l] = STATUS[k] || ["", "?", k]; return chip(c, i, label || l); };
+
+// ------------------------------------------------------------------ charts (SVG)
+function lineChart(el, series, o = {}) {
+  const W = 560, H = o.h || 200, L = 56, R = 12, T = 10, B = 30;
+  const pts = series.flatMap((s) => s.points);
+  if (!pts.length) { el.innerHTML = `<div class="sub">нет данных</div>`; return; }
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs) || 1;
+  const lg = o.logY && Math.min(...ys) > 0;
+  const f = (v) => lg ? Math.log10(v) : v;
+  let y0 = o.zero && !lg ? 0 : Math.min(...ys.map(f)), y1 = Math.max(...ys.map(f));
+  if (y1 === y0) { y1 += 1; y0 -= lg ? 0.5 : 1; }
+  const X = (v) => L + (W - L - R) * (x1 === x0 ? 0.5 : (v - x0) / (x1 - x0));
+  const Y = (v) => T + (H - T - B) * (1 - (f(v) - y0) / (y1 - y0));
+  let g = "";
+  for (let k = 0; k <= 4; k++) {
+    const yv = y0 + (y1 - y0) * k / 4, yy = T + (H - T - B) * (1 - k / 4);
+    const lab = lg ? fmt(10 ** yv) : fmt(yv, Math.abs(y1 - y0) < 10 ? 2 : 0);
+    g += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" stroke="var(--grid)" stroke-width="1"/>` +
+      `<text x="${L - 6}" y="${yy + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${lab}</text>`;
+  }
+  g += `<line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="var(--axis)"/>`;
+  const xt = o.xticks || 5;
+  for (let k = 0; k <= xt; k++) {
+    const xv = x0 + (x1 - x0) * k / xt;
+    g += `<text x="${X(xv)}" y="${H - B + 16}" text-anchor="middle" font-size="11" fill="var(--muted)">${o.xfmt ? o.xfmt(xv) : fmt(xv)}</text>`;
+  }
+  if (o.xLabel) g += `<text x="${W - R}" y="${H - 2}" text-anchor="end" font-size="11" fill="var(--ink2)">${esc(o.xLabel)}</text>`;
+  if (o.yLabel) g += `<text x="${L}" y="${T - 1}" font-size="11" fill="var(--ink2)" dy="-2">${esc(o.yLabel)}</text>`;
+  for (const s of series) {
+    if (!s.points.length) continue;
+    const d = s.points.map((p, i) => `${i ? "L" : "M"}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("");
+    g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    const last = s.points[s.points.length - 1];
+    g += `<circle cx="${X(last[0])}" cy="${Y(last[1])}" r="4" fill="${s.color}" stroke="var(--surface)" stroke-width="2"/>`;
+  }
+  g += `<line class="xh" y1="${T}" y2="${H - B}" stroke="var(--axis)" stroke-dasharray="3 3" visibility="hidden"/>`;
+  const leg = series.length > 1 ? `<div class="legend">${series.map((s) => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join("")}</div>` : "";
+  el.innerHTML = `${leg}<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.title || "")}">${g}</svg><div class="tip"></div></div>`;
+  const svg = el.querySelector("svg"), tip = el.querySelector(".tip"), xh = el.querySelector(".xh");
+  svg.addEventListener("mousemove", (ev) => {
+    const r = svg.getBoundingClientRect(), mx = (ev.clientX - r.left) * W / r.width;
+    const xv = x0 + (mx - L) / (W - L - R) * (x1 - x0);
+    let rows = [], bx = null;
+    for (const s of series) {
+      if (!s.points.length) continue;
+      const p = s.points.reduce((a, b) => Math.abs(b[0] - xv) < Math.abs(a[0] - xv) ? b : a);
+      bx = p[0]; rows.push(`<div><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${s.color};margin-right:5px"></i>${esc(s.name)}: <b>${fmt(p[1], 2)}</b>${p[2] ? " · " + esc(p[2]) : ""}</div>`);
+    }
+    if (bx == null) return;
+    xh.setAttribute("x1", X(bx)); xh.setAttribute("x2", X(bx)); xh.setAttribute("visibility", "visible");
+    tip.innerHTML = `<div class="muted">${esc(o.xLabel || "x")} ${o.xfmt ? o.xfmt(bx) : fmt(bx)}</div>${rows.join("")}`;
+    tip.style.display = "block";
+    const px = X(bx) * r.width / W;
+    tip.style.left = Math.min(px + 12, r.width - tip.offsetWidth - 4) + "px"; tip.style.top = "8px";
+  });
+  svg.addEventListener("mouseleave", () => { tip.style.display = "none"; xh.setAttribute("visibility", "hidden"); });
+}
+
+function barChart(el, bars, o = {}) {        // bars: [{label, value, color, tip}]
+  const W = 560, H = o.h || 160, L = 40, R = 8, T = 8, B = 28;
+  if (!bars.length) { el.innerHTML = `<div class="sub">нет данных</div>`; return; }
+  const m = Math.max(...bars.map((b) => b.value), 1), bw = (W - L - R) / bars.length;
+  let g = `<line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="var(--axis)"/>`;
+  for (let k = 0; k <= 2; k++) {
+    const yy = T + (H - T - B) * (1 - k / 2);
+    g += `<text x="${L - 6}" y="${yy + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${fmt(m * k / 2)}</text>`;
+  }
+  bars.forEach((b, i) => {
+    const h = (H - T - B) * b.value / m, x = L + i * bw + 1;
+    g += `<rect data-i="${i}" x="${x}" y="${H - B - h}" width="${Math.max(bw - 2, 1)}" height="${Math.max(h, 0)}" rx="2" fill="${b.color || "var(--s1)"}"/>`;
+    g += `<rect data-i="${i}" x="${L + i * bw}" y="${T}" width="${bw}" height="${H - T - B}" fill="transparent"/>`;
+    if (i % Math.ceil(bars.length / 6) === 0) g += `<text x="${x + bw / 2}" y="${H - B + 15}" text-anchor="middle" font-size="10.5" fill="var(--muted)">${esc(b.label)}</text>`;
+  });
+  if (o.xLabel) g += `<text x="${W - R}" y="${H - 2}" text-anchor="end" font-size="11" fill="var(--ink2)">${esc(o.xLabel)}</text>`;
+  el.innerHTML = `<div class="chart"><svg viewBox="0 0 ${W} ${H}">${g}</svg><div class="tip"></div></div>`;
+  const svg = el.querySelector("svg"), tip = el.querySelector(".tip");
+  svg.addEventListener("mousemove", (ev) => {
+    const i = ev.target.dataset?.i; if (i == null) { tip.style.display = "none"; return; }
+    const r = svg.getBoundingClientRect(); tip.innerHTML = bars[i].tip || `${esc(bars[i].label)}: <b>${fmt(bars[i].value)}</b>`;
+    tip.style.display = "block"; tip.style.left = Math.min(ev.clientX - r.left + 10, r.width - tip.offsetWidth - 4) + "px"; tip.style.top = "6px";
+  });
+  svg.addEventListener("mouseleave", () => tip.style.display = "none");
+}
+
+// ------------------------------------------------------------------ renderers
+function renderTiles() {
+  const m = S.machine || {}, j = S.jobs || [], ci = S.ci || {}, t = (S.tests || [])[0], mv = S.model_vs_rtl || [];
+  const memUsed = m.mem_total ? 1 - m.mem_avail / m.mem_total : 0;
+  const kinds = {}; j.filter((x) => !x.child).forEach((x) => kinds[x.kind] = (kinds[x.kind] || 0) + 1);
+  const KN = {build: "сборки", test: "тесты", bench: "бенчмарки", other: "прочее"};
+  const eq = mv.reduce((a, r) => a + (r.equal || 0), 0), wm = mv.reduce((a, r) => a + (r.with_model || 0), 0);
+  $("tiles").innerHTML = `
+  <div class="card"><h3>Машина</h3><div class="big">${fmt(m.mem_avail)} <span class="sub">МБ свободно из ${fmt(m.mem_total)}</span></div>
+    <div class="bar"><i style="width:${(100 * memUsed).toFixed(0)}%;background:${memUsed > .85 ? "var(--crit)" : "var(--s1)"}"></i></div>
+    <div class="sub">нагрузка ${(m.load || []).join(" / ")} на ${m.cpus} потоков · swap свободно ${fmt(m.swap_free)} МБ</div></div>
+  <div class="card"><h3>Задачи проекта</h3><div class="big">${j.filter((x) => !x.child).length}</div>
+    <div class="sub">${Object.entries(kinds).map(([k, v]) => `${KN[k] || k}: ${v}`).join(" · ") || "ничего не запущено"}</div></div>
+  <div class="card"><h3>Локальный CI</h3><div>${st(ci.state || "none")}</div>
+    <div class="sub">${ci.failed_step ? "упал шаг <b>" + esc(ci.failed_step) + "</b> · " : ""}${ago(ci.mtime)}</div></div>
+  <div class="card"><h3>Последний прогон тестов</h3>${t ? `<div class="big">${t.passed}/${t.tests}</div>
+    <div class="sub">${t.failed + t.errors ? chip("crit", "✕", `${t.failed + t.errors} упало`) : chip("good", "✓", "без ошибок")} · ${ago(t.mtime)}</div>` : `<div class="sub">нет JUnit</div>`}</div>
+  <div class="card"><h3>Модель = RTL</h3><div class="big">${eq}/${wm}</div>
+    <div class="sub">прогонов RTL совпали с моделью до такта</div></div>`;
+}
+
+function buildState(b) {
+  const n = b.nextpnr;
+  if (b.running) return "running";
+  if (n?.stage === "error" || (b.yosys?.errors || []).length) return "error";
+  if (n?.stage === "done") return "done";
+  return "interrupted";
+}
+const STAGES = {start: "старт", pack: "упаковка", place: "размещение", refine: "доводка SA", route: "трассировка", routed: "разведено", done: "готово", error: "ошибка"};
+
+function renderBuilds() {
+  const bs = S.builds || [];
+  if (!selBuild || !bs.find((b) => b.dir === selBuild)) selBuild = (bs.find((b) => b.running) || bs[0] || {}).dir;
+  $("builds").innerHTML = bs.map((b) => {
+    const s = buildState(b), fm = (b.nextpnr?.fmax_post?.length ? b.nextpnr.fmax_post : b.nextpnr?.fmax_pre) || [];
+    const worst = fm.length ? fm.reduce((a, c) => c.mhz / c.target < a.mhz / a.target ? c : a) : null;
+    return `<button aria-pressed="${b.dir === selBuild}" data-dir="${esc(b.dir)}"><div><b>${esc(b.name)}</b> ${st(s)}</div>
+      <div class="sub">${esc(STAGES[b.nextpnr?.stage] || (b.yosys ? "синтез" : "—"))}${worst ? ` · ${fmt(worst.mhz, 1)}/${fmt(worst.target)} МГц` : ""} · ${ago(b.mtime)}</div></button>`;
+  }).join("") || `<div class="sub">нет сборок в build/fpga</div>`;
+  $("builds").querySelectorAll("button").forEach((x) => x.onclick = () => { selBuild = x.dataset.dir; frames = {}; renderBuilds(); });
+  renderBuild(bs.find((b) => b.dir === selBuild));
+}
+
+function renderBuild(b) {
+  const el = $("build");
+  if (!b) { el.innerHTML = ""; return; }
+  const n = b.nextpnr || {};
+  const util = Object.entries(b.report?.utilization || n.utilization || {}).filter(([k]) => /LUT|FF|CARRY|RAMB|DSP|SERDES|IDELAY|BUFG|PLL/.test(k));
+  const fm = n.fmax_post?.length ? n.fmax_post : n.fmax_pre || [];
+  el.innerHTML = `<div class="two">
+    <div class="card"><h3>Частоты ${n.fmax_post?.length ? "(после трассировки)" : "(оценка до трассировки)"}</h3>
+      ${fm.map((c) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0"><span class="mono">${esc(c.clock)}</span>
+        <span>${fmt(c.mhz, 1)} / ${fmt(c.target)} МГц ${c.pass ? chip("good", "✓", "PASS") : chip("crit", "✕", "FAIL")}</span></div>`).join("") || `<div class="sub">ещё нет</div>`}
+      <h3 style="margin-top:10px">Ресурсы</h3>
+      ${util.map(([k, [u, a]]) => `<div class="sub" style="display:flex;justify-content:space-between"><span>${esc(resName(k))}</span><span>${fmt(u)} / ${fmt(a)} (${(100 * u / a).toFixed(0)} %)</span></div>
+        <div class="bar"><i style="width:${Math.min(100, 100 * u / a)}%"></i></div>`).join("") || `<div class="sub">ещё нет</div>`}
+      ${b.stat ? `<div class="sub" style="margin-top:6px">Yosys: ${fmt(b.stat.cells)} ячеек · предупреждений ${fmt(b.yosys?.warnings)}</div>` : ""}
+      ${(n.errors || []).map((e) => `<div class="err mono">${esc(e)}</div>`).join("")}</div>
+    <div class="card"><h3>Трассировка: перегруженные провода по итерациям</h3><div id="ch-router"></div>
+      <h3 style="margin-top:8px">Размещение HeAP: длина проводов по итерациям</h3><div id="ch-heap"></div></div>
+  </div>
+  <div class="two" style="margin-top:12px">
+    <div class="card"><h3>Гистограмма slack (пс)</h3><div id="ch-slack"></div>
+      <h3 style="margin-top:8px">Критический путь</h3><pre class="log" style="max-height:220px">${esc((b.report?.critical_paths?.[0] ? critText(b.report.critical_paths[0]) : (n.critical_path || []).join("\n")) || "—")}</pre></div>
+    <div class="card"><h3>Кристалл: размещение и загрузка трассировки</h3><div id="die"></div></div>
+  </div>`;
+  lineChart($("ch-router"), [{name: "перегружено проводов", color: css("--s2"), points: (n.router || []).map((r) => [r[0], r[2], `${fmt(r[1])} проводов`])}],
+    {logY: true, xLabel: "итерация", h: 170, xticks: Math.min(5, Math.max(1, (n.router || []).length - 1))});
+  lineChart($("ch-heap"), [
+    {name: "решение", color: css("--s1"), points: (n.heap || []).map((r) => [r[0], r[1]])},
+    {name: "после растяжения", color: css("--s2"), points: (n.heap || []).map((r) => [r[0], r[2]])},
+    {name: "легализовано", color: css("--s3"), points: (n.heap || []).map((r) => [r[0], r[3]])}],
+    {xLabel: "итерация", h: 170, xticks: Math.min(5, Math.max(1, (n.heap || []).length - 1))});
+  barChart($("ch-slack"), (n.slack_hist || []).map((s) => ({label: fmt(s[0]), value: s[2], color: s[0] < 0 ? css("--crit") : css("--s1"),
+    tip: `slack ${fmt(s[0])} … ${fmt(s[1])} пс: <b>${s[2]}</b> ${s[2] ? "(≥ " + "1 строка" + ")" : ""}`})), {xLabel: "slack, пс (масштаб — длина строки в логе)"});
+  renderDie(b);
+}
+const RES = {SLICE_LUTX: "LUT", SLICE_FFX: "FF", CARRY4: "CARRY4", RAMB36E1_RAMB36E1: "BRAM36",
+  RAMB18E1_RAMB18E1: "BRAM18", DSP48E1_DSP48E1: "DSP48E1", BUFGCTRL: "BUFG", PLLE2_ADV_PLLE2_ADV: "PLL"};
+const resName = (k) => RES[k] || k.replace(/^(\w+?)_\1$/, "$1");
+function critText(p) {
+  return `${p.from || ""} → ${p.to || ""}: ${fmt(p.delay_ns, 3)} нс\n` +
+    p.steps.map((s) => `${(s.type || "").padEnd(8)} ${String(fmt(s.delay, 3)).padStart(7)} нс  ${s.net || ""}${s.to ? "  → " + s.to : ""}`).join("\n");
+}
+
+async function renderDie(b) {
+  const el = $("die");
+  const names = b.frames || [];
+  if (!names.length) { el.innerHTML = `<div class="sub">нет снимков: FASM появляется после трассировки; снимки размещения — сборка с SNAPSHOTS=1</div>`; return; }
+  el.innerHTML = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
+    <button class="chip" id="play">▶ анимация</button><input type="range" id="fslider" min="0" max="${names.length - 1}" value="${Math.min(frameIdx, names.length - 1)}" style="flex:1;min-width:120px">
+    <span class="sub" id="fname"></span></div>
+    <div class="legend"><span><i style="background:var(--s1)"></i>логика</span><span><i style="background:var(--s2)"></i>DSP</span><span><i style="background:var(--s3)"></i>BRAM</span><span><i style="background:var(--s4)"></i>ввод-вывод</span><span><i style="background:var(--seq3)"></i>трассировка (чем темнее, тем плотнее)</span></div>
+    <canvas id="diec" width="900" height="900" aria-label="карта кристалла"></canvas><div class="sub" id="dieinfo"></div>`;
+  const show = async (i) => {
+    frameIdx = i; $("fslider").value = i; $("fname").textContent = names[i];
+    const key = b.dir + "|" + names[i];
+    if (!frames[key]) frames[key] = await (await fetch(`/api/frame?build=${encodeURIComponent(b.dir)}&name=${encodeURIComponent(names[i])}`)).json();
+    drawDie(frames[key]);
+  };
+  $("fslider").oninput = (e) => show(+e.target.value);
+  $("play").onclick = () => {
+    if (playing) { clearInterval(playing); playing = null; $("play").textContent = "▶ анимация"; return; }
+    $("play").textContent = "■ стоп";
+    playing = setInterval(() => show((frameIdx + 1) % names.length), 1200);
+  };
+  show(Math.min(frameIdx, names.length - 1));
+}
+function drawDie(f) {
+  const c = $("diec"); if (!c || f.error) return;
+  const [ex, ey] = f.extent || [1, 1], W = c.width, H = c.height, ctx = c.getContext("2d");
+  ctx.fillStyle = css("--surface"); ctx.fillRect(0, 0, W, H);
+  const sx = W / (ex + 1), sy = H / (ey + 1);
+  const route = f.route || [], rmax = Math.max(1, ...route.map((r) => r[2]));
+  const seq = [css("--seq1"), css("--seq2"), css("--seq3"), css("--seq4")];
+  for (const [x, y, nn] of route) { ctx.fillStyle = seq[Math.min(3, Math.floor(4 * nn / (rmax + 1)))]; ctx.fillRect(x * sx, H - (y + 1) * sy, sx, sy); }
+  const layer = (arr, col) => { ctx.fillStyle = col; for (const [x, y] of arr || []) ctx.fillRect(x * sx + sx * .15, H - (y + 1) * sy + sy * .15, sx * .7, sy * .7); };
+  const hl = highlightBlock && f.blocks ? f.blocks[highlightBlock] : null;
+  if (hl) ctx.globalAlpha = 0.25;
+  layer(f.logic, css("--s1")); layer(f.bram, css("--s3")); layer(f.dsp, css("--s2")); layer(f.io, css("--s4"));
+  ctx.globalAlpha = 1;
+  if (hl) {
+    ctx.fillStyle = css("--ink");
+    for (const [x, y] of hl) ctx.fillRect(x * sx - sx * .1, H - (y + 1) * sy - sy * .1, sx * 1.2, sy * 1.2);
+  }
+  const cnt = (a) => (a || []).length;
+  $("dieinfo").innerHTML = esc(`${f.grid === "tile" ? "плитки (FASM, после трассировки)" : "сайты (снимок nextpnr)"}: логика ${cnt(f.logic)}, DSP ${cnt(f.dsp)}, BRAM ${cnt(f.bram)}, IO ${cnt(f.io)}, плиток трассировки ${cnt(f.route)} (макс. ${rmax} PIP)`) +
+    (highlightBlock ? `<br><b>подсвечено: ${esc(highlightBlock)}</b> — ${hl ? `${hl.length} ${f.grid === "tile" ? "плиток (трассировка цепей с именем блока; цепи, переименованные синтезом, не учтены)" : "сайтов (размещённые ячейки блока)"}` : "в этом кадре блок не найден"} <a href="#" id="hl-off">снять</a>` : "");
+  const off = $("hl-off"); if (off) off.onclick = (ev) => { ev.preventDefault(); highlightBlock = null; drawDie(f); };
+}
+
+function renderJobs() {
+  const j = S.jobs || [];
+  const KN = {build: "сборка", test: "тест", bench: "бенчмарк", other: "прочее"};
+  $("jobs").innerHTML = j.length ? `<table><tr><th>что</th><th class="num">CPU %</th><th class="num">RAM МБ</th><th class="num">идёт</th><th>команда</th></tr>${
+    j.map((x) => `<tr><td>${x.child ? "↳ " : ""}${KN[x.kind]}</td><td class="num">${x.cpu ?? "…"}</td><td class="num">${fmt(x.rss_mb)}</td><td class="num">${dur(x.elapsed_s)}</td><td class="mono" style="word-break:break-all">${esc(x.cmd)}</td></tr>`).join("")}</table>` : `<div class="sub">ничего не запущено</div>`;
+  const p = S.pipelines || [];
+  $("pipelines").innerHTML = p.map((x) => `<div class="card"><h3>${esc(x.name)} <span class="muted">· ${ago(x.mtime)}</span></h3><pre class="log" style="max-height:160px">${esc(x.lines.join("\n"))}</pre></div>`).join("") || `<div class="sub">нет build/*.status</div>`;
+}
+
+let curLog = null;
+function renderLogs() {
+  const sel = $("logsel"), logs = S.logs || [];
+  const keep = curLog || logs[0]?.path;
+  sel.innerHTML = logs.map((l) => `<option value="${esc(l.path)}" ${l.path === keep ? "selected" : ""}>${esc(l.path)} · ${ago(l.mtime)} · ${fmt(l.size / 1024)} КБ</option>`).join("");
+  if (!curLog && keep) subscribeLog(keep);
+}
+function subscribeLog(p) { curLog = p; if (ws?.readyState === 1) ws.send(JSON.stringify({log: p})); }
+$("logsel").onchange = (e) => subscribeLog(e.target.value);
+
+function renderTests() {
+  const t = S.tests || [];
+  $("tests").innerHTML = t.length ? `<table><tr><th>набор</th><th class="num">прошло</th><th class="num">упало</th><th class="num">пропущено</th><th class="num">с</th><th>когда</th></tr>${
+    t.map((x) => `<tr><td class="mono" title="${esc(x.path)}">${esc(x.path.replace(/^build\/sim\//, "").replace(/\/results\.xml$/, "").slice(0, 60))}
+      ${x.failures.map((f) => `<div class="err" style="font-size:12px">${esc(f.name)}: ${esc(f.message)}</div>`).join("")}</td>
+      <td class="num">${x.passed}</td><td class="num">${x.failed + x.errors ? chip("crit", "✕", x.failed + x.errors) : 0}</td><td class="num">${x.skipped}</td><td class="num">${fmt(x.time, 1)}</td><td class="sub">${ago(x.mtime)}</td></tr>`).join("")}</table>` : `<div class="sub">нет JUnit-файлов в build/</div>`;
+  const m = S.model_vs_rtl || [];
+  $("mvr").innerHTML = m.length ? `<table><tr><th>источник</th><th class="num">прогонов</th><th>совпало</th><th class="num">мин…макс тактов</th><th class="num">граница</th></tr>${
+    m.map((r) => `<tr><td class="mono" title="${esc(r.source)}">${esc(r.net || "")} ${r.kind ? `<span class="sub">${esc(r.kind)}</span>` : `<span class="sub">RTL</span>`}</td><td class="num">${fmt(r.runs)}</td>
+      <td>${r.kind ? "—" : r.with_model ? (r.equal === r.with_model ? chip("good", "✓", `${r.equal}/${r.with_model}`) : chip("crit", "✕", `${r.equal}/${r.with_model}, макс. Δ ${r.max_abs_diff}`)) : "<span class='sub'>нет модели</span>"}</td>
+      <td class="num">${fmt(r.min)}…${fmt(r.max)}</td><td class="num">${fmt(r.bound)}</td></tr>`).join("")}</table>` : `<div class="sub">нет данных</div>`;
+  const ci = S.ci || {};
+  $("ci").innerHTML = `<div>${st(ci.state || "none")} <span class="sub">${ago(ci.mtime)}${ci.failed_step ? " · шаг " + esc(ci.failed_step) : ""}</span></div>
+    ${(ci.pytest || []).map((s) => `<div class="sub mono">${esc(s)}</div>`).join("")}
+    <pre class="log" style="max-height:140px;margin-top:6px">${esc((ci.tail || []).join("\n"))}</pre>`;
+}
+
+function renderMetrics() {
+  const M = S.metrics || {}, cur = M.current || {}, hist = M.history || {};
+  $("metrics").innerHTML = Object.entries(cur).map(([k, m]) => `<div class="card"><h3>${esc(m.name)}</h3>
+    <div class="big">${m.value == null ? "—" : fmt(m.value, m.value < 100 ? 3 : 0)} <span class="sub">${esc(m.unit)}</span></div>
+    <div class="sub">${m.value == null ? "нет в рабочей копии" : m.uncommitted ? chip("warn", "●", "не закоммичено") : chip("good", "✓", "как в последнем коммите")}</div>
+    <div id="mh-${k}"></div></div>`).join("");
+  for (const [k, h] of Object.entries(hist)) {
+    const el = $("mh-" + k); if (!el) continue;
+    const pts = h.map((p, i) => [i, p.value, `${p.commit} ${p.subject.slice(0, 48)}`]);
+    if (cur[k]?.value != null && cur[k].uncommitted) pts.push([pts.length, cur[k].value, "рабочая копия"]);
+    if (pts.length < 2) { el.innerHTML = `<div class="sub">${pts.length ? "одна точка истории" : "истории нет"}</div>`; continue; }
+    lineChart(el, [{name: cur[k]?.name || k, color: css("--s1"), points: pts}], {h: 110, xLabel: "коммит №", xticks: Math.min(4, pts.length - 1), xfmt: (v) => String(Math.round(v) + 1)});
+  }
+}
+
+const TOOLICON = {Bash: "⌘", Edit: "✎", Write: "✎", Read: "◎", Agent: "◆", WebSearch: "⌕", WebFetch: "⌕", Skill: "★"};
+const toolName = (t) => { const m = /^mcp__(?:Claude_)?([^_]+(?:_[^_]+)*?)__(.+)$/.exec(t || ""); return m ? `${m[1]}·${m[2].replace(/_tool$/, "")}` : t; };
+function renderFeed() {
+  const a = S.actions || [];
+  $("feed").innerHTML = a.length ? a.map((x) => `<div><span class="t">${new Date(x.ts * 1000).toLocaleTimeString("ru-RU")}</span>
+    <span>${x.ok === false ? chip("crit", "✕", toolName(x.tool)) : chip("", TOOLICON[x.tool] || "·", toolName(x.tool))}</span>
+    <span class="w" title="${esc(x.target || "")}">${esc(x.target || "")}</span></div>`).join("")
+    : `<div class="sub">пусто: лента пишется хуком PostToolUse в .lab/claude_actions.jsonl (.claude/settings.json)</div>`;
+}
+
+function renderTimeline() {
+  const t = S.timeline || {};
+  $("git").textContent = t.branch ? `${t.branch} · изменено файлов: ${t.dirty}` : "";
+  const items = [...(t.commits || []).map((c) => ({k: "c", time: c.time, html: `<span class="mono">${esc(c.commit)}</span> ${esc(c.subject)} <span class="sub">${new Date(c.time * 1000).toLocaleString("ru-RU")}</span>`})),
+    ...(t.adrs || []).map((a) => ({k: "a", time: (a.date ? Date.parse(a.date) / 1000 + 86399 : 0) + parseInt(a.file) / 1000, html: `<b>${esc(a.title)}</b> <span class="sub">${esc(a.status || "")} · этап ${esc(a.stage || "—")}</span> ${a.committed ? "" : chip("warn", "●", "не закоммичен")}`}))]
+    .sort((x, y) => y.time - x.time);
+  $("timeline").innerHTML = items.map((i) => `<div class="${i.k === "a" ? "adr" : ""}">${i.html}</div>`).join("");
+}
+
+const R = {machine: renderTiles, jobs: () => { renderTiles(); renderJobs(); }, pipelines: renderJobs, logs: renderLogs,
+  builds: renderBuilds, tests: () => { renderTests(); renderTiles(); }, model_vs_rtl: () => { renderTests(); renderTiles(); },
+  ci: () => { renderTests(); renderTiles(); }, metrics: renderMetrics, actions: renderFeed, timeline: renderTimeline,
+  evolution: () => window.__chipEvolution && window.__chipEvolution(S.evolution),
+  builds_chip: null};
+
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  const setConn = (ok, label) => $("conn").innerHTML = `<span class="dot" style="background:${ok ? "var(--good)" : "var(--crit)"}"></span>${label}`;
+  ws.onopen = () => { setConn(true, "онлайн"); if (curLog) ws.send(JSON.stringify({log: curLog})); };
+  ws.onclose = () => { setConn(false, "нет связи — переподключение"); setTimeout(connect, 2000); };
+  ws.onmessage = (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.type && m.type.startsWith("chip_")) { window.__chipMsg && window.__chipMsg(m); return; }
+    if (m.type === "log") {
+      const pre = $("log"), atEnd = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
+      pre.textContent = (m.lines || []).join("\n") || "(пусто)";
+      if (atEnd) pre.scrollTop = pre.scrollHeight;
+      return;
+    }
+    lastUpdate = Date.now();
+    for (const [k, v] of Object.entries(m.sections || {})) { S[k] = v; (R[k] || (() => {}))(); }
+    if (m.sections && m.sections.builds && window.__chipBuilds) window.__chipBuilds(S.builds);
+  };
+}
+setInterval(() => { $("age").textContent = lastUpdate ? `обновлено ${Math.round((Date.now() - lastUpdate) / 1000)} с назад` : ""; }, 1000);
+document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach((x) => x.setAttribute("aria-selected", x === b));
+  $("tab-lab").hidden = b.dataset.tab !== "lab"; $("tab-chip").hidden = b.dataset.tab !== "chip";
+  if (b.dataset.tab === "chip" && window.__mountChip) window.__mountChip();
+});
+window.__labSend = (obj) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); };
+// Chip 3D -> die map: highlight a block's tiles (placed cells of a snapshot, else routing of its nets)
+let highlightBlock = null;
+window.addEventListener("pulsar-highlight", (e) => {
+  highlightBlock = e.detail.block;
+  document.querySelector('.tabs button[data-tab="lab"]').click();
+  const bs = S.builds || [];
+  const withSnap = bs.find((b) => (b.frames || []).some((f) => f.startsWith("snapshots/")) && (b.frames || []).some((f) => f.endsWith(".fasm")));
+  const b = withSnap || bs.find((b) => (b.frames || []).length) || bs[0];
+  if (b) { selBuild = b.dir; frameIdx = Math.max(0, (b.frames || []).findIndex((f) => f.startsWith("snapshots/"))); renderBuilds(); }
+  setTimeout(() => $("die")?.scrollIntoView({behavior: "smooth", block: "center"}), 300);
+});
+$("theme").onclick = () => {
+  const r = document.documentElement, dark = r.dataset.theme ? r.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  r.dataset.theme = dark ? "light" : "dark";
+  try { localStorage.setItem("pulsar-lab-theme", r.dataset.theme); } catch (e) {}
+  Object.values(R).forEach((f) => f());
+};
+try { const t = localStorage.getItem("pulsar-lab-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+connect();
+</script>
+<script type="module">
+import {mountChip, onChipMessage} from "/static/chip.js";
+window.__chipMsg = (m) => onChipMessage(m, window.__labSend);
+window.__labState = () => S;
+let mounted = false;
+window.__mountChip = () => { if (!mounted) { mounted = true; mountChip(document.getElementById("chip-root"), window.__labSend); } };
+if (!document.getElementById("tab-chip").hidden) window.__mountChip();
+// #chip[:config[:net[:speed]]] opens the Chip 3D tab (and starts a stream when a config is given)
+if (location.hash.startsWith("#chip")) {
+  const [, cfg, net, speed] = location.hash.slice(1).split(":");
+  document.querySelector('.tabs button[data-tab="chip"]').click();
+  if (cfg) window.__chipAutostart = {config: cfg, net: net || "mnist", speed: +speed || 16000};
+}
+</script>
+</body>
+</html>

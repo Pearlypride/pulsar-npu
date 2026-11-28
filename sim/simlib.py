@@ -41,8 +41,10 @@ def get_seed() -> int:
 def run(toplevel: str, test_module: str, parameters: dict[str, int], *,
         block: str, extra_env: dict[str, str] | None = None,
         testcase: str | list[str] | None = None, filelist: Path = FILELIST,
-        plusargs: list[str] | None = None) -> None:
+        plusargs: list[str] | None = None, waves: bool = False) -> None:
     """Build ``toplevel`` with ``parameters`` and run cocotb tests from ``test_module``.
+    ``waves``: Verilator VCD trace (dump.vcd in the build dir, signals down to the third
+    hierarchy level; the Lab's virtual bench reads it).
 
     Every parameter is also exported as ``PULSAR_P_<NAME>`` so the cocotb module
     sees the same values the RTL was elaborated with.
@@ -66,8 +68,9 @@ def run(toplevel: str, test_module: str, parameters: dict[str, int], *,
         parameters=parameters,
         build_dir=build_dir,
         # Randomize uninitialized state so missing resets show up as mismatches.
-        build_args=["--x-assign", "unique", "--x-initial", "unique"],
-        always=True,
+        build_args=["--x-assign", "unique", "--x-initial", "unique",
+                    *(["--trace-depth", "3"] if waves else [])],
+        always=True, waves=waves,
     )
     runner.test(
         hdl_toplevel=toplevel,
@@ -79,6 +82,7 @@ def run(toplevel: str, test_module: str, parameters: dict[str, int], *,
         testcase=testcase,
         plusargs=["+verilator+rand+reset+2", f"+verilator+seed+{seed % (2**31 - 1) + 1}",
                   *(plusargs or [])],
+        waves=waves, test_args=["--trace-flush"] if waves else [],
     )
 
 

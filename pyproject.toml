@@ -26,6 +26,7 @@ dev = [
   "sympy>=1.12",  # needed by onnxruntime.quantization preprocessing
   "pyserial>=3.5",
   "matplotlib>=3.8",  # benchmark figures
+  "gdstk>=0.9",  # pulsar-lab "Silicon": GDS layers of the ASIC flow
   # Stage 7: LiteDRAM DDR3 core of the phase-B board (fpga/litedram), pinned commits
   # (LiteX / LiteDRAM release 2026.08, Migen master of 2026-01-05).
   "migen @ git+https://github.com/m-labs/migen@e19524c963a8342952840983047557707fbe0b6a",
@@ -46,10 +47,13 @@ board = [
 
 [project.scripts]
 pulsar-board = "pulsar.board.cli:main"
+pulsar-lab = "pulsar.lab.server:main"
 
 [tool.setuptools.packages.find]
 where = ["sw"]
 
+[tool.setuptools.package-data]
+"pulsar.lab" = ["static/*.html", "static/*.js"]
 
 [tool.pytest.ini_options]
 addopts = "-ra"

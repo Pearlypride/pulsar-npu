@@ -1,0 +1,145 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 The PULSAR Authors
+
+"""The Lab tab (pulsar.lab): log / report parsers on synthetic inputs, the action hook's
+redaction, and the server end to end (HTTP state, WebSocket push) on a temp project."""
+import base64
+import json
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+from pulsar.lab import parsers as P
+from pulsar.lab.collect import Collector
+from pulsar.lab.server import serve
+
+ROOT = Path(__file__).resolve().parents[2]
+
+NEXTPNR = """Info: Packing carries..
+Info: Running HeAP placer
+Info:     at iteration #1, type ALL: wirelen solved = 100, spread = 900, legal = 1200; time = 1s
+Info:     at iteration #2, type ALL: wirelen solved = 150, spread = 800, legal = 1000; time = 1s
+Info: HeAP Placer Time: 3.0s
+Info: Running simulated annealing placer for refinement.
+Info:   at iteration #1: temp = 0.000000, timing cost = 1015, wirelen = 872938
+Info: Max frequency for clock 'clk': 83.51 MHz (PASS at 55.00 MHz)
+Info: Slack histogram:
+Info: [  -626,    377) |+
+Info: Running router2...
+Info:     iter=1 wires=642829 overused=32691 overuse=36865 archfail=NA
+Info:     iter=2 wires=673064 overused=16032 overuse=16478 archfail=NA
+Info: Routing complete.
+Info: Max frequency for clock 'clk': 70.15 MHz (PASS at 55.00 MHz)
+Info: Critical path report for clock 'clk' (posedge -> posedge):
+Info: curr total
+Info:  0.4  0.4 Source a.Q
+
+Info: Slack histogram:
+Info: [  1000,   2000) |**+
+Info: 	          SLICE_LUTX:   13997/ 126800    11%
+Info: Program finished normally.
+"""
+
+
+def test_parse_nextpnr():
+    d = P.parse_nextpnr(NEXTPNR)
+    assert d["stage"] == "done"
+    assert d["heap"] == [[1, 100, 900, 1200], [2, 150, 800, 1000]]
+    assert [r[2] for r in d["router"]] == [32691, 16032]
+    assert d["fmax_pre"][0]["mhz"] == 83.51 and d["fmax_post"][0]["mhz"] == 70.15
+    assert d["slack_hist"] == [[1000, 2000, 3]]            # the last histogram only
+    assert d["utilization"]["SLICE_LUTX"] == [13997, 126800]
+    assert d["critical_path"][0].startswith("Critical path report")
+    partial = P.parse_nextpnr(NEXTPNR[:NEXTPNR.index("Info: Routing complete")])
+    assert partial["stage"] == "route" and not partial["fmax_post"]
+
+
+def test_parse_fasm_and_junit_and_ci():
+    m = P.parse_fasm(["CLBLM_R_X3Y191.SLICEM_X0.ALUT.INIT[63:0] = 64'b1",
+                      "DSP_R_X9Y10.DSP48.DSP_0.ZADREG[0]", "INT_L_X2Y5.EE2BEG0.LOGIC_OUTS_L0",
+                      "INT_L_X2Y5.WW2BEG0.LOGIC_OUTS_L1", "# routing for net x"])
+    assert m["logic"] == [[3, 191, 1]] and m["dsp"] == [[9, 10, 1]] and m["route"] == [[2, 5, 2]]
+    j = P.parse_junit('<testsuites><testsuite><testcase classname="a" name="t1" time="1.5"/>'
+                      '<testcase classname="a" name="t2"><failure message="boom"/></testcase>'
+                      '<testcase classname="a" name="t3"><skipped/></testcase></testsuite></testsuites>')
+    assert (j["tests"], j["passed"], j["failed"], j["skipped"]) == (3, 1, 1, 1)
+    assert j["failures"][0] == {"name": "a::t2", "kind": "failed", "message": "boom"}
+    ci = P.parse_ci_log("missing SPDX\nmake: *** [Makefile:122: spdx-check] Ошибка 1\n")
+    assert ci["failed_step"] == "spdx-check"
+
+
+def test_action_hook_redacts(tmp_path):
+    hook = ROOT / ".claude" / "hooks" / "lab_action.py"
+    ev = {"tool_name": "Bash", "session_id": "abcdef1234",
+          "tool_input": {"command": "export GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz12 && make ci\nrm -rf x",
+                         "description": "Run CI"}}
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(tmp_path)}
+    subprocess.run([sys.executable, str(hook)], input=json.dumps(ev), text=True, env=env, check=True)
+    ev2 = {"tool_name": "Edit", "tool_input": {"file_path": str(tmp_path / "sw" / "a.py"),
+                                              "old_string": "SECRET BODY", "new_string": "X"}}
+    subprocess.run([sys.executable, str(hook)], input=json.dumps(ev2), text=True, env=env, check=True)
+    lines = [json.loads(x) for x in (tmp_path / ".lab" / "claude_actions.jsonl").read_text().splitlines()]
+    assert "ghp_" not in lines[0]["target"] and "make ci" in lines[0]["target"]
+    assert "rm -rf" not in lines[0]["target"]                 # first command line only
+    assert lines[1] == {**lines[1], "tool": "Edit", "target": "sw/a.py"}
+    assert "SECRET" not in json.dumps(lines)
+
+
+def _ws_frames(port: int, n: int, timeout: float = 10.0) -> list[dict]:
+    s = socket.create_connection(("127.0.0.1", port), timeout=timeout)
+    key = base64.b64encode(os.urandom(16)).decode()
+    s.sendall(f"GET /ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+              f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n".encode())
+    buf = b""
+    while b"\r\n\r\n" not in buf:
+        buf += s.recv(4096)
+    assert b" 101 " in buf.split(b"\r\n")[0]
+    buf = buf.split(b"\r\n\r\n", 1)[1]
+    out = []
+
+    def need(k):
+        nonlocal buf
+        while len(buf) < k:
+            buf += s.recv(65536)
+    while len(out) < n:
+        need(2)
+        ln, off = buf[1] & 0x7F, 2
+        if ln == 126:
+            need(4)
+            ln, off = int.from_bytes(buf[2:4], "big"), 4
+        elif ln == 127:
+            need(10)
+            ln, off = int.from_bytes(buf[2:10], "big"), 10
+        need(off + ln)
+        out.append(json.loads(buf[off:off + ln]))
+        buf = buf[off + ln:]
+    s.close()
+    return out
+
+
+def test_server_pushes_changes(tmp_path):
+    (tmp_path / "build").mkdir()
+    (tmp_path / "build" / "demo.status").write_text("start\n")
+    httpd, hub = serve(tmp_path, port=0, period=0.2, synth=False)
+    port = httpd.server_address[1]
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        time.sleep(0.6)
+        first = _ws_frames(port, 1)[0]
+        assert first["type"] == "update" and first["sections"]["pipelines"][0]["name"] == "demo"
+        import urllib.request
+        page = urllib.request.urlopen(f"http://127.0.0.1:{port}/").read()
+        assert b"PULSAR Lab" in page
+        state = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state").read())
+        assert "machine" in state["sections"]
+    finally:
+        httpd.shutdown()
+
+
+def test_collector_on_repo():
+    s = Collector(ROOT).snapshot()
+    assert s["timeline"]["adrs"] and s["metrics"]["current"]["resnet_cycles"]["value"] > 0

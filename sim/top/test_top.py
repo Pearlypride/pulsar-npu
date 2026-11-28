@@ -33,6 +33,7 @@ every queue pop must equal the prediction of pulsar.perf.cyclesim (ADR-0011).
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import replace
 
 import cocotb
@@ -671,6 +672,15 @@ EXTRA = {"N16-out1": (PulsarConfig(dma_outstanding=1), ["gemv_bandwidth", "netwo
 def test_top(name):
     cfg, cases = (TOP_CONFIGS[name], None) if name in TOP_CONFIGS else EXTRA[name]
     simlib.run("pulsar_top", "test_top", cfg.rtl_params(), block="top", testcase=cases)
+
+
+def test_bench_waves():
+    """The Lab's virtual bench (PULSAR_BENCH=1): N = 4 top running gemm_layers with a VCD
+    trace (build/sim/bench/<params>/dump.vcd)."""
+    if os.environ.get("PULSAR_BENCH", "0") == "0":
+        pytest.skip("opt-in: PULSAR_BENCH=1 (pulsar-lab virtual bench)")
+    simlib.run("pulsar_top", "test_top", TOP_CONFIGS["N4"].rtl_params(), block="bench",
+               testcase="gemm_layers", waves=True)
 
 
 def test_resnet18_full():

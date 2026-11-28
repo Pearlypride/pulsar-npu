@@ -1,0 +1,403 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 The PULSAR Authors
+
+"""Snapshot sections of the Lab tab, read only from files on disk (and /proc for the
+machine and the running jobs): builds (nextpnr / Yosys logs and reports, FASM die maps,
+placement snapshots), tests (JUnit), model vs RTL, local CI, PULSAR metrics from
+benchmarks/results with their history over commits (git objects on disk), the Claude
+Code action log (.lab/claude_actions.jsonl, written by the PostToolUse hook), the
+commit / ADR timeline. No network access."""
+from __future__ import annotations
+
+import glob
+import json
+import os
+import re
+import subprocess
+import time
+from pathlib import Path
+
+from . import parsers as P
+
+ACTIONS = Path(".lab") / "claude_actions.jsonl"
+TOOLS = ("pytest", "cocotb", "verilator", "Vtop", "yosys", "nextpnr", "vivado", "make",
+         "build_qmtech", "jitter", "sweep.py", "stage7_", "gen_litedram", "pulsar-board",
+         "fasm2frames", "xc7frames2bit", "openFPGALoader")
+
+
+def _read(path: Path, limit: int | None = None) -> str:
+    try:
+        with open(path, "rb") as f:
+            if limit and path.stat().st_size > limit:
+                f.seek(-limit, os.SEEK_END)
+            return f.read().decode("utf-8", "replace")
+    except OSError:
+        return ""
+
+
+def _tail(path: Path, n: int = 40) -> list[str]:
+    return [P.clean(x) for x in _read(path, 64_000).splitlines()[-n:]]
+
+
+def _rel(root: Path, p: Path) -> str:
+    try:
+        return str(p.relative_to(root))
+    except ValueError:
+        return str(p)
+
+
+class Collector:
+    def __init__(self, root: Path):
+        self.root = Path(root).resolve()
+        self._cpu_prev: dict[int, tuple[float, float]] = {}
+        self._cache: dict[str, tuple[object, object]] = {}
+        self._hz = os.sysconf("SC_CLK_TCK")
+        self._boot = time.time() - float(_read(Path("/proc/uptime")).split()[0] or 0)
+
+    # -------------------------------------------------------------- helpers
+    def _cached(self, key: str, sig, fn):
+        hit = self._cache.get(key)
+        if hit and hit[0] == sig:
+            return hit[1]
+        val = fn()
+        self._cache[key] = (sig, val)
+        return val
+
+    def _git(self, *args: str) -> str:
+        try:
+            return subprocess.run(["git", "-C", str(self.root), *args], capture_output=True,
+                                  text=True, timeout=20).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+
+    # -------------------------------------------------------------- machine & jobs
+    def machine(self) -> dict:
+        mem = {}
+        for line in _read(Path("/proc/meminfo")).splitlines():
+            k, _, v = line.partition(":")
+            mem[k] = int(v.split()[0]) // 1024 if v.split() else 0
+        load = os.getloadavg()
+        return {"load": [round(x, 2) for x in load], "cpus": os.cpu_count(),
+                "mem_total": mem.get("MemTotal"), "mem_avail": mem.get("MemAvailable"),
+                "swap_total": mem.get("SwapTotal"), "swap_free": mem.get("SwapFree"),
+                "uptime_h": round((time.time() - self._boot) / 3600, 1)}
+
+    def jobs(self) -> list[dict]:
+        """Running processes of this project: build, test, benchmark and model jobs."""
+        out, seen = [], {}
+        root = str(self.root)
+        now = time.time()
+        for d in os.listdir("/proc"):
+            if not d.isdigit():
+                continue
+            pid = int(d)
+            try:
+                cmd = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode(
+                    "utf-8", "replace").strip()
+                cwd = os.readlink(f"/proc/{pid}/cwd")
+                stat = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+            except OSError:
+                continue
+            if not cmd or pid == os.getpid():
+                continue
+            mine = cwd.startswith(root) or root in cmd
+            if not (mine and any(t in cmd for t in TOOLS)):
+                continue
+            if cmd.startswith(("/bin/bash -c source", "bash -c source")) or "pulsar.lab" in cmd:
+                continue
+            ppid, ut, st, start = int(stat[1]), int(stat[11]), int(stat[12]), int(stat[19])
+            rss_mb = int(stat[21]) * os.sysconf("SC_PAGE_SIZE") // 2**20
+            cpu_s = (ut + st) / self._hz
+            prev = self._cpu_prev.get(pid)
+            cpu = round(100 * (cpu_s - prev[0]) / max(now - prev[1], 1e-3)) if prev else None
+            seen[pid] = (cpu_s, now)
+            kind = ("build" if any(t in cmd for t in ("yosys", "nextpnr", "vivado", "build_qmtech",
+                                                     "fasm2frames", "xc7frames2bit"))
+                    else "test" if any(t in cmd for t in ("pytest", "Vtop", "cocotb", "make ci"))
+                    else "bench" if any(t in cmd for t in ("jitter", "sweep.py", "benchmarks/"))
+                    else "other")
+            out.append({"pid": pid, "ppid": ppid, "kind": kind, "cpu": cpu, "rss_mb": rss_mb,
+                        "elapsed_s": int(now - (self._boot + start / self._hz)),
+                        "cmd": cmd.replace(root + "/", "").replace(root, ".")[:220]})
+        self._cpu_prev = seen
+        pids = {j["pid"] for j in out}
+        for j in out:                       # children folded under a listed parent
+            j["child"] = j["ppid"] in pids
+        return sorted(out, key=lambda j: (j["child"], -j["elapsed_s"]))
+
+    # -------------------------------------------------------------- pipelines & logs
+    def pipelines(self) -> list[dict]:
+        res = []
+        for f in sorted(self.root.glob("build/*.status"), key=os.path.getmtime, reverse=True)[:6]:
+            res.append({"name": f.stem, "mtime": f.stat().st_mtime, "lines": _tail(f, 14)})
+        return res
+
+    def log_files(self) -> list[Path]:
+        pats = ["build/*.log", "build/fpga/*.log", "build/fpga/*/nextpnr.log",
+                "build/fpga/*/yosys.log", "build/sim/*/*/sim.log",
+                *os.environ.get("PULSAR_LAB_LOGS", "").split(":")]
+        files = {Path(p) for pat in pats if pat for p in glob.glob(str(self.root / pat))}
+        return sorted(files, key=lambda p: p.stat().st_mtime, reverse=True)
+
+    def logs(self) -> list[dict]:
+        out = []
+        cutoff = time.time() - 24 * 3600
+        for f in self.log_files()[:30]:
+            st = f.stat()
+            if st.st_mtime < cutoff and len(out) >= 8:
+                break
+            out.append({"path": _rel(self.root, f), "mtime": st.st_mtime, "size": st.st_size})
+        return out
+
+    def log_tail(self, rel: str, n: int = 200) -> dict:
+        f = (self.root / rel).resolve()
+        if not str(f).startswith(str(self.root / "build")) and f not in self.log_files():
+            return {"path": rel, "lines": ["(not a watched log)"]}
+        return {"path": rel, "mtime": f.stat().st_mtime if f.exists() else 0,
+                "lines": _tail(f, n)}
+
+    # -------------------------------------------------------------- builds
+    def build_dirs(self) -> list[Path]:
+        dirs = {p.parent for p in self.root.glob("build/fpga/*/nextpnr.log")}
+        dirs |= {p.parent for p in self.root.glob("build/fpga/*/yosys.log")}
+        return sorted(dirs, key=lambda d: max(x.stat().st_mtime for x in d.iterdir()),
+                      reverse=True)
+
+    def builds(self) -> list[dict]:
+        out = []
+        running = " ".join(j["cmd"] for j in self.jobs_cache if j["kind"] == "build")
+        for d in self.build_dirs()[:12]:
+            files = {p.name: p for p in d.iterdir()}
+            sig = tuple((n, p.stat().st_mtime, p.stat().st_size) for n, p in sorted(files.items())
+                        if n in ("nextpnr.log", "yosys.log", "stat.txt", "report.json"))
+            out.append(self._cached(f"build:{d}", sig, lambda d=d, files=files: self._build(d, files)))
+            out[-1]["running"] = _rel(self.root, d) in running
+        return out
+
+    def _build(self, d: Path, files: dict) -> dict:
+        b = {"name": d.name, "dir": _rel(self.root, d),
+             "mtime": max(p.stat().st_mtime for p in files.values())}
+        if "nextpnr.log" in files:
+            b["nextpnr"] = P.parse_nextpnr(_read(files["nextpnr.log"]))
+        if "yosys.log" in files:
+            b["yosys"] = P.parse_yosys_log(_read(files["yosys.log"], 2_000_000))
+        if "stat.txt" in files:
+            b["stat"] = P.parse_yosys_stat(_read(files["stat.txt"]))
+        if "report.json" in files:
+            try:
+                b["report"] = P.parse_report(json.loads(_read(files["report.json"])))
+            except ValueError:
+                pass
+        b["bitstream"] = any(n.endswith(".bit") for n in files)
+        b["frames"] = self.frame_names(d)
+        return b
+
+    def frame_names(self, d: Path) -> list[str]:
+        """Placement snapshots of a build: snapshots/*.json (nextpnr --write after
+        placement, SNAPSHOTS=1) and the routed design's FASM."""
+        names = [f"snapshots/{p.name}" for p in sorted((d / "snapshots").glob("*.json"))]
+        names += [p.name for p in d.glob("*.fasm")]
+        return names
+
+    def frame(self, build_dir: str, name: str) -> dict:
+        d = (self.root / build_dir).resolve()
+        f = (d / name).resolve()
+        if not str(f).startswith(str(self.root / "build" / "fpga")) or not f.exists():
+            return {"error": "no such frame"}
+        sig = (f.stat().st_mtime, f.stat().st_size)
+
+        def load():
+            if f.suffix == ".fasm":
+                with open(f, errors="replace") as fh:
+                    m = P.parse_fasm(fh)
+                m["grid"] = "tile"
+            else:
+                m = P.parse_placed_json(json.loads(_read(f)))
+                m["grid"] = "site"
+            m["name"] = name
+            return m
+        return self._cached(f"frame:{f}", sig, load)
+
+    # -------------------------------------------------------------- tests, model vs RTL, CI
+    def tests(self) -> list[dict]:
+        files = [self.root / "build" / "junit.xml",
+                 *self.root.glob("build/sim/*/*/results.xml"), *self.root.glob("build/*/results.xml")]
+        files = sorted((f for f in files if f.exists()), key=os.path.getmtime, reverse=True)[:30]
+        out = []
+        for f in files:
+            st = f.stat()
+            sig = (st.st_mtime, st.st_size)
+            try:
+                r = self._cached(f"junit:{f}", sig, lambda f=f: P.parse_junit(_read(f)))
+            except Exception:              # partially written XML
+                continue
+            out.append({"path": _rel(self.root, f), "mtime": st.st_mtime, **r})
+        return out
+
+    def model_vs_rtl(self) -> list[dict]:
+        """Every RTL run that recorded the model's prediction next to the measurement."""
+        rows = []
+        for f in self.root.glob("build/sim/*/*/*.json"):
+            if not f.name.startswith(("board_ddr3_", "latency_")):
+                continue
+            try:
+                d = json.loads(_read(f))
+            except ValueError:
+                continue
+            if f.name.startswith("latency_"):
+                meas, model = d.get("cycles", []), d.get("model_cycles", [])
+            else:
+                meas = [r["cycles"] for r in d.get("runs", [])]
+                model = [r.get("model") for r in d.get("runs", [])]
+            pairs = [(a, b) for a, b in zip(meas, model) if b is not None]
+            rows.append({"source": _rel(self.root, f), "net": d.get("net"), "mtime": f.stat().st_mtime,
+                         "runs": len(meas), "with_model": len(pairs),
+                         "equal": sum(a == b for a, b in pairs),
+                         "max_abs_diff": max((abs(a - b) for a, b in pairs), default=None),
+                         "min": min(meas, default=None), "max": max(meas, default=None),
+                         "bound": d.get("bound"), "ideal": d.get("ideal")})
+        for f in self.root.glob("build/litedram_phases/*.json"):
+            try:
+                d = json.loads(_read(f))
+            except ValueError:
+                continue
+            c = d.get("cycles", [])
+            rows.append({"source": _rel(self.root, f), "net": d.get("net"), "mtime": f.stat().st_mtime,
+                         "kind": "model phase set", "runs": len(c), "min": min(c, default=None),
+                         "max": max(c, default=None), "bound": d.get("bound"), "ideal": d.get("ideal")})
+        return sorted(rows, key=lambda r: -r["mtime"])
+
+    def ci(self) -> dict:
+        f = self.root / "build" / "ci.log"
+        running = any("make ci" in j["cmd"] or j["cmd"].startswith("make ") for j in self.jobs_cache)
+        if not f.exists():
+            return {"state": "none"}
+        r = P.parse_ci_log(_read(f, 4_000_000))
+        state = "running" if running else ("failed" if r["failed_step"] else "passed")
+        return {"state": state, "mtime": f.stat().st_mtime, **r, "tail": _tail(f, 12)}
+
+    # -------------------------------------------------------------- metrics (+ history)
+    METRICS = [
+        ("mnist_acc", "MNIST accuracy, PULSAR", "%", "mnist.json",
+         lambda d: 100 * d["accuracy"]["pulsar"]),
+        ("mnist_cycles", "MNIST cycles, KV260 N=16 (ideal memory)", "cycles", "mnist.json",
+         lambda d: d["predicted_cycles"]["total"]),
+        ("mnist_bound", "MNIST guaranteed bound, KV260 DDR model", "cycles", "mnist_latency.json",
+         lambda d: d["bound_fast"]),
+        ("mnist_spread", "MNIST latency spread, 1000 RTL runs", "%", "mnist_latency.json",
+         lambda d: d["spread_pct"]),
+        ("resnet_cycles", "ResNet-18 cycles, N=16", "cycles", "resnet18.json",
+         lambda d: d["total_cycles"]),
+        ("mnist_energy", "MNIST energy (optimistic estimate)", "µJ", "efficiency.json",
+         lambda d: d["rows"][0]["energy_uj"]["optimistic"]),
+        ("jitter_pulsar_mnist", "Jitter J, PULSAR MNIST (simulated)", "", "jitter.json",
+         lambda d: d["mnist"]["series"][[k for k in d["mnist"]["series"] if k.startswith("PULSAR")][0]]["stats"]["jitter"]),
+        ("jitter_cpu_mnist", "Jitter J, CPU MNIST (measured)", "", "jitter.json",
+         lambda d: d["mnist"]["series"]["CPU (ONNX Runtime, measured)"]["stats"]["jitter"]),
+    ]
+
+    @staticmethod
+    def _extract(fn, d):
+        try:
+            v = fn(d)
+            return round(float(v), 6) if v is not None else None
+        except (KeyError, IndexError, TypeError, ValueError, ZeroDivisionError):
+            return None
+
+    def metrics(self) -> dict:
+        res = self.root / "benchmarks" / "results"
+        head = self._git("rev-parse", "HEAD").strip()
+        sig = (head, tuple((p.name, p.stat().st_mtime) for p in sorted(res.glob("*.json"))))
+        return self._cached("metrics", sig, lambda: self._metrics(res))
+
+    def _metrics(self, res: Path) -> dict:
+        files = sorted({m[3] for m in self.METRICS})
+        log = self._git("log", "--reverse", "--format=%H|%h|%ct|%s", "--",
+                        *[f"benchmarks/results/{f}" for f in files])
+        commits = [ln.split("|", 3) for ln in log.splitlines() if ln.count("|") >= 3]
+        history = {m[0]: [] for m in self.METRICS}
+        for full, short, ts, subj in commits:
+            blobs = {}
+            for f in files:
+                txt = self._git("show", f"{full}:benchmarks/results/{f}")
+                try:
+                    blobs[f] = json.loads(txt) if txt else None
+                except ValueError:
+                    blobs[f] = None
+            for key, _n, _u, f, fn in self.METRICS:
+                v = self._extract(fn, blobs[f]) if blobs[f] else None
+                if v is not None:
+                    history[key].append({"commit": short, "time": int(ts), "subject": subj, "value": v})
+        current = {}
+        for key, name, unit, f, fn in self.METRICS:
+            p = res / f
+            v = None
+            if p.exists():
+                try:
+                    v = self._extract(fn, json.loads(_read(p)))
+                except ValueError:
+                    pass
+            current[key] = {"name": name, "unit": unit, "value": v, "file": f"benchmarks/results/{f}",
+                            "uncommitted": bool(history[key]) and v != history[key][-1]["value"]
+                            or (not history[key] and v is not None)}
+        return {"current": current, "history": history}
+
+    # -------------------------------------------------------------- Claude Code actions
+    def actions(self, n: int = 300) -> list[dict]:
+        f = self.root / ACTIONS
+        out = []
+        for line in _read(f, 400_000).splitlines()[-n:]:
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                continue
+        return out[::-1]
+
+    # -------------------------------------------------------------- timeline
+    def timeline(self) -> dict:
+        head = self._git("rev-parse", "HEAD").strip()
+        adr_dir = self.root / "docs" / "decisions"
+        sig = (head, tuple((p.name, p.stat().st_mtime) for p in sorted(adr_dir.glob("0*.md"))))
+        return self._cached("timeline", sig, lambda: self._timeline(adr_dir))
+
+    def _timeline(self, adr_dir: Path) -> dict:
+        commits = []
+        for ln in self._git("log", "--format=%h|%ct|%s", "-n", "200").splitlines():
+            h, ts, subj = ln.split("|", 2)
+            commits.append({"commit": h, "time": int(ts), "subject": subj})
+        adrs = []
+        for f in sorted(adr_dir.glob("[0-9][0-9][0-9][0-9]-*.md")):
+            if f.name.startswith("0000"):
+                continue
+            txt = _read(f, None)[:3000]
+            title = re.search(r"^# (.+)$", txt, re.M)
+            date = re.search(r"^- Date: (\S+)", txt, re.M)
+            status = re.search(r"^- Status: (.+)$", txt, re.M)
+            stage = re.search(r"^- Stage: (.+)$", txt, re.M)
+            first = self._git("log", "--diff-filter=A", "--format=%h|%ct", "--", _rel(self.root, f))
+            adrs.append({"file": f.name, "title": title.group(1) if title else f.stem,
+                         "date": date.group(1) if date else None,
+                         "status": re.sub(r"\*\*|\[|\]\([^)]*\)", "", status.group(1)) if status else None,
+                         "stage": stage.group(1) if stage else None,
+                         "commit": first.split("|")[0] if first else None,
+                         "committed": bool(first)})
+        dirty = len([x for x in self._git("status", "--porcelain").splitlines() if x])
+        branch = self._git("rev-parse", "--abbrev-ref", "HEAD").strip()
+        return {"commits": commits, "adrs": adrs, "branch": branch, "dirty": dirty}
+
+    # -------------------------------------------------------------- all
+    jobs_cache: list = []
+
+    def evolution(self) -> dict:
+        if not hasattr(self, "_evo"):
+            from .evolution import Evolution
+            self._evo = Evolution(self.root)
+        return self._evo.snapshot()
+
+    def snapshot(self) -> dict:
+        self.jobs_cache = self.jobs()
+        return {"time": time.time(), "root": str(self.root), "machine": self.machine(),
+                "jobs": self.jobs_cache, "pipelines": self.pipelines(), "logs": self.logs(),
+                "builds": self.builds(), "tests": self.tests(), "model_vs_rtl": self.model_vs_rtl(),
+                "ci": self.ci(), "metrics": self.metrics(), "actions": self.actions(),
+                "timeline": self.timeline(), "evolution": self.evolution()}

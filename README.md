@@ -96,7 +96,8 @@ until the current one is covered by tests.
 │   ├── isa/          encoder / decoder / assembler
 │   ├── compiler/     ONNX → PULSAR
 │   ├── perf/         cycle / utilization / power reports
-│   └── board/        pulsar-board CLI (UART protocol, board sessions)
+│   ├── board/        pulsar-board CLI (UART protocol, board sessions)
+│   └── lab/          pulsar-lab: live view of builds, tests, metrics (docs/lab.md)
 ├── sw/tests/       pure-Python tests
 ├── syn/            Yosys synthesis + resource report
 ├── fpga/           board wrappers: common/ (UART loader, AXI BRAM, Wishbone bridge),
@@ -107,6 +108,12 @@ until the current one is covered by tests.
 ├── scripts/        tool installation / checks
 └── .github/        CI
 ```
+
+## Lab (live view)
+
+`make lab` → http://127.0.0.1:8770: builds (nextpnr / Yosys, die map), tests, model vs RTL,
+local CI, metrics with history, Claude Code actions, commits and ADRs, live from files on
+disk. [docs/lab.md](docs/lab.md).
 
 ## Getting started
 

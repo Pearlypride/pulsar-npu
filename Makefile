@@ -63,7 +63,7 @@ BOARD_DIR := $(ROOT)/fpga/qmtech_xc7a100t
 
 
 .PHONY: models bench latency
-.PHONY: help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
+.PHONY: lab lab-vendor help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
         test test-sw test-rtl synth ci clean distclean
 
 help: ## Show this help
@@ -137,6 +137,14 @@ synth: ## Yosys synthesis + resource report (SYNTH_TOP, SYNTH_TARGETS)
 	  --yosys $(YOSYS) --filelist $(SYNTH_FILELIST) --top $(SYNTH_TOP) \
 	  $(foreach p,$(SYNTH_PARAMS),--param $(p)) --jobs $(SYNTH_JOBS) \
 	  --out $(BUILD_DIR)/syn $(SYNTH_TARGETS)
+
+lab-vendor: ## Download Three.js (MIT, pinned) for the Lab's Chip 3D tab to work offline
+	mkdir -p $(ROOT)/sw/pulsar/lab/static/vendor
+	curl -fL -o $(ROOT)/sw/pulsar/lab/static/vendor/three.module.min.js \
+	  https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js
+
+lab: ## Lab tab: live view of builds, tests, CI, metrics, Claude Code actions (http://127.0.0.1:8770)
+	$(PYTHON) -m pulsar.lab.server --root $(ROOT)
 
 ci: spdx-check lint fmt-check test synth ## Everything CI runs, locally
 
