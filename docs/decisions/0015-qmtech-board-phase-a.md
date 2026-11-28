@@ -71,8 +71,13 @@ and MNIST is even 3 % faster with these tilings (45 523 vs 46 937 cycles).
 ### 4. Clock
 
 PLL (PLLE2_BASE) 50 MHz × 20 = 1 GHz VCO, core clock = 1000 / `PLL_DIV` MHz:
-**62.5 MHz** (`PLL_DIV = 16`), 11 % below the routed Fmax of N = 8 (*Results*). The
-timing model does not know the speed grade (section 1), hence the margin.
+**50 MHz** (`PLL_DIV = 20`). The routed Fmax of the same N = 8 netlist varied between
+runs: 69.4 and 70.2 MHz locally, **55.3 MHz in CI** (a different machine; the critical
+path there was 1.3 ns of logic and 16.8 ns of routing detours). 62.5 MHz, chosen first,
+failed in CI. Therefore `scripts/build_qmtech.sh` tries placement seeds until every
+clock reaches **1.1 × the clock** after routing and fails otherwise — a bitstream that
+misses timing is never produced silently; and the timing model does not know the speed
+grade (section 1), another reason for the margin.
 
 ### 5. Host link: UART loader
 
@@ -102,7 +107,7 @@ top, `scripts/build_qmtech.sh pulsar`:
 
 | quantity | N = 8 board top (default) |
 |---|---|
-| Fmax after routing | **69.4 MHz** (clock 62.5 MHz, hold-fix: no violations) |
+| Fmax after routing | **70.2 MHz** locally (seed 1), 55.3 MHz in one CI run; required ≥ 55 MHz for the 50 MHz clock; hold-fix: no violations |
 | critical path | DMA address generator (`pulsar_dma`, burst compare) → AR queue of `pulsar_axi_bram`, 14.4 ns; the post-processing unit, critical on ECP5 in stage 5 and on a first Artix-7 build, is off the critical path after the rounding-constant pipelining (latency unchanged at 6) |
 | DSP48E1 | 99 / 240 (41 %) |
 | RAMB36E1 | 78 / 135 (57 %) |
@@ -114,7 +119,7 @@ top, `scripts/build_qmtech.sh pulsar`:
 
 Predicted on the board (cycle-exact model with the block-RAM timing; checked against the
 RTL of the same board top in simulation): self-test network 3 956 cycles, MNIST 58 372
-cycles = 934 µs at 62.5 MHz, identical for every input image.
+cycles = 1.17 ms at 50 MHz, identical for every input image.
 
 ---
 
@@ -126,8 +131,8 @@ chipdb на кристалл, свой nextpnr в OSS CAD Suite, нет мост
 сами из исходников openFPGALoader), длинные каскады DSP не размещаются (ограничили цепочки
 до 4), заторы трассировки (убрали таблицу активации, уменьшили буферы). По ресурсам
 максимум — N = 12 (163–195 из 240 DSP48E1; N = 16 не помещается), но открытый роутер N = 12
-пока не разводит, поэтому штатная прошивка — N = 8 (99 DSP, 62,5 МГц при измеренной Fmax
-70,1 МГц). Сеть лежит в блочной памяти с таймингом ровно как у модели предсказателя, поэтому
+пока не разводит, поэтому штатная прошивка — N = 8 (99 DSP, 50 МГц; измеренная Fmax 55–70 МГц в зависимости
+от размещения, сборка требует запас 10 % и перебирает сиды). Сеть лежит в блочной памяти с таймингом ровно как у модели предсказателя, поэтому
 число тактов на плате должно совпасть с предсказанием до такта. Связь — UART 115200 и
 байтовый протокол; одни и те же последовательности команд гоняются в симуляции и на плате.
 Без платы проверено: вся обёртка платы в симуляции через UART (N = 8 и N = 12; выход и все

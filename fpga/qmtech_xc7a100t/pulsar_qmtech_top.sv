@@ -13,7 +13,7 @@
 //   uart_rx_i  E26  header U2 pin 8         uart_tx_o D26 header U2 pin 7
 
 module pulsar_qmtech_top #(
-    parameter int unsigned PLL_DIV = 16,  // core clock = 50 MHz * 20 / PLL_DIV = 62.5 MHz
+    parameter int unsigned PLL_DIV = 20,  // core clock = 50 MHz * 20 / PLL_DIV = 50 MHz
     parameter int unsigned BAUD = 115200,
     parameter int unsigned N = 8,  // N = 12 fits too (ADR-0015)
     parameter int unsigned AXI_DATA_W = 64,

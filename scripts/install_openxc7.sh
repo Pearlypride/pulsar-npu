@@ -29,7 +29,7 @@ fi
 PKGS=(boost-cpp "eigen=3.4.0" ninja pkg-config libuuid zlib libffi readline bison flex openjdk)
 if [ ! -x "$DEPS/bin/java" ]; then
   "$MM" create -y -q -p "$DEPS" -c conda-forge "${PKGS[@]}"
-elif ! grep -q "EIGEN_MAJOR_VERSION 4" "$DEPS/include/eigen3/Eigen/Version" 2>/dev/null; then
+elif ! ls "$DEPS"/conda-meta/eigen-3.4.0-*.json >/dev/null 2>&1; then
   "$MM" install -y -q -p "$DEPS" -c conda-forge "eigen=3.4.0"
 fi
 export CMAKE_PREFIX_PATH="$DEPS"

@@ -7,10 +7,11 @@
 #
 # Usage: scripts/build_qmtech.sh [pulsar|blink|bridge] [KEY=VALUE ...]
 #   pulsar (default): fpga/qmtech_xc7a100t/pulsar_qmtech_top.sv, parameters as KEY=VALUE
-#                     (PLL_DIV: core clock = 1000 MHz / PLL_DIV, BAUD, N, ...); blink: qmtech_blink_top.sv (bring-up);
+#                     (PLL_DIV: core clock = 1000 MHz / PLL_DIV, default 20 = 50 MHz; BAUD, N, ...); blink: qmtech_blink_top.sv (bring-up);
 #   bridge: openFPGALoader's spiOverJtag bridge for this package (SPI flash writes),
 #           sources fetched at OPENFPGALOADER_BRIDGE_SHA (scripts/versions.env).
-# Env: SEED (1), FREQ (target MHz for nextpnr, default the core clock), OUT (build/fpga/<tag>).
+# Env: SEEDS (P&R seeds to try, "1 2 3 4 5"), MARGIN (required Fmax / clock, 1.1),
+#      PLACER (heap), THREADS (4), OUT (build/fpga/<tag>).
 # Needs scripts/install_openxc7.sh (toolchain + chip database) and the OSS CAD Suite.
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -42,7 +43,7 @@ from run_yosys import read_filelist
 print("\n".join(str(f) for f in read_filelist(Path(sys.argv[1]))[0]))
 PY
 )
-    CLK=$(python3 -c "print(round(1000 / ${P[PLL_DIV]:-16}, 3))") ;;
+    CLK=$(python3 -c "print(round(1000 / ${P[PLL_DIV]:-20}, 3))") ;;
   blink)
     TOP=qmtech_blink_top
     SRCS=("$ROOT/fpga/common/pulsar_uart_rx.sv" "$ROOT/fpga/common/pulsar_uart_tx.sv"
@@ -83,13 +84,30 @@ DSPOPT=""
 "$YOSYS" -q -l "$OUT/yosys.log" -p "read_verilog -sv -defer ${SRCS[*]}; hierarchy -top $TOP$CHP; \
   $DSPOPT synth_xilinx -flatten -abc9 -arch xc7 -top $TOP; tee -q -o $OUT/stat.txt stat; write_json $OUT/$TOP.json"
 
-echo "[2/4] nextpnr-himbaechel ($PART, target ${FREQ:-$CLK} MHz)"
-"$NEXTPNR" --chipdb "$CHIPDB" --device "$PART" --json "$OUT/$TOP.json" \
-  -o "xdc=$XDC" -o "fasm=$OUT/$TOP.fasm" \
-  --freq "${FREQ:-$CLK}" --seed "${SEED:-1}" --timing-allow-fail \
-  --router router2 -o hold-fix --placer "${PLACER:-heap}" --placer-heap-timingweight 60 --threads "${THREADS:-4}" \
-  --report "$OUT/report.json" -l "$OUT/nextpnr.log" > /dev/null 2>&1 || {
-    tail -30 "$OUT/nextpnr.log"; exit 1; }
+# Place & route. The achieved Fmax depends a lot on the placement (55-69 MHz for the
+# same N = 8 netlist, ADR-0015), so seeds are tried until every clock reaches the
+# target with margin: --freq = MARGIN x clock (default 1.1). A bitstream that misses
+# timing is never produced silently.
+TARGET=$(python3 -c "print(round(${CLK} * ${MARGIN:-1.1}, 3))")
+ok=0
+for seed in ${SEEDS:-${SEED:-1} 2 3 4 5}; do
+  echo "[2/4] nextpnr-himbaechel ($PART, clock $CLK MHz, target $TARGET MHz, seed $seed)"
+  "$NEXTPNR" --chipdb "$CHIPDB" --device "$PART" --json "$OUT/$TOP.json" \
+    -o "xdc=$XDC" -o "fasm=$OUT/$TOP.fasm" \
+    --freq "$TARGET" --seed "$seed" --timing-allow-fail \
+    --router router2 -o hold-fix --placer "${PLACER:-heap}" --placer-heap-timingweight 60 \
+    --threads "${THREADS:-4}" --report "$OUT/report.json" -l "$OUT/nextpnr.log" \
+    > /dev/null 2>&1 || { tail -30 "$OUT/nextpnr.log"; exit 1; }
+  # timing after routing: every clock must PASS at the target
+  final=$(sed -n '/Routing complete/,$p' "$OUT/nextpnr.log" | grep "Max frequency for clock" || true)
+  echo "$final" | sed 's/^/      /'
+  if [ -n "$final" ] && ! echo "$final" | grep -q FAIL; then ok=1; break; fi
+done
+if [ $ok != 1 ]; then
+  echo "timing not met at $TARGET MHz with seeds ${SEEDS:-${SEED:-1} 2 3 4 5}: lower the clock" \
+       "(PLL_DIV) or MARGIN" >&2
+  exit 1
+fi
 
 echo "[3/4] fasm2frames"
 "$X7/venv/bin/fasm2frames" --part "$PART" --db-root "$PRJXRAY_DB_DIR/artix7" "$OUT/$TOP.fasm" > "$OUT/$TOP.frames"

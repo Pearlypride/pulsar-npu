@@ -30,15 +30,15 @@ class BoardSpec:
     mem_bytes: int
     mem: MemTiming          # timing of the board memory as seen by PULSAR
     align: int = 256        # compiler region alignment (small on-chip memory)
-    clock_mhz: float = 62.5  # core clock of the bitstream (PLL_DIV = 16, ADR-0015)
+    clock_mhz: float = 50.0  # core clock of the bitstream (PLL_DIV = 20, ADR-0015)
 
 
 # Phase A (ADR-0015). The memory is block RAM with the timing of
 # fpga/common/pulsar_axi_bram.sv (RD_LAT = B_LAT = 2); scratchpads are smaller than in the
 # KV260 configuration because block RAM is shared with it; no activation table.
 #
-# Default bitstream: N = 8, 64-bit memory of 256 KiB (99 DSP48E1). Routed with openXC7 at
-# 62.5 MHz (Fmax 70.1 MHz). Must match the defaults of pulsar_qmtech_top.sv.
+# Default bitstream: N = 8, 64-bit memory of 256 KiB (99 DSP48E1), 50 MHz (routed Fmax
+# 55-69 MHz depending on the placement, ADR-0015). Must match the defaults of pulsar_qmtech_top.sv.
 QMTECH_A = BoardSpec("qmtech_xc7a100t",
                      PulsarConfig(n=8, axi_w=64, wbuf_rows=512, abuf_rows=2048, acc_rows=512,
                                   act_lut=False),
