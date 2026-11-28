@@ -29,7 +29,7 @@ COUNTERS = ["cycles", "array_rows", "array_wait_data", "array_wait_drain", "arra
             "dma_busy", "dma_wait_sync", "insns", "prologue", "array_wait_data_steady"]
 
 # Must match the RTL parameters of pulsar_fetch / pulsar_top / pulsar_dma / pulsar_postproc.
-FETCH_BURST, PF_DEPTH, QDEPTH, MAX_BURST, PP_LATENCY = 8, 32, 8, 32, 5
+FETCH_BURST, PF_DEPTH, QDEPTH, MAX_BURST, PP_LATENCY = 8, 32, 8, 32, 6
 
 
 def _f(word: int, lsb: int, width: int) -> int:

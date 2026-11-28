@@ -46,6 +46,8 @@ against RTL runs.
 - MNIST, 1000 images measured in RTL (KV260, N = 16): 26 099 – 26 325 cycles (spread
   0.87 %), ideal 25 576, exhaustive bound **26 565 (1.009× the worst run)**, fast bound
   32 338 (1.23×); see [benchmarks/results/mnist_latency.md](../../benchmarks/results/mnist_latency.md).
+  Re-measured in stage 6 after the extra post-processing pipeline stage (latency 5 → 6):
+  26 106 – 26 326, ideal 25 583, exhaustive bound 26 572 (still 1.009×), fast 32 339.
 
 ## DDR bandwidth (the v2 metric)
 

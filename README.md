@@ -7,12 +7,12 @@ weight-stationary systolic array with on-chip scratchpads, a post-processing
 unit and a small ISA, plus everything around it — RTL, simulator, compiler and
 benchmarks — in one open repository.
 
-> Status: **Stage 5 — DDR, guaranteed latency, small boards.** A DDR model (row misses,
-> refresh) with several bursts in flight runs in RTL and in the compiler's predictor; the
-> compiler reports ideal latency and a guaranteed upper bound, and no RTL run exceeds it.
-> Batch-1 FC (LLM-like) uses 80 % of DDR bandwidth. A time-multiplexed requantization unit
-> lets the whole MNIST-CNN run on a Colorlight i9 (N = 8). Fmax/TOPS/W are estimates
-> ([results](benchmarks/results/efficiency.md)).
+> Status: **Stage 6 — board port, phase A (QMTECH XC7A100T).** PULSAR (N = 8 by default;
+> N = 12 fits but does not route yet with the open router) with 256 KiB of on-chip memory and a UART loader, built with the open openXC7 flow (no
+> Vivado); the board top is simulated through its UART pin and returns the golden output
+> with all 10 performance counters equal to the compiler's prediction. Bring-up guide:
+> [docs/board-bringup.md](docs/board-bringup.md) (RU); decisions: ADR-0015 / 0016. The
+> board itself has not been run yet.
 
 ## Goals
 
@@ -24,7 +24,7 @@ benchmarks — in one open repository.
 3. **Bit-exact verification**: every hardware block is checked bit-for-bit
    against a NumPy golden model; the compiler is checked against ONNX Runtime.
 4. **Portability**: vendor-neutral RTL that targets AMD/Xilinx and Lattice FPGAs
-   (board not chosen yet), later possibly ASIC.
+   (KV260 and QMTECH XC7A100T, Lattice ECP5 boards), later possibly ASIC.
 5. **Honest benchmarks**: every number is labelled *measured*, *estimate* or
    *cited* (see [benchmarks/README.md](benchmarks/README.md)).
 
@@ -72,7 +72,8 @@ Details: [docs/architecture.md](docs/architecture.md) · ISA draft: [docs/isa.md
 | 3     | Scratchpads, DMA, controller, post-proc; executes ISA programs           | done   |
 | 4     | Python compiler: quantized ONNX → PULSAR binary (MNIST-CNN, then ResNet-18) | done |
 | 5     | Cycle-accurate report (cycles, array utilization, memory traffic), power estimate | done |
-| 6     | `benchmarks/REPORT.md`: TOPS/W vs Jetson Orin Nano and Coral Edge TPU    | —      |
+| 6     | Board port: QMTECH XC7A100T with openXC7, UART loader, on-chip memory (phase A); DDR3 plan (phase B) | done (board not run yet) |
+| 7     | `benchmarks/REPORT.md`: TOPS/W vs Jetson Orin Nano and Coral Edge TPU (measured on a board) | —      |
 
 Each stage ends with green tests and a commit; the next stage does not start
 until the current one is covered by tests.
@@ -87,10 +88,12 @@ until the current one is covered by tests.
 │   ├── golden/       bit-exact NumPy reference models
 │   ├── isa/          encoder / decoder / assembler
 │   ├── compiler/     ONNX → PULSAR
-│   └── perf/         cycle / utilization / power reports
+│   ├── perf/         cycle / utilization / power reports
+│   └── board/        pulsar-board CLI (UART protocol, board sessions)
 ├── sw/tests/       pure-Python tests
 ├── syn/            Yosys synthesis + resource report
-├── fpga/           vendor-specific flows (Xilinx, Lattice) — later
+├── fpga/           board wrappers: common/ (UART loader, AXI BRAM), xilinx/, sim/,
+│                   qmtech_xc7a100t/ (top, XDC, filelists)
 ├── benchmarks/     models, scripts, REPORT.md (stage 6)
 ├── docs/           architecture, ISA, ADRs (EN + RU)
 ├── scripts/        tool installation / checks
@@ -119,6 +122,16 @@ source scripts/env.sh              # optional: tools + .venv in an interactive s
 ```
 
 The Makefile picks up `~/tools/oss-cad-suite` and `~/.local/bin` by itself.
+
+FPGA board (QMTECH XC7A100T, see [docs/board-bringup.md](docs/board-bringup.md)):
+
+```bash
+scripts/install_openxc7.sh            # openXC7 from source into ~/tools/openxc7, no sudo
+scripts/build_qmtech.sh pulsar        # bitstream (also: blink, bridge)
+scripts/flash_qmtech.sh sram build/fpga/pulsar/pulsar_qmtech_top.bit
+pulsar-board selftest                 # output + cycle counters vs prediction
+pulsar-board run mnist --image 0
+```
 Distribution packages are usually too old (cocotb 2.x needs Verilator ≥ 5.036).
 
 ## License

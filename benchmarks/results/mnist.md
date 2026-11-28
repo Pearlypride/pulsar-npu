@@ -31,14 +31,14 @@ the golden machine byte for byte.
 
 ## Latency (predicted statically, cycle-exact; KV260 configuration N = 16)
 
-Memory model: {'rd_latency': 8, 'rd_gap': 1, 'wr_gap': 1, 'b_latency': 4} (deterministic model, ADR-0011). Total: **26557 cycles** per image; useful MACs 1,568,640, issued (with channel padding) 3,262,464.
+Memory model: {'rd_latency': 8, 'rd_gap': 1, 'wr_gap': 1, 'b_latency': 4, 'row_miss': 0, 'row_bits': 11, 'banks': 4, 't_refi': 0, 't_rfc': 0, 'refresh_phase': 0, 'all_miss': False} (deterministic model, ADR-0011). Total: **24631 cycles** per image; useful MACs 1,568,640, issued (with channel padding) 3,262,464.
 
 | layer | shape | cycles | done at |
 |---|---|---|---|
-| /0/Conv | 28x28x1 -> 28x28x16, k3s1 | 8549 | 8549 |
-| /2/Conv | 28x28x16 -> 14x14x32, k3s2 | 5080 | 13629 |
-| /4/Conv | 14x14x32 -> 7x7x32, k3s2 | 2630 | 16259 |
-| /7/Gemm | 7x7x32 -> 1x1x64, k7s1 | 10101 | 26360 |
-| /9/Gemm | 1x1x64 -> 1x1x10, k1s1 | 196 | 26556 |
+| /0/Conv | 28x28x1 -> 28x28x16, k3s1 | 8294 | 8294 |
+| /2/Conv | 28x28x16 -> 14x14x32, k3s2 | 4745 | 13039 |
+| /4/Conv | 14x14x32 -> 7x7x32, k3s2 | 2473 | 15512 |
+| /7/Gemm | 7x7x32 -> 1x1x64, k7s1 | 8928 | 24440 |
+| /9/Gemm | 1x1x64 -> 1x1x10, k1s1 | 190 | 24630 |
 
 The RTL simulation measured exactly these numbers for every layer (sim/top `network_mnist`).

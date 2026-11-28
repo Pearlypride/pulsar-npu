@@ -10,12 +10,12 @@ Every run also matched the cycle-exact prediction for its refresh phase.
 
 | | cycles |
 |---|---|
-| measured min / max | 26099 / 26325 |
-| measured mean ± std | 26264.3 ± 35.1 |
-| spread (max − min) / min | 0.87 % |
-| predicted, ideal memory | 25576 |
-| **guaranteed bound**, exhaustive (all 1950 refresh phases, every row missing) | **26565** (1.009× worst measured) |
-| guaranteed bound, fast (one run of `MemTiming.wcet()`) | 32338 (1.228× worst measured) |
+| measured min / max | 26106 / 26326 |
+| measured mean ± std | 26269.0 ± 32.7 |
+| spread (max − min) / min | 0.84 % |
+| predicted, ideal memory | 25583 |
+| **guaranteed bound**, exhaustive (all 1950 refresh phases, every row missing) | **26572** (1.009× worst measured) |
+| guaranteed bound, fast (one run of `MemTiming.wcet()`) | 32339 (1.228× worst measured) |
 
 The only source of variation is the DDR refresh phase; the accelerator itself has no
 data-dependent timing. The bound is validated (no measured run exceeds it), not formally

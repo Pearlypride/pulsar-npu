@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 The PULSAR Authors
+#
+# Bitstreams for the QMTECH XC7A100T board with the open openXC7 flow (ADR-0015):
+# PULSAR (phase A), the bring-up design and the SPI-flash bridge. The toolchain is
+# built from source once and cached (key: install script + pinned versions).
+
+name: FPGA bitstreams
+
+on:
+  push:
+    branches: [main]
+    paths: [rtl/**, fpga/**, scripts/**, .github/workflows/fpga.yml]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  qmtech:
+    name: QMTECH XC7A100T (openXC7)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v7
+      - name: Load pinned tool versions
+        run: grep -E '^[A-Z_]+=' scripts/versions.env >> "$GITHUB_ENV"
+      - uses: YosysHQ/setup-oss-cad-suite@v4
+        with:
+          version: ${{ env.OSS_CAD_SUITE_VERSION }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Cache openXC7
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/tools/openxc7
+            ~/tools/openxc7-deps
+            ~/tools/bin/micromamba
+          key: openxc7-${{ runner.os }}-${{ hashFiles('scripts/install_openxc7.sh', 'scripts/versions.env') }}
+      - name: Build openXC7 (cache miss only)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: JOBS=4 scripts/install_openxc7.sh
+      - name: Bring-up bitstream (blink + UART echo)
+        run: YOSYS=$(command -v yosys) scripts/build_qmtech.sh blink
+      - name: SPI-flash bridge
+        run: YOSYS=$(command -v yosys) scripts/build_qmtech.sh bridge
+      - name: PULSAR bitstream
+        run: YOSYS=$(command -v yosys) THREADS=4 scripts/build_qmtech.sh pulsar
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## QMTECH XC7A100T bitstreams"
+            for d in build/fpga/*/; do
+              [ -f "$d/nextpnr.log" ] || continue
+              echo "### $(basename "$d")"
+              echo '```'
+              grep -E "Max frequency for clock" "$d/nextpnr.log" | tail -3
+              grep -E "^Info: +(DSP48E1|RAMB36E1|RAMB18E1|SLICE_LUTX|SLICE_FFX|CARRY4)[A-Z_]*: " "$d/nextpnr.log" | head -8
+              echo '```'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: qmtech-bitstreams
+          path: |
+            build/fpga/*/*.bit
+            build/fpga/*/nextpnr.log
+            build/fpga/*/report.json
+          if-no-files-found: error

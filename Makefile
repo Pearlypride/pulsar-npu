@@ -58,7 +58,8 @@ SYNTH_TARGETS  ?= xilinx xcup ecp5
 SYNTH_JOBS     ?= 3
 SYNTH_FILELIST ?= $(ROOT)/rtl/pulsar.f
 
-SV_SRCS := $(sort $(shell find $(ROOT)/rtl -type f \( -name '*.sv' -o -name '*.svh' \) 2>/dev/null))
+SV_SRCS := $(sort $(shell find $(ROOT)/rtl $(ROOT)/fpga -type f \( -name '*.sv' -o -name '*.svh' \) 2>/dev/null))
+BOARD_DIR := $(ROOT)/fpga/qmtech_xc7a100t
 
 
 .PHONY: models bench latency
@@ -79,7 +80,7 @@ check-tools: ## Report versions of required EDA / Python tools
 
 lint: lint-verible lint-verilator ## Lint all SystemVerilog (Verible + Verilator -Wall)
 
-lint-verible: ## Verible style/lint rules on rtl/
+lint-verible: ## Verible style/lint rules on rtl/ and fpga/
 ifeq ($(strip $(SV_SRCS)),)
 	@echo "lint-verible: no SystemVerilog sources under rtl/ yet - skipping"
 else
@@ -91,6 +92,9 @@ ifeq ($(strip $(SV_SRCS)),)
 	@echo "lint-verilator: no SystemVerilog sources under rtl/ yet - skipping"
 else
 	$(VERILATOR) --lint-only -Wall -Wno-MULTITOP -F $(SYNTH_FILELIST)
+	$(VERILATOR) --lint-only -Wall -F $(BOARD_DIR)/board_sim.f --top-module pulsar_qmtech_top
+	$(VERILATOR) --lint-only -Wall $(ROOT)/fpga/common/pulsar_uart_rx.sv \
+	  $(ROOT)/fpga/common/pulsar_uart_tx.sv $(BOARD_DIR)/qmtech_blink_top.sv
 endif
 
 fmt: ## Reformat all SystemVerilog in place

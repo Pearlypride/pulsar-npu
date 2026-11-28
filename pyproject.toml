@@ -24,12 +24,22 @@ dev = [
   "onnx>=1.16",
   "onnxruntime>=1.18",
   "sympy>=1.12",  # needed by onnxruntime.quantization preprocessing
+  "pyserial>=3.5",
 ]
 # Stage 4 (ONNX -> PULSAR compiler). Not needed before then.
 compiler = [
   "onnx>=1.16",
   "onnxruntime>=1.18",
 ]
+
+# Stage 6: host side of the FPGA board (pulsar-board CLI).
+board = [
+  "pyserial>=3.5",
+  "onnx>=1.16",
+]
+
+[project.scripts]
+pulsar-board = "pulsar.board.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["sw"]

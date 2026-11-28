@@ -22,9 +22,14 @@
 //   => steady-state tile period max(M, N) for M activation rows per tile.
 
 module pulsar_systolic_array #(
-    parameter int unsigned N     = 16,
-    parameter int unsigned IN_W  = 8,
-    parameter int unsigned ACC_W = 32
+    parameter int unsigned N         = 16,
+    parameter int unsigned IN_W      = 8,
+    parameter int unsigned ACC_W     = 32,
+    // > 0: the partial-sum path of each column passes through a kept hierarchy
+    // boundary every DSP_CHAIN rows, which limits the DSP cascade chains synthesis
+    // builds (nextpnr-xilinx cannot place 12-long PCOUT->PCIN chains, ADR-0015).
+    // No functional or timing change: the boundary is a wire.
+    parameter int unsigned DSP_CHAIN = 0
 ) (
     input  logic                    clk_i,
     input  logic                    rst_i,
@@ -114,6 +119,17 @@ module pulsar_systolic_array #(
   end
 
   for (genvar r = 0; r < N; r++) begin : g_row
+    logic [N*ACC_W-1:0] psum_in;  // flat: Yosys rejects 2-D packed arrays in generate
+    if (DSP_CHAIN > 0 && r > 0 && r % DSP_CHAIN == 0) begin : g_brk
+      pulsar_chain_break #(
+          .WIDTH(N * ACC_W)
+      ) u_brk (
+          .d_i(psum_v[r]),
+          .q_o(psum_in)
+      );
+    end else begin : g_thru
+      assign psum_in = psum_v[r];
+    end
     for (genvar c = 0; c < N; c++) begin : g_col
       pulsar_pe #(
           .IN_W (IN_W),
@@ -133,7 +149,7 @@ module pulsar_systolic_array #(
           .w_valid_o(w_valid_v[r+1][c]),
           .w_last_o (w_last_v[r+1][c]),
           .w_o      (w_v[r+1][c]),
-          .psum_i   (psum_v[r][c]),
+          .psum_i   (psum_in[c*ACC_W+:ACC_W]),
           .psum_o   (psum_v[r+1][c])
       );
     end

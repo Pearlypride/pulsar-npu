@@ -72,6 +72,14 @@ class MemTiming:
 KV260_DDR = MemTiming(rd_latency=32, rd_gap=1, wr_gap=1, b_latency=16, row_miss=8,
                       row_bits=11, banks=16, t_refi=1950, t_rfc=88)
 
+# QMTECH XC7A100T board, phase B (ADR-0016, not built yet): one x16 MT41K128M16JT-125
+# (2 Gb DDR3L, 8 banks, 2 KiB pages) behind LiteDRAM, accelerator at 100 MHz.
+# Datasheet values: tREFI 7.8 us = 780 cycles, tRFC 160 ns = 16 cycles, tRP + tRCD =
+# 27.5 ns = 3 cycles. ASSUMED (to be calibrated on the board): 24 cycles read latency
+# and 12 cycles write response through LiteDRAM's AXI port.
+QMTECH_DDR3 = MemTiming(rd_latency=24, rd_gap=1, wr_gap=1, b_latency=12, row_miss=3,
+                        row_bits=11, banks=8, t_refi=780, t_rfc=16)
+
 
 @dataclass
 class AxiMasterSignals:

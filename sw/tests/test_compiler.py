@@ -7,31 +7,13 @@ import numpy as np
 import pytest
 
 from pulsar.compiler.backend import compile_network
-from pulsar.compiler.ir import ConvLayer, Network, TensorSpec
 from pulsar.compiler.reference import network_reference
+from pulsar.compiler.testnets import SHAPES, random_net  # noqa: F401 (re-exported)
 from pulsar.config import PulsarConfig
 from pulsar.golden.machine import Machine
 from pulsar.isa.encoding import Queue, Sync, encode
 from pulsar.perf.axi_mem import MemTiming
 from pulsar.perf.cyclesim import simulate
-
-
-def random_net(rng, shapes, h=12, w=10, c=3):
-    """shapes: list of (c_out, k, stride, pad, func) ; 'fc' as k=None -> full-kernel conv."""
-    layers = []
-    x = TensorSpec("in", h, w, c, float(rng.uniform(0.01, 0.05)), int(rng.integers(-20, 20)))
-    for i, (co, k, s, p, func) in enumerate(shapes):
-        kh = x.h if k is None else k
-        kw = x.w if k is None else k
-        oh, ow = (x.h + 2 * p - kh) // s + 1, (x.w + 2 * p - kw) // s + 1
-        y = TensorSpec(f"t{i}", oh, ow, co, float(rng.uniform(0.02, 0.1)),
-                       -128 if func == "relu" else int(rng.integers(-10, 10)))
-        wt = rng.integers(-127, 128, (kh, kw, x.c, co))
-        ws = rng.uniform(0.5, 2.0, co) / (np.sqrt(kh * kw * x.c) * 127 * 4)
-        bias = rng.integers(-2000, 2000, co)
-        layers.append(ConvLayer(f"L{i}", x, y, wt, ws * (y.scale / x.scale) * 4, bias, s, p, func))
-        x = y
-    return Network("rand", layers)
 
 
 CFGS = {
@@ -40,8 +22,6 @@ CFGS = {
     "N8": PulsarConfig(n=8, axi_w=64, wbuf_rows=1024, abuf_rows=1024, acc_rows=256, pbuf_rows=48),
     "N4-narrow": PulsarConfig(n=4, axi_w=32, wbuf_rows=256, abuf_rows=96, acc_rows=32, pbuf_rows=12),
 }
-SHAPES = [(8, 3, 1, 1, "relu"), (12, 3, 2, 1, "relu"), (6, 1, 1, 0, "none"),
-          (16, 3, 2, 1, "relu"), (20, None, 1, 0, "relu"), (10, 1, 1, 0, "none")]
 
 
 @pytest.mark.parametrize("cfg_name", list(CFGS))

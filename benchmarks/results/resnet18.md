@@ -6,30 +6,30 @@ compiled as its own program for the KV260 configuration (N = 16), fed with ONNX
 Runtime's INT8 input for that layer and run on the bit-exact golden machine.
 MaxPool, residual Add and average pooling run on the host and are not counted.
 
-Cycles are **predicted statically** (cycle-exact model, memory model {'rd_latency': 8, 'rd_gap': 1, 'wr_gap': 1, 'b_latency': 4}); mismatches are **measured** against ONNX Runtime on 2 inputs. Peak = 256 MAC/cycle.
+Cycles are **predicted statically** (cycle-exact model, memory model {'rd_latency': 8, 'rd_gap': 1, 'wr_gap': 1, 'b_latency': 4, 'row_miss': 0, 'row_bits': 11, 'banks': 4, 't_refi': 0, 't_rfc': 0, 'refresh_phase': 0, 'all_miss': False}); mismatches are **measured** against ONNX Runtime on 2 inputs. Peak = 256 MAC/cycle.
 
 | layer | in → out | k/s | cycles | MAC/cycle | weights chunked | mismatched / elements |
 |---|---|---|---|---|---|---|
-| conv1 | 224x224x3 → 112x112x64 | 7/2 | 2,595,631 | 45.5 | yes | 2 / 1,605,632 |
-| conv1 | 56x56x64 → 56x56x64 | 3/1 | 473,691 | 244.1 | yes | 0 / 401,408 |
-| conv2 | 56x56x64 → 56x56x64 | 3/1 | 473,691 | 244.1 | yes | 1 / 401,408 |
-| conv1 | 56x56x64 → 56x56x64 | 3/1 | 473,691 | 244.1 | yes | 1 / 401,408 |
-| conv2 | 56x56x64 → 56x56x64 | 3/1 | 473,691 | 244.1 | yes | 0 / 401,408 |
-| downsample.0 | 56x56x64 → 28x28x128 | 1/2 | 40,980 | 156.7 | no | 0 / 200,704 |
-| conv1 | 56x56x64 → 28x28x128 | 3/2 | 279,132 | 207.1 | yes | 0 / 200,704 |
-| conv2 | 28x28x128 → 28x28x128 | 3/1 | 468,141 | 246.9 | yes | 1 / 200,704 |
-| conv1 | 28x28x128 → 28x28x128 | 3/1 | 468,141 | 246.9 | yes | 0 / 200,704 |
-| conv2 | 28x28x128 → 28x28x128 | 3/1 | 468,141 | 246.9 | yes | 0 / 200,704 |
-| downsample.0 | 28x28x128 → 14x14x256 | 1/2 | 35,097 | 183.0 | yes | 1 / 100,352 |
-| conv1 | 28x28x128 → 14x14x256 | 3/2 | 274,297 | 210.7 | yes | 0 / 100,352 |
-| conv2 | 14x14x256 → 14x14x256 | 3/1 | 474,304 | 243.7 | yes | 0 / 100,352 |
-| conv1 | 14x14x256 → 14x14x256 | 3/1 | 474,304 | 243.7 | yes | 0 / 100,352 |
-| conv2 | 14x14x256 → 14x14x256 | 3/1 | 474,304 | 243.7 | yes | 0 / 100,352 |
-| downsample.0 | 14x14x256 → 7x7x512 | 1/2 | 36,656 | 175.2 | yes | 0 / 50,176 |
-| conv1 | 14x14x256 → 7x7x512 | 3/2 | 342,565 | 168.7 | yes | 1 / 50,176 |
-| conv2 | 7x7x512 → 7x7x512 | 3/1 | 540,957 | 213.7 | yes | 0 / 50,176 |
-| conv1 | 7x7x512 → 7x7x512 | 3/1 | 540,957 | 213.7 | yes | 0 / 50,176 |
-| conv2 | 7x7x512 → 7x7x512 | 3/1 | 540,957 | 213.7 | yes | 0 / 50,176 |
-| fc | 1x1x512 → 1x1x1000 | 1/1 | 44,712 | 11.5 | yes | 0 / 2,000 |
+| conv1 | 224x224x3 → 112x112x64 | 7/2 | 2,538,887 | 46.5 | yes | 2 / 1,605,632 |
+| conv1 | 56x56x64 → 56x56x64 | 3/1 | 468,021 | 247.0 | yes | 0 / 401,408 |
+| conv2 | 56x56x64 → 56x56x64 | 3/1 | 468,021 | 247.0 | yes | 1 / 401,408 |
+| conv1 | 56x56x64 → 56x56x64 | 3/1 | 468,021 | 247.0 | yes | 1 / 401,408 |
+| conv2 | 56x56x64 → 56x56x64 | 3/1 | 468,021 | 247.0 | yes | 0 / 401,408 |
+| downsample.0 | 56x56x64 → 28x28x128 | 1/2 | 37,967 | 169.2 | no | 0 / 200,704 |
+| conv1 | 56x56x64 → 28x28x128 | 3/2 | 265,615 | 217.6 | yes | 0 / 200,704 |
+| conv2 | 28x28x128 → 28x28x128 | 3/1 | 465,382 | 248.4 | yes | 1 / 200,704 |
+| conv1 | 28x28x128 → 28x28x128 | 3/1 | 465,382 | 248.4 | yes | 0 / 200,704 |
+| conv2 | 28x28x128 → 28x28x128 | 3/1 | 465,382 | 248.4 | yes | 0 / 200,704 |
+| downsample.0 | 28x28x128 → 14x14x256 | 1/2 | 33,594 | 191.2 | yes | 1 / 100,352 |
+| conv1 | 28x28x128 → 14x14x256 | 3/2 | 263,183 | 219.6 | yes | 0 / 100,352 |
+| conv2 | 14x14x256 → 14x14x256 | 3/1 | 471,656 | 245.1 | yes | 0 / 100,352 |
+| conv1 | 14x14x256 → 14x14x256 | 3/1 | 471,656 | 245.1 | yes | 0 / 100,352 |
+| conv2 | 14x14x256 → 14x14x256 | 3/1 | 471,656 | 245.1 | yes | 0 / 100,352 |
+| downsample.0 | 14x14x256 → 7x7x512 | 1/2 | 34,172 | 187.9 | yes | 0 / 50,176 |
+| conv1 | 14x14x256 → 7x7x512 | 3/2 | 321,265 | 179.9 | yes | 1 / 50,176 |
+| conv2 | 7x7x512 → 7x7x512 | 3/1 | 514,773 | 224.6 | yes | 0 / 50,176 |
+| conv1 | 7x7x512 → 7x7x512 | 3/1 | 514,773 | 224.6 | yes | 0 / 50,176 |
+| conv2 | 7x7x512 → 7x7x512 | 3/1 | 514,773 | 224.6 | yes | 0 / 50,176 |
+| fc | 1x1x512 → 1x1x1000 | 1/1 | 38,643 | 13.2 | yes | 0 / 2,000 |
 
-Sum over the 21 layers: **9,994,040 cycles**, 1.81 GMAC, 181.5 MAC/cycle on average (70.9 % of peak).
+Sum over the 21 layers: **9,760,843 cycles**, 1.81 GMAC, 185.9 MAC/cycle on average (72.6 % of peak).

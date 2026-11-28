@@ -38,27 +38,27 @@
   ],
   "golden_machine_checked_images": 100,
   "predicted_cycles": {
-    "total": 26557,
+    "total": 24631,
     "layers": [
       {
         "layer": "/0/Conv",
-        "cycles": 8549
+        "cycles": 8294
       },
       {
         "layer": "/2/Conv",
-        "cycles": 5080
+        "cycles": 4745
       },
       {
         "layer": "/4/Conv",
-        "cycles": 2630
+        "cycles": 2473
       },
       {
         "layer": "/7/Gemm",
-        "cycles": 10101
+        "cycles": 8928
       },
       {
         "layer": "/9/Gemm",
-        "cycles": 196
+        "cycles": 190
       }
     ],
     "macs": 1568640,
@@ -71,7 +71,14 @@
       "rd_latency": 8,
       "rd_gap": 1,
       "wr_gap": 1,
-      "b_latency": 4
+      "b_latency": 4,
+      "row_miss": 0,
+      "row_bits": 11,
+      "banks": 4,
+      "t_refi": 0,
+      "t_rfc": 0,
+      "refresh_phase": 0,
+      "all_miss": false
     }
   }
 }

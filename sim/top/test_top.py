@@ -381,10 +381,7 @@ async def perf_conv(dut):
 async def network_random(dut):
     """Multi-layer random network compiled by the backend (weight streaming, several
     tiles, layer-to-layer prefetch); exact per-layer latency vs prediction."""
-    import sys
-    from pathlib import Path
-    sys.path.insert(0, str(Path(simlib.ROOT) / "sw" / "tests"))
-    from test_compiler import SHAPES, random_net
+    from pulsar.compiler.testnets import SHAPES, random_net
     tb = TopTB(dut)
     await tb.start(1 << 21)
     net = random_net(np.random.default_rng(5), SHAPES)
@@ -465,10 +462,7 @@ async def resnet_layers(dut):
 async def ddr_wcet(dut):
     """KV260 DDR model (refresh + row misses) at random refresh phases: the run must
     equal the phase-aligned prediction exactly and never exceed the latency bound."""
-    import sys
-    from pathlib import Path
-    sys.path.insert(0, str(Path(simlib.ROOT) / "sw" / "tests"))
-    from test_compiler import SHAPES, random_net
+    from pulsar.compiler.testnets import SHAPES, random_net
     from pulsar.perf.axi_mem import KV260_DDR
     tb = TopTB(dut)
     await tb.start(1 << 21, KV260_DDR)

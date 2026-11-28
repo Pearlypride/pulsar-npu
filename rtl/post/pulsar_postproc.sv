@@ -8,8 +8,9 @@
 //   S2  p = s * mult[c]                         (mult unsigned RQ_MULT_W bits)
 //   S3  r = (p + 2^(shift-1)) >>> shift         (round half up; shift 0: r = p)
 //   S4  y = clamp(r + zp[c], -128, 127); RELU: y = max(y, zp[c])
-//   S5  LUT: y = lut[y & 0xFF]                  (256-entry table, one copy per lane)
-// Fixed latency 5 cycles, no back-pressure. With LANES < N the unit is shared
+//   S5  LUT: y = lut[y & 0xFF]
+// (S2 has a second register after the multiply so DSP blocks can use M/P registers.)                  (256-entry table, one copy per lane)
+// Fixed latency 6 cycles, no back-pressure. With LANES < N the unit is shared
 // in time (ADR-0013): it processes one group of LANES channels per cycle, the group
 // index travels with the data and selects the channels' parameters.
 // Parameters must only change while no
@@ -52,7 +53,7 @@ module pulsar_postproc #(
     output logic [ LANES*8-1:0] out_row_o
 );
 
-  localparam int unsigned Stages = 5;
+  localparam int unsigned Stages = 6;
   localparam int unsigned ProdW  = 32 + RQ_MULT_W + 1;
   // Wide enough for the rounding constant 2^62 (shift <= 63) on top of the product.
   localparam int unsigned RndW   = 65;
@@ -103,38 +104,42 @@ module pulsar_postproc #(
   assign out_grp_o   = grp_q[Stages-1];
 
   for (genvar l = 0; l < LANES; l++) begin : g_lane
-    // Channel of this lane at each stage: group * LANES + l.
-    logic [$clog2(N)-1:0] c0, c1, c2, c3, c4;
+    // Channel of this lane at each stage: group * LANES + l. Stage registers:
+    // S1 sum (+ selected multiplier, rounding constant), S2 product, S3 product +
+    // rounding constant, S4 shifted, S5 clamped, S6 output. The rounding constant
+    // 2^(shift-1) is decoded in S1 and travels with the data, so no stage has the
+    // decode, the 65-bit add and the barrel shift in series (Artix-7 critical path). grp_q[k] is the group of the data in register S(k+1).
+    logic [$clog2(N)-1:0] c0, c3, c4, c5;
     if (Groups > 1) begin : g_sel
       assign c0 = $clog2(N)'(in_grp_i) * $clog2(N)'(LANES) + $clog2(N)'(l);
-      assign c1 = $clog2(N)'(grp_q[0]) * $clog2(N)'(LANES) + $clog2(N)'(l);
-      assign c2 = $clog2(N)'(grp_q[1]) * $clog2(N)'(LANES) + $clog2(N)'(l);
       assign c3 = $clog2(N)'(grp_q[2]) * $clog2(N)'(LANES) + $clog2(N)'(l);
       assign c4 = $clog2(N)'(grp_q[3]) * $clog2(N)'(LANES) + $clog2(N)'(l);
+      assign c5 = $clog2(N)'(grp_q[4]) * $clog2(N)'(LANES) + $clog2(N)'(l);
     end else begin : g_fix
-      assign {c0, c1, c2, c3, c4} = {5{$clog2(N)'(l)}};
+      assign {c0, c3, c4, c5} = {4{$clog2(N)'(l)}};
     end
 
     logic signed [31:0] bias_l;
-    logic [RQ_MULT_W-1:0] mult_l;
-    logic [5:0] shift_l;
+    logic [RQ_MULT_W-1:0] mult_l, mult_r;  // mult_r: selected one stage early (timing)
+    logic [5:0] shift_l, shift_s1;
     logic signed [7:0] zp_l;
     logic [1:0] func_l, func_o;
     assign bias_l  = bias_q[c0*32+:32];
-    assign mult_l  = mult_q[c1*RQ_MULT_W+:RQ_MULT_W];
-    assign shift_l = shift_q[c2*6+:6];
-    assign zp_l    = zp_q[c3*8+:8];
-    assign func_l  = func_q[c3*2+:2];
-    assign func_o  = func_q[c4*2+:2];
+    assign mult_l  = mult_q[c0*RQ_MULT_W+:RQ_MULT_W];
+    assign shift_l = shift_q[c3*6+:6];
+    assign shift_s1 = shift_q[c0*6+:6];
+    assign zp_l    = zp_q[c4*8+:8];
+    assign func_l  = func_q[c4*2+:2];
+    assign func_o  = func_q[c5*2+:2];
 
-    // S1..S4 datapath (no reset).
+    // S1..S5 datapath (no reset).
     logic signed [31:0] sum_q;
     logic signed [ProdW-1:0] prod_q;
-    logic signed [RndW-1:0] rnd, shr_q;
+    logic signed [RndW-1:0] rnd, rnd1_q, rnd2_q, prod2_q, shr_q;
     logic signed [RndW:0] biased;
     logic signed [7:0] y_sat, y_q, out_q;
 
-    assign rnd = (shift_l == 6'd0) ? '0 : (RndW'(1) <<< (shift_l - 6'd1));
+    assign rnd = (shift_s1 == 6'd0) ? '0 : (RndW'(1) <<< (shift_s1 - 6'd1));
     assign biased = (RndW + 1)'(shr_q) + (RndW + 1)'(zp_l);
 
     always_comb begin
@@ -145,10 +150,14 @@ module pulsar_postproc #(
     end
 
     always_ff @(posedge clk_i) begin
-      sum_q  <= $signed(in_acc_i[l*32+:32]) + bias_l;
-      prod_q <= ProdW'(sum_q) * ProdW'($signed({1'b0, mult_l}));
-      shr_q  <= (RndW'(prod_q) + rnd) >>> shift_l;
-      y_q    <= y_sat;
+      sum_q   <= $signed(in_acc_i[l*32+:32]) + bias_l;
+      mult_r  <= mult_l;
+      rnd1_q  <= rnd;
+      prod_q  <= ProdW'(sum_q) * ProdW'($signed({1'b0, mult_r}));
+      rnd2_q  <= rnd1_q;
+      prod2_q <= RndW'(prod_q) + rnd2_q;
+      shr_q   <= prod2_q >>> shift_l;
+      y_q     <= y_sat;
     end
 
     if (HAS_LUT) begin : g_lut
@@ -165,6 +174,8 @@ module pulsar_postproc #(
       );
       always_ff @(posedge clk_i) out_q <= (func_o == pulsar_isa_pkg::FuncLut) ? lut_out : y_q;
     end else begin : g_nolut
+      logic unused_func;
+      assign unused_func = &{1'b0, func_o};
       always_ff @(posedge clk_i) out_q <= y_q;
     end
 

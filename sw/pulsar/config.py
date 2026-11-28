@@ -26,6 +26,7 @@ class PulsarConfig:
     dma_outstanding: int = 4  # DMA bursts in flight per direction (ADR-0012)
     rq_lanes: int = 0        # requantization lanes; 0 = N (one per channel), else shared
                              # time-multiplexed unit with rq_lanes lanes (ADR-0013)
+    act_lut: bool = True     # activation table (FUNC_LUT) present in post-processing
 
     def __post_init__(self) -> None:
         if self.axi_w & (self.axi_w - 1) or self.axi_w < self.n * IN_W:
@@ -54,4 +55,5 @@ class PulsarConfig:
         return {"N": self.n, "AXI_DATA_W": self.axi_w, "WBUF_ROWS": self.wbuf_rows,
                 "ABUF_ROWS": self.abuf_rows, "ACC_ROWS": self.acc_rows,
                 "PBUF_ROWS": self.pbuf_rows, "DMA_MAX_OUT": self.dma_outstanding,
-                "RQ_LANES": self.rq_lanes or self.n}
+                "RQ_LANES": self.rq_lanes or self.n,
+                **({} if self.act_lut else {"ACT_LUT": 0})}

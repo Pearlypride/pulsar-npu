@@ -23,8 +23,8 @@ Measured reference on ECP5 (nextpnr, out-of-context, -6 speed grade, i9 configur
 
 | workload | GMAC | cycles (ideal mem) | cycles (DDR model) | effective TOPS @250 MHz (DDR) | energy / inference, µJ (opt – pess) | of it DRAM | TOPS/W (opt – pess) |
 |---|---|---|---|---|---|---|---|
-| MNIST-CNN | 0.0016 | 24,624 | 26,104 | 0.030 | 54.0 – 142.2 | 54 – 41 % | 0.06 – 0.02 |
-| ResNet-18 convolutions (21 layers, sum) | 1.8141 | 9,759,781 | 9,928,464 | 0.091 | 24343.7 – 72190.8 | 30 – 20 % | 0.15 – 0.05 |
+| MNIST-CNN | 0.0016 | 24,631 | 26,111 | 0.030 | 54.0 – 142.2 | 54 – 41 % | 0.06 – 0.02 |
+| ResNet-18 convolutions (21 layers, sum) | 1.8141 | 9,760,843 | 9,928,840 | 0.091 | 24343.7 – 72190.8 | 30 – 20 % | 0.15 – 0.05 |
 
 TOPS/W here = useful operations (2 per MAC) / estimated **dynamic** energy of the
 accelerator and its DRAM traffic; it is independent of the clock. Static power, the

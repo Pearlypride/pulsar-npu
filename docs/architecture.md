@@ -143,6 +143,9 @@ outstanding bursts.
 | 16-bit requantization multiplier (halves the 66 post-processing DSPs at N = 16) | 5 |
 | GEMV / batch-1 mode for FC and transformer layers (M = 1 is weight-ingest bound, ADR-0004); needed for v2 | 5 |
 | Two INT8 multiplies per DSP48E2 (shared-operand packing, AMD WP487) to halve DSP use | 5 |
+| AWS F2 (VU47P) port: cloud FPGA run of the same RTL (deferred from stage 6) | 7+ |
+| DDR3 on the QMTECH board via LiteDRAM, calibrated memory model (phase B, ADR-0016) | 6B |
+| DSP cascades for the array columns (PCOUT→PCIN) once nextpnr-xilinx can place 12-long chains (ADR-0015) | 6B |
 
 ## Prior art
 

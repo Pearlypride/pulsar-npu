@@ -3,8 +3,8 @@
     {
       "name": "MNIST-CNN",
       "macs": 1568640,
-      "cycles_ideal": 24624,
-      "cycles_ddr": 26104,
+      "cycles_ideal": 24631,
+      "cycles_ddr": 26111,
       "stats": {
         "macs": 3262464,
         "rows": 12744,
@@ -30,8 +30,8 @@
     {
       "name": "ResNet-18 convolutions (21 layers, sum)",
       "macs": 1814073344,
-      "cycles_ideal": 9759781,
-      "cycles_ddr": 9928464,
+      "cycles_ideal": 9760843,
+      "cycles_ddr": 9928840,
       "energy_uj": {
         "optimistic": 24343.726336159998,
         "pessimistic": 72190.79813440001

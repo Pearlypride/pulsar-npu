@@ -1,14 +1,14 @@
 {
   "runs": 1000,
-  "min": 26099,
-  "max": 26325,
-  "mean": 26264.319,
-  "std": 35.08024000773084,
-  "spread_pct": 0.8659335606728227,
-  "ideal": 25576,
-  "bound_exhaustive": 26565,
-  "bound_fast": 32338,
-  "worst_phase": 1317,
+  "min": 26106,
+  "max": 26326,
+  "mean": 26268.996,
+  "std": 32.72515827310848,
+  "spread_pct": 0.8427181490845016,
+  "ideal": 25583,
+  "bound_exhaustive": 26572,
+  "bound_fast": 32339,
+  "worst_phase": 1311,
   "timing": {
     "rd_latency": 32,
     "rd_gap": 1,
@@ -22,6 +22,6 @@
     "refresh_phase": 0,
     "all_miss": false
   },
-  "pessimism_exhaustive": 1.009116809116809,
-  "pessimism_fast": 1.2284140550807217
+  "pessimism_exhaustive": 1.0093443743827395,
+  "pessimism_fast": 1.2284053787130593
 }

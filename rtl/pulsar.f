@@ -8,6 +8,7 @@
 common/pulsar_isa_pkg.sv
 common/pulsar_delay.sv
 common/pulsar_sram_1r1w.sv
+common/pulsar_chain_break.sv
 common/pulsar_fifo.sv
 pe/pulsar_pe.sv
 array/pulsar_systolic_array.sv

@@ -31,6 +31,8 @@ module pulsar_compute #(
     parameter int unsigned ACC_ROWS = 1024,
     parameter int unsigned PBUF_ROWS = 192,
     parameter int unsigned RQ_LANES = N,  // post-processing lanes (ADR-0013)
+    parameter int unsigned DSP_CHAIN = 0,  // DSP cascade chain limit (array, ADR-0015)
+    parameter bit ACT_LUT = 1'b1,  // activation table present (FUNC_LUT)
     localparam int unsigned WbAw = $clog2(WBUF_ROWS),
     localparam int unsigned AbAw = $clog2(ABUF_ROWS),
     localparam int unsigned AccAw = $clog2(ACC_ROWS),
@@ -320,9 +322,10 @@ module pulsar_compute #(
   end
 
   pulsar_systolic_array #(
-      .N    (N),
-      .IN_W (8),
-      .ACC_W(32)
+      .N        (N),
+      .IN_W     (8),
+      .ACC_W    (32),
+      .DSP_CHAIN(DSP_CHAIN)
   ) u_array (
       .clk_i,
       .rst_i,
@@ -497,10 +500,11 @@ module pulsar_compute #(
   end
 
   pulsar_postproc #(
-      .N    (N),
-      .LANES(RQ_LANES),
-      .TAG_W(AccAw),
-      .LUT_W(AXI_DATA_W)
+      .N      (N),
+      .LANES  (RQ_LANES),
+      .TAG_W  (AccAw),
+      .LUT_W  (AXI_DATA_W),
+      .HAS_LUT(ACT_LUT)
   ) u_post (
       .clk_i,
       .rst_i,

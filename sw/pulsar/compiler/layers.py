@@ -39,15 +39,17 @@ _FUNCS = {"none": FUNC_NONE, "relu": FUNC_RELU, "lut": FUNC_LUT}
 # ----------------------------------------------------------------------------- DRAM image
 @dataclass
 class DramImage:
-    """Bump allocator over a byte array; regions are 4 KiB aligned."""
+    """Bump allocator over a byte array; regions are ``align``-byte aligned."""
     size: int = 1 << 20
+    align: int = 4096              # region alignment (any multiple of the AXI beat works)
     data: np.ndarray = field(init=False)
     top: int = 0
 
     def __post_init__(self) -> None:
         self.data = np.zeros(self.size, np.uint8)
 
-    def alloc(self, nbytes: int, align: int = 4096) -> int:
+    def alloc(self, nbytes: int, align: int | None = None) -> int:
+        align = align or self.align
         addr = -(-self.top // align) * align
         if addr + nbytes > self.size:
             raise MemoryError(f"DRAM image too small: need {addr + nbytes} bytes")

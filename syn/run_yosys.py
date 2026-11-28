@@ -61,7 +61,8 @@ COLUMNS = [*RESOURCE_CLASSES, "other", "total"]
 
 
 def read_filelist(path: Path) -> tuple[list[Path], list[Path]]:
-    """Parse a simple .f filelist: one source per line, +incdir+<dir>, // comments."""
+    """Parse a simple .f filelist: one source per line, +incdir+<dir>, // comments,
+    -F <file> (nested filelist, relative to this one)."""
     files: list[Path] = []
     incdirs: list[Path] = []
     base = path.parent
@@ -69,7 +70,11 @@ def read_filelist(path: Path) -> tuple[list[Path], list[Path]]:
         line = raw.split("//", 1)[0].strip()
         if not line:
             continue
-        if line.startswith("+incdir+"):
+        if line.startswith(("-F ", "-f ")):
+            f, i = read_filelist((base / line[3:].strip()).resolve())
+            files += f
+            incdirs += i
+        elif line.startswith("+incdir+"):
             incdirs += [(base / d).resolve() for d in line[len("+incdir+"):].split("+") if d]
         else:
             files.append((base / line).resolve())

@@ -23,7 +23,9 @@ never deleted — a reversed decision gets a new ADR with status *Superseded by*
 | 0012 | [DDR model, bursts in flight, guaranteed latency bound](0012-ddr-model-and-wcet.md) | Accepted |
 | 0013 | [Time-multiplexed requantization and width tiling](0013-shared-requantization.md) | Accepted |
 | 0014 | [How Fmax, TOPS and TOPS/W are estimated](0014-fmax-and-power-estimates.md) | Accepted |
+| 0015 | [QMTECH XC7A100T, phase A: open toolchain, on-chip memory, UART loader](0015-qmtech-board-phase-a.md) | Accepted |
+| 0016 | [DDR3 on the QMTECH board (phase B): LiteDRAM plan and timing model](0016-qmtech-ddr3-phase-b.md) | Proposed |
 
 Candidates (not written yet): GEMV / batch-1 mode and INT8 packing in DSP48E2 (stage 5),
 16-bit requantization multiplier, accumulate across K tiles inside the array (energy),
-Vivado timing closure on the control paths (stage 6).
+Vivado timing closure on the control paths.

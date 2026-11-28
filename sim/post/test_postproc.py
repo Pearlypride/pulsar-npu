@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 The PULSAR Authors
 
-"""pulsar_postproc vs pulsar.golden.postproc.requant (bit-exact, fixed latency 5).
+"""pulsar_postproc vs pulsar.golden.postproc.requant (bit-exact, fixed latency 6).
 
 cocotb tests:
   random_rows      random accumulators/parameters per lane incl. INT32 extremes, all funcs
@@ -18,7 +18,7 @@ from cocotb.triggers import FallingEdge, RisingEdge
 import simlib
 from pulsar.golden.postproc import requant
 
-LATENCY = 5
+LATENCY = 6
 
 
 def pack(vals, w):

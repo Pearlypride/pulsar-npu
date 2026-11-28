@@ -10,6 +10,16 @@
     "BRAM18": 270,
     "source": "AMD DS180 (7 Series FPGAs Overview), XC7A100T row: 63,400 LUTs, 126,800 FFs, 240 DSP48E1, 135 x 36Kb BRAM"
   },
+  "qmtech_xc7a100t": {
+    "name": "QMTECH XC7A100T DDR3 core board",
+    "device": "XC7A100T-2FGG676I",
+    "target": "xilinx",
+    "LUT": 63400,
+    "FF": 126800,
+    "DSP": 240,
+    "BRAM18": 270,
+    "source": "AMD DS180 (7 Series FPGAs Overview), XC7A100T row (same die as the Arty A7-100T); board: ChinaQMTECH QMTECH_XC7A75T_100T_200T core-board repository (manual names the -1FGG676C part, the board in hand is -2FGG676I)"
+  },
   "ecp5_85f": {
     "name": "ECP5-85F",
     "device": "LFE5U-85F",

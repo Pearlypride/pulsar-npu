@@ -20,11 +20,14 @@ BUILD_ROOT = ROOT / "build" / "sim"
 
 # --------------------------------------------------------------------------- pytest side
 def rtl_sources(filelist: Path = FILELIST) -> list[Path]:
-    """Sources listed in a Verilator-style .f file (// comments, relative paths)."""
+    """Sources listed in a Verilator-style .f file (// comments, relative paths,
+    -F <nested filelist>)."""
     out = []
     for raw in filelist.read_text().splitlines():
         line = raw.split("//", 1)[0].strip()
-        if line and not line.startswith("+"):
+        if line.startswith(("-F ", "-f ")):
+            out += rtl_sources((filelist.parent / line[3:].strip()).resolve())
+        elif line and not line.startswith("+"):
             out.append((filelist.parent / line).resolve())
     return out
 
@@ -37,7 +40,8 @@ def get_seed() -> int:
 
 def run(toplevel: str, test_module: str, parameters: dict[str, int], *,
         block: str, extra_env: dict[str, str] | None = None,
-        testcase: str | list[str] | None = None) -> None:
+        testcase: str | list[str] | None = None, filelist: Path = FILELIST,
+        plusargs: list[str] | None = None) -> None:
     """Build ``toplevel`` with ``parameters`` and run cocotb tests from ``test_module``.
 
     Every parameter is also exported as ``PULSAR_P_<NAME>`` so the cocotb module
@@ -57,7 +61,7 @@ def run(toplevel: str, test_module: str, parameters: dict[str, int], *,
 
     runner = cocotb_runner.get_runner("verilator")
     runner.build(
-        sources=rtl_sources(),
+        sources=rtl_sources(filelist),
         hdl_toplevel=toplevel,
         parameters=parameters,
         build_dir=build_dir,
@@ -73,7 +77,8 @@ def run(toplevel: str, test_module: str, parameters: dict[str, int], *,
         extra_env=env,
         seed=seed,
         testcase=testcase,
-        plusargs=["+verilator+rand+reset+2", f"+verilator+seed+{seed % (2**31 - 1) + 1}"],
+        plusargs=["+verilator+rand+reset+2", f"+verilator+seed+{seed % (2**31 - 1) + 1}",
+                  *(plusargs or [])],
     )
 
 

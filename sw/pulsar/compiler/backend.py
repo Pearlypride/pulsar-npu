@@ -125,9 +125,10 @@ class CompiledModel:
 class WsConvBackend:
     """Lowers ConvLayers with the weight-stationary array (the only backend today)."""
 
-    def __init__(self, cfg: PulsarConfig, dram_size: int = 1 << 24):
+    def __init__(self, cfg: PulsarConfig, dram_size: int = 1 << 24, align: int = 4096):
         self.cfg = cfg
         self.dram_size = dram_size
+        self.align = max(align, cfg.beat_bytes)
         n = cfg.n
         self.w_half = cfg.wbuf_rows // 2
         self.a_half = cfg.abuf_rows // 2
@@ -211,8 +212,11 @@ class WsConvBackend:
     # ---------------------------------------------------------------- lowering
     def compile(self, net: Network) -> CompiledModel:
         net.check()
+        if not self.cfg.act_lut and any(L.func == "lut" for L in net.layers):
+            raise NotImplementedError("network uses a table activation, this configuration "
+                                      "has no activation table (act_lut=False)")
         cfg, n, bb = self.cfg, self.cfg.n, self.cfg.beat_bytes
-        img = DramImage(self.dram_size)
+        img = DramImage(self.dram_size, align=self.align)
         bufs = [TensorBuf(L.x, L.pad) for L in net.layers] + [TensorBuf(net.output, 0)]
         for b in bufs:
             self._alloc_tensor(img, b)
@@ -366,5 +370,6 @@ class WsConvBackend:
                              {"macs": macs, "macs_issued": issued, "insns": len(prog)})
 
 
-def compile_network(net: Network, cfg: PulsarConfig, dram_size: int = 1 << 24) -> CompiledModel:
-    return WsConvBackend(cfg, dram_size).compile(net)
+def compile_network(net: Network, cfg: PulsarConfig, dram_size: int = 1 << 24,
+                    align: int = 4096) -> CompiledModel:
+    return WsConvBackend(cfg, dram_size, align).compile(net)
