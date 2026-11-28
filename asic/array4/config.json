@@ -1,0 +1,14 @@
+{
+  "DESIGN_NAME": "pulsar_systolic_array",
+  "VERILOG_FILES": [
+    "dir::../../rtl/common/pulsar_delay.sv",
+    "dir::../../rtl/common/pulsar_chain_break.sv",
+    "dir::../../rtl/pe/pulsar_pe.sv",
+    "dir::../../rtl/array/pulsar_systolic_array.sv"
+  ],
+  "SYNTH_PARAMETERS": ["N=4"],
+  "CLOCK_PORT": "clk_i",
+  "CLOCK_PERIOD": 20,
+  "FP_CORE_UTIL": 45,
+  "PL_TARGET_DENSITY_PCT": 55
+}

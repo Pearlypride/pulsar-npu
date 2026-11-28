@@ -80,6 +80,7 @@ RTL, симулятор, компилятор и бенчмарки в одно�
 │                   xilinx/, sim/, qmtech_xc7a100t/ (top, XDC, списки файлов),
 │                   litedram/ (генератор ядра DDR3 LiteDRAM, фаза B)
 ├── benchmarks/     модели, скрипты, results/ (MNIST, ResNet-18, джиттер), REPORT.md
+├── asic/           конфигурации OpenLane 2 (sky130), asic/run.sh (docs/asic.ru.md)
 ├── docs/           архитектура, ISA, ADR (EN + RU)
 ├── scripts/        установка / проверка инструментов
 └── .github/        CI

@@ -1,0 +1,28 @@
+{
+  "DESIGN_NAME": "pulsar_top",
+  "VERILOG_FILES": [
+    "dir::../../rtl/common/pulsar_isa_pkg.sv",
+    "dir::../../rtl/common/pulsar_delay.sv",
+    "dir::../../rtl/common/pulsar_sram_1r1w.sv",
+    "dir::../../rtl/common/pulsar_chain_break.sv",
+    "dir::../../rtl/common/pulsar_fifo.sv",
+    "dir::../../rtl/pe/pulsar_pe.sv",
+    "dir::../../rtl/array/pulsar_systolic_array.sv",
+    "dir::../../rtl/post/pulsar_lut_lane.sv",
+    "dir::../../rtl/post/pulsar_postproc.sv",
+    "dir::../../rtl/dma/pulsar_dma.sv",
+    "dir::../../rtl/dma/pulsar_axi_rd_arb.sv",
+    "dir::../../rtl/dma/pulsar_dma_queue.sv",
+    "dir::../../rtl/ctrl/pulsar_sem.sv",
+    "dir::../../rtl/ctrl/pulsar_fetch.sv",
+    "dir::../../rtl/ctrl/pulsar_compute.sv",
+    "dir::../../rtl/ctrl/pulsar_csr.sv",
+    "dir::../../rtl/top/pulsar_top.sv"
+  ],
+  "SYNTH_PARAMETERS": ["N=4", "AXI_DATA_W=32", "WBUF_ROWS=16", "ABUF_ROWS=32", "ACC_ROWS=16",
+                       "PBUF_ROWS=12", "QDEPTH=4", "RQ_LANES=1", "ACT_LUT=0"],
+  "CLOCK_PORT": "clk_i",
+  "CLOCK_PERIOD": 20,
+  "FP_CORE_UTIL": 40,
+  "PL_TARGET_DENSITY_PCT": 50
+}

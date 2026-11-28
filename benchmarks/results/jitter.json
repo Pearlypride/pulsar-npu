@@ -1112,6 +1112,24 @@
    302,
    302
   ],
+  "kv260": {
+   "n": 16,
+   "mhz": 250.0,
+   "ideal": 25583,
+   "bound": 32339,
+   "phases": [
+    0,
+    487,
+    975,
+    1462
+   ],
+   "ddr": [
+    26111,
+    26239,
+    26070,
+    26280
+   ]
+  },
   "series": {
    "CPU (ONNX Runtime, measured)": {
     "stats": {
@@ -1225,7 +1243,7 @@
      }
     }
    },
-   "PULSAR (simulated: cycle-exact model with LiteDRAM)": {
+   "PULSAR, QMTECH phase B: N = 8, 50 MHz (simulated, cycle-exact with LiteDRAM)": {
     "stats": {
      "n": 10000,
      "min": 1.2158200000000001,
@@ -1271,6 +1289,24 @@
    0,
    0
   ],
+  "kv260": {
+   "n": 16,
+   "mhz": 250.0,
+   "ideal": 10122334,
+   "bound": 10986645,
+   "phases": [
+    0,
+    487,
+    975,
+    1462
+   ],
+   "ddr": [
+    10213908,
+    10214005,
+    10213517,
+    10213030
+   ]
+  },
   "series": {
    "CPU (ONNX Runtime, measured)": {
     "stats": {
@@ -1384,7 +1420,7 @@
      }
     }
    },
-   "PULSAR (simulated: cycle-exact model with LiteDRAM)": {
+   "PULSAR, QMTECH phase B: N = 8, 50 MHz (simulated, cycle-exact with LiteDRAM)": {
     "stats": {
      "n": 10000,
      "min": 654.84654,

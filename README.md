@@ -104,6 +104,7 @@ until the current one is covered by tests.
 │                   xilinx/, sim/, qmtech_xc7a100t/ (tops, XDC, filelists),
 │                   litedram/ (LiteDRAM DDR3 core generator, phase B)
 ├── benchmarks/     models, scripts, results/ (MNIST, ResNet-18, jitter), REPORT.md
+├── asic/           OpenLane 2 configs (sky130), asic/run.sh (docs/asic.md)
 ├── docs/           architecture, ISA, ADRs (EN + RU)
 ├── scripts/        tool installation / checks
 └── .github/        CI
