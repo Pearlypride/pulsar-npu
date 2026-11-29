@@ -29,7 +29,8 @@ module pulsar_systolic_array #(
     // boundary every DSP_CHAIN rows, which limits the DSP cascade chains synthesis
     // builds (nextpnr-xilinx cannot place 12-long PCOUT->PCIN chains, ADR-0015).
     // No functional or timing change: the boundary is a wire.
-    parameter int unsigned DSP_CHAIN = 0
+    parameter int unsigned DSP_CHAIN = 0,
+    parameter bit          USE_DSP   = 1'b0  // PE multiply-add forced into DSP slices (Vivado)
 ) (
     input  logic                    clk_i,
     input  logic                    rst_i,
@@ -132,8 +133,9 @@ module pulsar_systolic_array #(
     end
     for (genvar c = 0; c < N; c++) begin : g_col
       pulsar_pe #(
-          .IN_W (IN_W),
-          .ACC_W(ACC_W)
+          .IN_W   (IN_W),
+          .ACC_W  (ACC_W),
+          .USE_DSP(USE_DSP)
       ) u_pe (
           .clk_i,
           .rst_i,

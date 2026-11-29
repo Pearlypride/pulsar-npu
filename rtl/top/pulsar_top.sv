@@ -25,6 +25,7 @@ module pulsar_top #(
     parameter int unsigned DMA_MAX_OUT = 4,  // DMA bursts in flight per direction
     parameter int unsigned RQ_LANES = N,  // requantization lanes (N: one per channel)
     parameter int unsigned DSP_CHAIN = 0,  // > 0: limit DSP cascade chains (ADR-0015)
+    parameter bit USE_DSP = 1'b0,  // 1: PE multiply-add forced into DSP slices (Vivado)
     parameter bit ACT_LUT = 1'b1  // 0: no activation table (FUNC_LUT unsupported, ADR-0015)
 ) (
     input  logic                    clk_i,
@@ -261,6 +262,7 @@ module pulsar_top #(
   logic [15:0] ob_raddr;
   logic [N*8-1:0] ob_rdata;
   logic d_ar_valid, d_ar_ready, d_r_valid, d_r_ready;
+  logic d_aw_valid, d_w_valid, m_ar_valid;
   logic [AXI_ADDR_W-1:0] d_ar_addr;
   logic [7:0] d_ar_len;
 
@@ -298,11 +300,11 @@ module pulsar_top #(
       .r_ready_o    (d_r_ready),
       .r_data_i     (m_axi_rdata),
       .r_last_i     (m_axi_rlast),
-      .aw_valid_o   (m_axi_awvalid),
+      .aw_valid_o   (d_aw_valid),
       .aw_ready_i   (m_axi_awready),
       .aw_addr_o    (m_axi_awaddr),
       .aw_len_o     (m_axi_awlen),
-      .w_valid_o    (m_axi_wvalid),
+      .w_valid_o    (d_w_valid),
       .w_ready_i    (m_axi_wready),
       .w_data_o     (m_axi_wdata),
       .w_strb_o     (m_axi_wstrb),
@@ -322,7 +324,7 @@ module pulsar_top #(
       .s_ar_len_i  ({f_ar_len, d_ar_len}),
       .s_r_valid_o ({f_r_valid, d_r_valid}),
       .s_r_ready_i ({f_r_ready, d_r_ready}),
-      .m_ar_valid_o(m_axi_arvalid),
+      .m_ar_valid_o(m_ar_valid),
       .m_ar_ready_i(m_axi_arready),
       .m_ar_id_o   (m_axi_arid),
       .m_ar_addr_o (m_axi_araddr),
@@ -331,6 +333,13 @@ module pulsar_top #(
       .m_r_ready_o (m_axi_rready),
       .m_r_id_i    (m_axi_rid)
   );
+
+  // AXI: the master's valids are LOW during reset. The reset is synchronous, so before
+  // the first clock edge the DMA state is whatever the flops powered up with; without
+  // this gate a stray write could reach memory at that edge (stage 8c, ADR-0022).
+  assign m_axi_arvalid = m_ar_valid && !rst_i;
+  assign m_axi_awvalid = d_aw_valid && !rst_i;
+  assign m_axi_wvalid  = d_w_valid && !rst_i;
 
   localparam logic [2:0] AxiSize = 3'($clog2(AXI_DATA_W / 8));
   assign m_axi_arsize = AxiSize;
@@ -422,6 +431,7 @@ module pulsar_top #(
       .PBUF_ROWS (PBUF_ROWS),
       .RQ_LANES  (RQ_LANES),
       .DSP_CHAIN (DSP_CHAIN),
+      .USE_DSP   (USE_DSP),
       .ACT_LUT   (ACT_LUT)
   ) u_compute (
       .clk_i,

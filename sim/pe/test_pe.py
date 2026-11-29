@@ -180,10 +180,12 @@ async def random_traffic(dut):
 
 # ----------------------------------------------------------------------------- pytest side
 @pytest.mark.parametrize(
-    "in_w,acc_w",
-    [(8, 32),   # MVP configuration
-     (8, 16),   # minimum legal ACC_W: wrap-around exercised constantly
-     (4, 12)],  # non-default widths
+    "in_w,acc_w,use_dsp",
+    [(8, 32, 0),   # MVP configuration
+     (8, 16, 0),   # minimum legal ACC_W: wrap-around exercised constantly
+     (4, 12, 0),   # non-default widths
+     (8, 32, 1)],  # USE_DSP: the use_dsp branch (Vivado mapping only, same arithmetic)
 )
-def test_pe(in_w, acc_w):
-    simlib.run("pulsar_pe", "test_pe", {"IN_W": in_w, "ACC_W": acc_w}, block="pe")
+def test_pe(in_w, acc_w, use_dsp):
+    params = {"IN_W": in_w, "ACC_W": acc_w, **({"USE_DSP": 1} if use_dsp else {})}
+    simlib.run("pulsar_pe", "test_pe", params, block="pe")

@@ -64,6 +64,8 @@ jobs:
           OPTIONAL_TOOLS="verible-verilog-lint verible-verilog-format"
       - name: Verilator lint
         run: make lint-verilator
+      - name: Reset audit (every flop without reset is reviewed, ADR-0022)
+        run: make reset-audit PYTHON=python
       - name: Tests
         run: make test PYTHON=python PYTEST_ARGS="--junitxml=build/junit.xml"
       - name: Upload test results and waveforms
@@ -75,6 +77,26 @@ jobs:
             build/junit.xml
             build/sim/**/dump.*
           if-no-files-found: ignore
+
+  random-init:
+    name: Random initial state (Verilator seeds, ADR-0022)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Load pinned tool versions
+        run: grep -E '^[A-Z_]+=' scripts/versions.env >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - uses: YosysHQ/setup-oss-cad-suite@v4
+        with:
+          version: ${{ env.OSS_CAD_SUITE_VERSION }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install Python deps
+        run: pip install -e '.[dev]'
+      - name: RTL tests over random initial states
+        run: make test-random-init-ci PYTHON=python
 
   synth:
     name: Synthesis resource report (Yosys)

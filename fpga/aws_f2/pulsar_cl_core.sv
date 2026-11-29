@@ -27,6 +27,7 @@ module pulsar_cl_core #(
     parameter int unsigned DMA_MAX_OUT = 4,
     parameter int unsigned RQ_LANES    = N,
     parameter int unsigned DSP_CHAIN   = 0,
+    parameter bit          USE_DSP     = 1'b0,
     parameter bit          ACT_LUT     = 1'b1,
     parameter int unsigned CLK_MHZ     = 250
 ) (
@@ -249,6 +250,7 @@ module pulsar_cl_core #(
       .DMA_MAX_OUT(DMA_MAX_OUT),
       .RQ_LANES   (RQ_LANES),
       .DSP_CHAIN  (DSP_CHAIN),
+      .USE_DSP    (USE_DSP),
       .ACT_LUT    (ACT_LUT)
   ) u_pulsar (
       .clk_i,

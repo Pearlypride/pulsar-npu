@@ -36,6 +36,7 @@ module pulsar_compute #(
     parameter int unsigned PBUF_ROWS = 192,
     parameter int unsigned RQ_LANES = N,  // post-processing lanes (ADR-0013)
     parameter int unsigned DSP_CHAIN = 0,  // DSP cascade chain limit (array, ADR-0015)
+    parameter bit USE_DSP = 1'b0,  // PE multiply-add forced into DSP slices (Vivado)
     parameter bit ACT_LUT = 1'b1,  // activation table present (FUNC_LUT)
     localparam int unsigned WbAw = $clog2(WBUF_ROWS),
     localparam int unsigned AbAw = $clog2(ABUF_ROWS),
@@ -430,7 +431,8 @@ module pulsar_compute #(
       .N        (N),
       .IN_W     (8),
       .ACC_W    (32),
-      .DSP_CHAIN(DSP_CHAIN)
+      .DSP_CHAIN(DSP_CHAIN),
+      .USE_DSP  (USE_DSP)
   ) u_array (
       .clk_i,
       .rst_i,

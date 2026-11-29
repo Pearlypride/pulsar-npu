@@ -1,0 +1,132 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 The PULSAR Authors
+#
+# Reviewed flip-flops and memories without reset (scripts/reset_audit.py, ADR-0022).
+# One line per register: `module.register  why its power-up value cannot change a result`.
+# `[*]` = generate index, `[]` = memory array. A register missing here fails `make reset-audit`.
+# Reviewed in stage 8c (every line read against the RTL; none was unsafe).
+
+pulsar_axi_bram.cur_addr_q  read only via cont=cur_q&&..; cur_q reset, cur_addr_q loaded on start (same edge cur_q<=1)
+pulsar_axi_bram.cur_id_q  copied to rid_q only on cont (needs reset cur_q); loaded on start together with cur_q
+pulsar_axi_bram.cur_left_q  cont=cur_q&&cur_left_q!=0; cur_q reset, cur_left_q loaded on start
+pulsar_axi_bram.rid_o  rid_q written on every issue, the same edge rvalid_q(reset)<=issue; only seen with RVALID
+pulsar_axi_bram.rlast_o  rlast_q written on every issue, the same edge rvalid_q(reset)<=issue; only seen with RVALID
+pulsar_clkgen.locked_o  reset generator, not a reset target: sim model has initializer 0, Xilinx = PLLE2 LOCKED
+pulsar_compute.act_i_q  set to 0 in F_DRAIN before F_PRM->F_ACT_RUN; used only via act_inj (front_q reset)
+pulsar_compute.act_m_q  loaded in F_DRAIN before F_ACT_RUN; compared only when act_inj (front_q==F_ACT_RUN, reset)
+pulsar_compute.as_acc_q  loaded on take; used in tag_in pushed only on as_iss=as_busy_q (reset), set at same take
+pulsar_compute.as_accaddr_q  loaded on take; consumed via tag push on as_iss (as_busy_q, reset)
+pulsar_compute.as_act_q  loaded on take; uses (tag, act_busy, act_row_in) all ANDed with as_busy_q (reset)
+pulsar_compute.as_first_q  loaded 1 on take; a_flip_q<=as_iss&&as_first_q, as_busy_q reset
+pulsar_compute.as_line_q  loaded on take; only advances/feeds ab_raddr while as_busy_q (reset)
+pulsar_compute.as_mx_q  loaded on take; as_last/compare gated by as_busy_q (reset)
+pulsar_compute.as_my_q  loaded on take; as_last gated by as_busy_q (reset)
+pulsar_compute.as_row_q  loaded on take; ab_raddr only matters when ab_re=as_iss||pl_iss (both reset-gated)
+pulsar_compute.as_sx_q  loaded on take; used only in as_iss address step (as_busy_q reset)
+pulsar_compute.as_sy_q  loaded on take; used only in as_iss address step (as_busy_q reset)
+pulsar_compute.as_x_q  set 0 on take; as_last/step gated by as_busy_q (reset)
+pulsar_compute.as_y_q  set 0 on take; as_last/step gated by as_busy_q (reset)
+pulsar_compute.beat_q  set 1 at burst_start; read only in F_BURST (reachable only via burst_start), front_q reset
+pulsar_compute.g_pool[*].r  =pl_red_q: updated only when pl_rd_q(reset); 1st tap of every pixel (pl_first_q) overwrites
+pulsar_compute.g_shared.e_addr_q  loaded on start, same edge e_busy_q(reset)<=1; pp_in_valid=e_busy_q gates it
+pulsar_compute.pl_first_q  free-running pipe of pl_j/pl_i; consumed only when pl_rd_q (reset) set at the same edge
+pulsar_compute.pl_i_q  cleared in F_DRAIN before F_POOL_RUN; used only via pl_iss (front_q==F_POOL_RUN, reset)
+pulsar_compute.pl_j_q  cleared in F_DRAIN before F_POOL_RUN; used only via pl_iss (front_q reset)
+pulsar_compute.pl_last_q  free-running; consumed as pl_out_q<=pl_rd_q&&pl_last_q, pl_rd_q reset & same-age
+pulsar_compute.pl_line_q  loaded in F_DRAIN before F_POOL_RUN; used only while pl_iss
+pulsar_compute.pl_oaddr_q  loaded in F_DRAIN; reaches WB0 only via pl_tag_q when pl_out_q (reset)
+pulsar_compute.pl_pix_q  loaded in F_DRAIN before F_POOL_RUN; used only while pl_iss
+pulsar_compute.pl_sum_q  free-running copy of f_acc; consumed only when pl_rd_q (reset), written same edge
+pulsar_compute.pl_tag1_q  2-stage tag pipe; consumed only via pl_tag_q when pl_out_q (reset), written 2 edges before
+pulsar_compute.pl_tag_q  WB0 tag only when pl_out_q (reset); acc re/wb1 use gated by wb0_valid/wb1_valid_q (reset)
+pulsar_compute.pl_tap_q  loaded in F_DRAIN; ab_raddr uses it only when pl_iss
+pulsar_compute.pl_tline_q  loaded in F_DRAIN; used only while pl_iss
+pulsar_compute.pl_x_q  cleared in F_DRAIN; pl_pix_last/pl_last_all ANDed with pl_iss
+pulsar_compute.pl_y_q  cleared in F_DRAIN; pl_pix_last/pl_last_all ANDed with pl_iss
+pulsar_compute.pp_in_tag  (Groups==1) =wb1_tag_q addr; postproc in_valid=wb1_valid_q&&wb1_act, wb1_valid_q reset
+pulsar_compute.prm_k_q  set 0 on every entry to F_PRM (F_ACT_WAIT/F_DRAIN); pb_re/prm_we gated by front_q==F_PRM
+pulsar_compute.prm_next_q  written on every entry to F_PRM; read only in F_PRM (front_q reset)
+pulsar_compute.slot_abase_q  loaded at burst_start with slot_valid_q(reset)<=1; read only via take
+pulsar_compute.slot_acc_q  loaded at burst_start; read via take (slot_valid_q reset)
+pulsar_compute.slot_accaddr_q  loaded at burst_start; read via take (slot_valid_q reset)
+pulsar_compute.slot_act_q  loaded at burst_start; act_busy uses slot_valid_q&&slot_act_q
+pulsar_compute.slot_bdone_q  loaded at burst_start; take=slot_valid_q&&(slot_bdone_q||..), slot_valid_q reset
+pulsar_compute.slot_mx_q  loaded at burst_start; copied on take (slot_valid_q reset)
+pulsar_compute.slot_my_q  loaded at burst_start; copied on take (slot_valid_q reset)
+pulsar_compute.slot_sx_q  loaded at burst_start; copied on take (slot_valid_q reset)
+pulsar_compute.slot_sy_q  loaded at burst_start; copied on take (slot_valid_q reset)
+pulsar_compute.wb1_acc  slice of wb1_tag_q (pipe of wb0_tag); every use ANDed with wb1_valid_q (reset)
+pulsar_compute.wb1_act  slice of wb1_tag_q; acc_we/pp_in_valid/rqb we all ANDed with wb1_valid_q (reset)
+pulsar_compute.wb1_addr  slice of wb1_tag_q; ACC/RQB write address only with wb1_valid_q (reset)
+pulsar_compute.wb1_row_q  datapath pipe of wb0_row; written each cycle, consumed only when wb1_valid_q (reset)
+pulsar_compute.wptr_q  loaded at burst_start; wb_raddr uses it only in F_BURST (wb_re=w_iss)
+pulsar_csr.cnt_q[]  tool artefact: each element reset (rst_i||start) in generate g_cnt
+pulsar_csr.rdata_q  written on rd, same edge rvalid_q(reset)<=1; RDATA only meaningful with RVALID
+pulsar_delay.g_pipe.stages_d  alias of stages_q D input (RESET=0 chains only); see stages_q
+pulsar_delay.g_pipe.stages_q  RESET=0 only for array a/w/out data skew; qualified by reset ctl skews/out_valid
+pulsar_dma.ag_q  set AG_SEG on cmd accept with state_q<=S_RUN; every use ANDed with state_q==S_RUN (reset)
+pulsar_dma.ar_addr_o  =cur_addr_q, loaded in AG_SEG before AG_ISSUE; AR/AW valid need issue_ok (S_RUN&&AG_ISSUE)
+pulsar_dma.beats_left_q  loaded in AG_SEG before AG_ISSUE; issue_ok/blen_next consumed only in S_RUN&&AG_ISSUE
+pulsar_dma.buf_q  loaded on cmd accept; sp_buf only matters with sp_we=r_fire (needs state_q==S_RUN, reset)
+pulsar_dma.lane_q  cleared on cmd accept; sp_lane/pb_mask only matter with sp_we (S_RUN)
+pulsar_dma.ob_raddr_o  =row_q, loaded on cmd accept; used with ob_re (S_RUN) / sp_we (S_RUN)
+pulsar_dma.rd_left_q  loaded on cmd accept; ob_re requires state_q==S_RUN (reset)
+pulsar_dma.seg_addr_q  loaded on cmd accept; read in address generator only when state_q==S_RUN
+pulsar_dma.segleft_q  loaded on cmd accept; read in AG_SEG only when state_q==S_RUN
+pulsar_dma.segrows_q  loaded on cmd accept; read in AG_SEG only when state_q==S_RUN
+pulsar_dma.store_q  loaded on cmd accept; uses ANDed with S_RUN; first-edge AXI valids gated by !rst_i in pulsar_top
+pulsar_dma.stride_q  loaded on cmd accept; read in AG_ISSUE only when state_q==S_RUN
+pulsar_f2_ocl.ar_q  loaded with ar_v_q(reset)<=1; decoded only when ar_v_q; m_araddr only with mar_q (reset)
+pulsar_f2_ocl.aw_q  loaded with aw_v_q(reset)<=1; decoded only when aw_v_q&&w_v_q; m_awaddr only with maw_q
+pulsar_f2_ocl.m_wdata  =wd_q loaded with w_v_q(reset)<=1; m_wvalid=mw_q set only after aw_v_q&&w_v_q
+pulsar_f2_ocl.m_wstrb  =ws_q loaded with w_v_q; scratch write / m_wvalid only after w_v_q (reset)
+pulsar_f2_upsizer.acc_data_q  unfilled lanes of a wide beat carry acc_strb_q=0 (reset, cleared per push): never written
+pulsar_fetch.ar_addr_o  =pc_q loaded on start with run_q(reset)<=1; ar_valid_o requires run_q
+pulsar_fetch.beat_q  cleared on ar_fire; read via r_fire which needs out_q (reset, set on ar_fire)
+pulsar_fetch.g_wide.wide_q  loaded on r_fire with left_q(reset)<=Ipb-1; read only while left_q!=0
+pulsar_fetch.got_q  cleared on ar_fire; updated/compared only on insn_done (needs out_q / left_q, both reset)
+pulsar_fetch.k_q  loaded on ar_fire; compared only on insn_done (after ar_fire)
+pulsar_fetch.pf_data  narrow: top bits = last Beats-1 beats of word_q, rest shifted out; pushed only on insn_done
+pulsar_fetch.word_q  shift reg; at insn_done the used bits come from the instruction's previous Beats-1 R beats
+pulsar_fifo.mem[]  memory; data_o consumed only when !empty, entries written before wptr advances (ptrs reset)
+pulsar_loader.addr_q  loaded in SExec; ld_we/ld_re/rd_lane only in SWrData/SRdIssue (st_q reset)
+pulsar_loader.after_send_q  written on every one of the 5 transitions into SSend; read only in SSend
+pulsar_loader.arg_q  filled byte-wise in SArgs; each cmd uses only its own nargs bytes; outputs gated by st_q valids
+pulsar_loader.argi_q  cleared in SIdle on cmd byte before SArgs; used only in SArgs
+pulsar_loader.cmd_q  loaded in SIdle before any non-idle state; m_ext/l_ext only matter in CSR states (st_q reset)
+pulsar_loader.len_q  loaded in SExec; used in SWrData/SRdIssue/SRdWait and ld_re (st_q==SRdIssue)
+pulsar_loader.nargs_q  loaded in SIdle with st_q<=SArgs; compared only in SArgs
+pulsar_loader.rd_lane_q  loaded in SRdIssue before SRdWait; rd_byte consumed only in SRdWait
+pulsar_loader.tx_data  =txbuf_q[7:0]; txbuf_q written on every entry to SSend; tx_valid needs SSend&&txn_q!=0
+pulsar_loader.txbuf_q  written with txn_q on every entry to SSend; shifted/sent only while txn_q!=0 (reset)
+pulsar_lut_lane.mem[]  memory; read only when func==FUNC_LUT on a valid row; program loads LUT (BufL) first
+pulsar_pe.a_o  =a_q data; next PE uses a_eff=a_valid_i?a_i:0 with a_valid (reset chain)
+pulsar_pe.psum_o  =psum_q; valid-row psums depend only on valid upstream psums and the zero top row
+pulsar_pe.w_active_q  first valid activation after reset always carries flip (as_first_q), which loads it
+pulsar_pe.w_o  =w_q data; next PE captures only when w_valid_i (reset chain)
+pulsar_pe.w_shadow_q  written by drop-off take of each burst; burst lands before the flip (t>=e+N rule)
+pulsar_postproc.bias_q  loaded in F_PRM before every act row (GEMM/CONV act, ACT, POOL act); used only with valid_q
+pulsar_postproc.func_q  loaded in F_PRM before every act row; output only meaningful with valid_q (reset)
+pulsar_postproc.g_lane[*].mult_r  datapath stage, rewritten every cycle; output qualified by valid_q (reset)
+pulsar_postproc.g_lane[*].out_q  datapath stage; out_row only used when out_valid=valid_q[5] (reset)
+pulsar_postproc.g_lane[*].prod2_q  datapath stage; qualified by valid_q (reset)
+pulsar_postproc.g_lane[*].prod_q  datapath stage; qualified by valid_q (reset)
+pulsar_postproc.g_lane[*].rnd1_q  datapath stage; qualified by valid_q (reset)
+pulsar_postproc.g_lane[*].rnd2_q  datapath stage; qualified by valid_q (reset)
+pulsar_postproc.g_lane[*].shr_q  datapath stage; qualified by valid_q (reset)
+pulsar_postproc.g_lane[*].sum_q  datapath stage; qualified by valid_q (reset)
+pulsar_postproc.g_lane[*].y_q  datapath stage; qualified by valid_q (reset)
+pulsar_postproc.grp_q[]  tag pipe; out_grp only used in ob_wmask/row_done with out_valid (valid_q reset)
+pulsar_postproc.mult_q  loaded in F_PRM before every act row; used only with valid_q
+pulsar_postproc.shift_q  loaded in F_PRM before every act row; used only with valid_q
+pulsar_postproc.tag_q[]  tag pipe; out_tag = OBUF waddr only with ob_we=out_valid (valid_q reset)
+pulsar_postproc.zp_q  loaded in F_PRM before every act row; used only with valid_q
+pulsar_sem.c2d_q[]  tool artefact: each element reset (rst_i||clear_i) in generate g_ch
+pulsar_sem.d2c_q[]  tool artefact: each element reset (rst_i||clear_i) in generate g_ch
+pulsar_sram_1r1w.mem[]  scratchpad/ACC/OBUF/BRAM: program writes before reading (DMA LOAD + SYNC, acc=0 first, host)
+pulsar_sram_1r1w.rdata_o  every consumer qualifies by a reset valid delayed from re (w/a_valid_q, pl_rd_q, wb1, rd_pend)
+pulsar_uart_rx.bit_q  set 0 on start-bit detect with busy_q(reset)<=1; used only while busy_q
+pulsar_uart_rx.cnt_q  loaded on start-bit detect; used only while busy_q (reset)
+pulsar_uart_rx.data_o  =sh_q; all 8 bits shifted in each frame before valid_q (reset) pulses
+pulsar_uart_tx.bit_q  set 0 on accept with busy_q(reset)<=1; used only while busy_q
+pulsar_uart_tx.cnt_q  loaded on accept with busy_q<=1; used only while busy_q (reset)

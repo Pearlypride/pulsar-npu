@@ -178,6 +178,17 @@ is bit-exact and equal to the model, so a difference under XSIM comes from the c
   and `scripts/f2_build.sh` now refuses other tags.
 - AFI: `afi-0c44310a9e83242ab` / `agfi-05118635f2cb232e9` (us-east-1), from
   `26_11_29-162647.Developer_CL.tar`. Not yet loaded on hardware: the F2 quota is pending.
+- Stage 8c (ADR-0022) changed the CL RTL: the core's AXI master valids are gated by reset,
+  `rst_q` powers up at 1, and the PE has a `USE_DSP` parameter (off for n16, no logic
+  change). On the FPGA the AFI above behaves the same (flops power up at INIT = 0, an idle
+  state), but its netlist no longer matches the repository. A rebuild from the same flow
+  makes it match; until then this AFI is the only one.
+- **DSP mapping for N = 32.** Vivado mapped the n16 PE multipliers to LUTs (above). The PE's
+  `USE_DSP` parameter puts a `use_dsp = "yes"` attribute on the multiply-add, which asks
+  Vivado for DSP48E2 slices; `scripts/f2_build.sh <config> --dsp on|off` overrides the
+  spec's default (`F2Spec.use_dsp`: n16 off, so its closed timing is not touched; n32 on,
+  untested until its Vivado build). The arithmetic is the same either way (`test_pe` runs
+  both).
 
 ## Latency on F2
 

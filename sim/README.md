@@ -12,6 +12,9 @@ One directory per block (`sim/pe/`, `sim/array/`, ...), each containing a
 Rules:
 
 - Random tests are seeded; the seed is printed and can be fixed with `PULSAR_SEED=<n>`.
+- Every flop and memory starts from a random power-up value (Verilator `--x-initial unique`,
+  `+verilator+rand+reset+2`). Its seed is `PULSAR_VSEED=<n>` (default: the stimulus seed).
+  `make test-random-init` runs the tests over many such seeds (ADR-0022).
 - Every test that uses random data also covers the INT8 corners
   (−128, −1, 0, 1, 127) explicitly.
 - Build products and waveforms go to `build/sim/<block>/`, never into the source tree.

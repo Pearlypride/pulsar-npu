@@ -10,6 +10,8 @@
 #   scripts/f2_build.sh [n16|n32] [--flow SynthCL|BuildAll] [more aws_build_dcp_from_cl.py args]
 #   scripts/f2_build.sh n16 --prepare-only      # only lay out CL_DIR (needs Python, HDK_DIR)
 #   scripts/f2_build.sh n16 --no-prepare        # build a CL_DIR laid out elsewhere (Vivado)
+#   scripts/f2_build.sh n32 --dsp on|off        # PE multiply-add in DSP slices (default: the
+#                                               # spec's use_dsp; n16 off, n32 on)
 #
 # Layout: build/f2/<config>/cl_pulsar is the CL_DIR the HDK expects (design/ holds every
 # source flat, as the HDK's encrypt step copies design/*.{sv,v,vh}); the HDK writes
@@ -22,12 +24,16 @@ CONFIG=${1:-n16}
 shift || true
 FLOW=BuildAll
 PREPARE_ONLY=0
+DSP=""
 EXTRA=()
 while [ $# -gt 0 ]; do
   case $1 in
     --flow) FLOW=$2; shift 2 ;;
     --prepare-only) PREPARE_ONLY=1; shift ;;
     --no-prepare) PREPARE_ONLY=-1; shift ;;
+    --dsp)
+      [[ $2 == on || $2 == off ]] || { echo "--dsp takes on|off"; exit 1; }
+      DSP=$2; shift 2 ;;
     -t|--tag)   # the tag becomes the manifest's date field, which AWS requires as YY_MM_DD-HHMMSS
       [[ $2 =~ ^[0-9]{2}_[0-9]{2}_[0-9]{2}-[0-9]{6}$ ]] || { echo "--tag must be YY_MM_DD-HHMMSS (AFI manifest date)"; exit 1; }
       EXTRA+=("$1" "$2"); shift 2 ;;
@@ -47,10 +53,11 @@ mkdir -p "$CL_DIR/design" "$CL_DIR/build/scripts" "$CL_DIR/build/constraints" \
 
 # --- sources (flat), configuration defines, PCIe IDs
 rm -f "$CL_DIR"/design/*
-"$PY" - "$ROOT" "$CL_DIR/design" "$CONFIG" <<'EOF'
+"$PY" - "$ROOT" "$CL_DIR/design" "$CONFIG" "$DSP" <<'EOF'
 import shutil, sys
+from dataclasses import replace
 from pathlib import Path
-root, dst, config = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+root, dst, config, dsp = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4]
 sys.path.insert(0, str(root / "sim"))
 sys.path.insert(0, str(root / "sw"))
 import simlib
@@ -59,7 +66,9 @@ for f in simlib.rtl_sources(root / "fpga" / "aws_f2" / "cl_core.f"):
     shutil.copy(f, dst / f.name)
 for name in ("cl_pulsar.sv", "cl_id_defines.vh"):
     shutil.copy(root / "fpga" / "aws_f2" / name, dst / name)
-(dst / "cl_pulsar_defines.vh").write_text(CONFIGS[config].defines())
+spec = CONFIGS[config] if not dsp else replace(CONFIGS[config], use_dsp=dsp == "on")
+(dst / "cl_pulsar_defines.vh").write_text(spec.defines())
+print(f"use_dsp={spec.use_dsp}")
 print(f"{len(list(dst.iterdir()))} files in {dst}")
 EOF
 

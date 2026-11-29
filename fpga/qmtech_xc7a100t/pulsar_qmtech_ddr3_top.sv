@@ -159,7 +159,8 @@ module pulsar_qmtech_ddr3_top #(
       else if (!por_q[POR_BITS]) por_q <= por_q + 1'b1;
     end
   end
-  assign rst = !por_q[POR_BITS];
+  // Asserted from time 0 (see pulsar_qmtech_top): por_q is only cleared at the first edge.
+  assign rst = mem_rst || !por_q[POR_BITS];
 
   // ---------------------------------------------------------------- PULSAR
   logic p_awvalid, p_awready, p_wvalid, p_wready, p_bvalid, p_arvalid, p_arready, p_rvalid;

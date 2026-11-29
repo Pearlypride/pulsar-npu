@@ -64,7 +64,7 @@ BOARD_DIR := $(ROOT)/fpga/qmtech_xc7a100t
 
 .PHONY: models bench latency
 .PHONY: lab lab-vendor lab-pdf help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
-        test test-sw test-rtl synth ci clean distclean
+        test test-sw test-rtl test-random-init test-random-init-ci reset-audit synth ci clean distclean
 
 help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -135,6 +135,27 @@ test-rtl: ## Run cocotb + Verilator RTL tests (sim/)
 	if [ $$rc -eq 5 ]; then echo "test-rtl: no RTL tests collected yet"; rc=0; fi; \
 	exit $$rc
 
+# Random-initial-state regression (ADR-0022): the RTL tests over many Verilator
+# initial-state seeds. The long run on request (test_top + test_board, ~3 min a seed):
+#   make test-random-init RANDOM_INIT_N=32
+# CI (test-random-init-ci, ~4 min): the two seeds of the stage-8c bug plus 3 fresh ones
+# on the board tests and the N = 4 / N = 8 tops.
+RANDOM_INIT_SEEDS ?= 22,904377364
+RANDOM_INIT_N     ?= 8
+RANDOM_INIT_TESTS ?= sim/top/test_top.py sim/board/test_board.py
+RANDOM_INIT_CI_TESTS := sim/board/test_board.py sim/top/test_top.py::test_top[N4] \
+                        sim/top/test_top.py::test_top[N8]
+test-random-init: ## RTL tests over many random initial states (RANDOM_INIT_N fresh seeds + RANDOM_INIT_SEEDS)
+	$(PYTHON) $(ROOT)/scripts/random_init.py --jobs $(JOBS) --seeds "$(RANDOM_INIT_SEEDS)" \
+	  --random $(RANDOM_INIT_N) $(RANDOM_INIT_TESTS)
+
+test-random-init-ci: ## The CI share of test-random-init (5 seeds, board + small tops)
+	$(PYTHON) $(ROOT)/scripts/random_init.py --jobs $(JOBS) --seeds "$(RANDOM_INIT_SEEDS)" \
+	  --random 3 $(RANDOM_INIT_CI_TESTS)
+
+reset-audit: ## Every flop/memory without reset is in the reviewed allowlist (rtl/reset_audit.allow)
+	$(PYTHON) $(ROOT)/scripts/reset_audit.py
+
 synth: ## Yosys synthesis + resource report (SYNTH_TOP, SYNTH_TARGETS)
 	$(PYTHON) $(ROOT)/syn/run_yosys.py \
 	  --yosys $(YOSYS) --filelist $(SYNTH_FILELIST) --top $(SYNTH_TOP) \
@@ -156,7 +177,7 @@ lab-pdf: ## The PULSAR presentation as PDF, RU and EN (needs a running `make lab
 lab: ## Lab tab: live view of builds, tests, CI, metrics, Claude Code actions (http://127.0.0.1:8770)
 	$(PYTHON) -m pulsar.lab.server --root $(ROOT)
 
-ci: spdx-check lint fmt-check test synth ## Everything CI runs, locally
+ci: spdx-check lint fmt-check reset-audit test test-random-init-ci synth ## Everything CI runs, locally
 
 models: ## Build MNIST-CNN and ResNet-18 INT8 models (downloads data/weights; needs torch)
 	$(PYTHON) $(ROOT)/benchmarks/models/mnist_cnn.py

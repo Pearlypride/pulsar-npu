@@ -15,4 +15,5 @@
 `define PULSAR_RQ_LANES 16
 `define PULSAR_DSP_CHAIN 0
 `define PULSAR_ACT_LUT 1
+`define PULSAR_USE_DSP 0
 `endif

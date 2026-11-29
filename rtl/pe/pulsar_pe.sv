@@ -25,8 +25,11 @@
 // Bit-exact reference: sw/pulsar/golden/pe.py.
 
 module pulsar_pe #(
-    parameter int unsigned IN_W  = 8,  // activation / weight width (signed)
-    parameter int unsigned ACC_W = 32  // partial-sum width (signed), >= 2*IN_W
+    parameter int unsigned IN_W = 8,  // activation / weight width (signed)
+    parameter int unsigned ACC_W = 32,  // partial-sum width (signed), >= 2*IN_W
+    // 1: ask Vivado to build the multiply-add in a DSP slice (use_dsp attribute). Off by
+    // default: the timing-closed F2 N = 16 build keeps its LUT multipliers (ADR-0021).
+    parameter bit USE_DSP = 1'b0
 ) (
     input  logic                    clk_i,
     input  logic                    rst_i,
@@ -73,13 +76,25 @@ module pulsar_pe #(
   logic                    take;  // capture w_i into the shadow register
   logic signed [ IN_W-1:0] w_eff;  // weight used this cycle
   logic signed [ IN_W-1:0] a_eff;  // activation gated by valid
-  logic signed [ProdW-1:0] prod;
+  logic signed [ACC_W-1:0] mac;  // psum_i + a * w
 
   assign flip  = a_valid_i & a_flip_i;
   assign take  = w_valid_i & ~taken_q;
   assign w_eff = flip ? w_shadow_q : w_active_q;
   assign a_eff = a_valid_i ? a_i : '0;
-  assign prod  = ProdW'(a_eff) * ProdW'(w_eff);
+
+  // The multiply-add: the same arithmetic either way, only the synthesis mapping differs.
+  if (USE_DSP) begin : g_dsp
+    (* use_dsp = "yes" *)logic signed [ProdW-1:0] prod_dsp;
+    (* use_dsp = "yes" *)logic signed [ACC_W-1:0] mac_dsp;
+    assign prod_dsp = ProdW'(a_eff) * ProdW'(w_eff);
+    assign mac_dsp  = psum_i + ACC_W'(prod_dsp);
+    assign mac      = mac_dsp;
+  end else begin : g_fabric
+    logic signed [ProdW-1:0] prod;
+    assign prod = ProdW'(a_eff) * ProdW'(w_eff);
+    assign mac  = psum_i + ACC_W'(prod);
+  end
 
   always_ff @(posedge clk_i) begin
     if (rst_i) begin
@@ -101,7 +116,7 @@ module pulsar_pe #(
   always_ff @(posedge clk_i) begin
     a_q    <= a_i;
     w_q    <= w_i;
-    psum_q <= psum_i + ACC_W'(prod);
+    psum_q <= mac;
     if (take) w_shadow_q <= w_i;
     if (flip) w_active_q <= w_shadow_q;
   end

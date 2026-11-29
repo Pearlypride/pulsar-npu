@@ -57,8 +57,13 @@ def run(toplevel: str, test_module: str, parameters: dict[str, int], *,
     tag = "_".join(f"{k}{v}" for k, v in parameters.items()) or "default"
     build_dir = BUILD_ROOT / block / tag
     seed = get_seed()
+    # Seed of Verilator's randomized initial state (+verilator+rand+reset+2): PULSAR_VSEED,
+    # else derived from the stimulus seed. Separate so that a failure can be pinned on the
+    # initial state alone, and swept (make test-random-init).
+    vseed = int(os.environ.get("PULSAR_VSEED", seed))
     env = {f"PULSAR_P_{k}": str(v) for k, v in parameters.items()}
     env["PULSAR_SEED"] = str(seed)
+    env["PULSAR_VSEED"] = str(vseed)
     env.update(extra_env or {})
 
     runner = cocotb_runner.get_runner("verilator")
@@ -69,7 +74,8 @@ def run(toplevel: str, test_module: str, parameters: dict[str, int], *,
         build_dir=build_dir,
         # Randomize uninitialized state so missing resets show up as mismatches.
         build_args=["--x-assign", "unique", "--x-initial", "unique",
-                    *(["--trace-depth", "3"] if waves else [])],
+                    *(["--trace-depth", "3"] if waves else []),
+                    *os.environ.get("PULSAR_VERILATOR_ARGS", "").split()],   # e.g. -Wno-fatal (diagnosis)
         always=True, waves=waves,
     )
     runner.test(
@@ -80,7 +86,7 @@ def run(toplevel: str, test_module: str, parameters: dict[str, int], *,
         extra_env=env,
         seed=seed,
         testcase=testcase,
-        plusargs=["+verilator+rand+reset+2", f"+verilator+seed+{seed % (2**31 - 1) + 1}",
+        plusargs=["+verilator+rand+reset+2", f"+verilator+seed+{vseed % (2**31 - 1) + 1}",
                   *(plusargs or [])],
         waves=waves, test_args=["--trace-flush"] if waves else [],
     )

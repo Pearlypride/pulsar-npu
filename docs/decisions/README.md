@@ -30,6 +30,7 @@ never deleted — a reversed decision gets a new ADR with status *Superseded by*
 | 0019 | [Cycle-exact model of the LiteDRAM memory path](0019-cycle-exact-litedram-model.md) | Accepted |
 | 0020 | [Open ASIC flow: OpenLane 2 + sky130 in Docker, no SRAM macros yet](0020-open-asic-flow-sky130.md) | Accepted |
 | 0021 | [AWS EC2 F2: CL on the Small Shell, cycle-exact CL path, DDR4 assumptions to calibrate](0021-aws-f2-port.md) | Accepted |
+| 0022 | [Reset policy: no write before reset, reviewed unreset registers, random-initial-state regression](0022-reset-policy.md) | Accepted |
 
 Candidates (not written yet): GEMV / batch-1 mode and INT8 packing in DSP48E2 (stage 5),
 16-bit requantization multiplier, accumulate across K tiles inside the array (energy),

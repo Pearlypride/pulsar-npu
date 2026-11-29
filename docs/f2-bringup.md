@@ -128,7 +128,9 @@ expects in `build/f2/n16/cl_pulsar`: all sources flat, `cl_pulsar_defines.vh` fr
 `pulsar.f2.spec`, the template's build scripts, our synthesis script and floorplan. It then
 runs `aws_build_dcp_from_cl.py --mode small_shell` (default clock recipes: `clk_main_a0` is 250 MHz
 under all of them, and an explicit recipe needs the AWS_CLK_GEN IP); the Vivado log is
-`build/f2/n16/build.log`. The Lab's Vivado view shows the stages with their time and peak
+`build/f2/n16/build.log`. `--dsp on|off` decides whether the PE multiply-adds go to DSP
+slices (Vivado `use_dsp`); the default comes from the spec: off for n16 (its timing closed
+with LUT multipliers), on for n32 (ADR-0021). The Lab's Vivado view shows the stages with their time and peak
 memory, WNS / WHS as placement and routing report them, routing overlaps per iteration,
 utilization and the critical path (mapped to PULSAR blocks).
 

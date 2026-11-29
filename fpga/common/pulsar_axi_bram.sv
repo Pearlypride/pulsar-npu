@@ -178,13 +178,17 @@ module pulsar_axi_bram #(
   assign bvalid_o = !bq_empty && cyc_q >= bq_head;
 
   // ---------------------------------------------------------------- memory
+  // No write while in reset: the reset is synchronous, so before the first clock edge the
+  // queues and the master hold their power-up state (stage 8c, ADR-0022).
+  logic we;
+  assign we = (w_fire || ld_we_i) && !rst_i;
   pulsar_sram_1r1w #(
       .WIDTH(DW),
       .DEPTH(WORDS),
       .LANES(BB)
   ) u_mem (
       .clk_i,
-      .we_i   (w_fire || ld_we_i),
+      .we_i   (we),
       .waddr_i(w_fire ? awq_head[AW+8:9] + AW'(wcnt_q) : ld_waddr_i),
       .wdata_i(w_fire ? wdata_i : ld_wdata_i),
       .wmask_i(w_fire ? wstrb_i : ld_wmask_i),

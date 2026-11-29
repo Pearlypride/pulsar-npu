@@ -28,7 +28,13 @@ module cl_pulsar #(
 
   // ================================================================ reset
   // rst_main_n is synchronous to clk_main_a0; registered once more (fan-out into SLR2).
-  logic rst_q, rst_n_ddr;
+  // rst_q powers up asserted (INIT = 1): PULSAR is in reset from configuration on, not only
+  // from the first clock edge (stage 8c, ADR-0022). The declaration initializer is Vivado's
+  // INIT value, intended here.
+  /* verilator lint_off PROCASSINIT */
+  logic rst_q = 1'b1;
+  /* verilator lint_on PROCASSINIT */
+  logic rst_n_ddr;
   always_ff @(posedge clk_main_a0) rst_q <= !rst_main_n;
 
   xpm_cdc_async_rst CDC_ASYNC_RST_N_DDR (
@@ -71,6 +77,7 @@ module cl_pulsar #(
       .DMA_MAX_OUT(`PULSAR_DMA_MAX_OUT),
       .RQ_LANES   (`PULSAR_RQ_LANES),
       .DSP_CHAIN  (`PULSAR_DSP_CHAIN),
+      .USE_DSP    (`PULSAR_USE_DSP),
       .ACT_LUT    (`PULSAR_ACT_LUT),
       .CLK_MHZ    (250)
   ) CORE (

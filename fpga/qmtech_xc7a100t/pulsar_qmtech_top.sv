@@ -67,7 +67,11 @@ module pulsar_qmtech_top #(
       else if (!por_q[POR_BITS]) por_q <= por_q + 1'b1;
     end
   end
-  assign rst = !por_q[POR_BITS];
+  // Reset is asserted from time 0, not only from the first clock edge: until that edge
+  // por_q holds its power-up value (zero on the FPGA, anything in simulation or on an
+  // ASIC) and the core, the memory and the loader would run a cycle from arbitrary state
+  // (a stray BRAM write in that cycle was found by the random-initial-state tests).
+  assign rst = !locked || !por_q[POR_BITS];
 
   // ---------------------------------------------------------------- PULSAR
   logic [31:0] s_awaddr, s_araddr;

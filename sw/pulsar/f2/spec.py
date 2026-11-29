@@ -33,6 +33,9 @@ class F2Spec:
     dram_bytes: int = 1 << 30     # address space the compiler may use (of the 64 GB DIMM)
     align: int = 4096
     note: str = ""
+    # Vivado use_dsp on the PE multiply-add (rtl/pe/pulsar_pe.sv USE_DSP). Off for n16:
+    # its timing closed with LUT multipliers (ADR-0021), so the mapping stays as built.
+    use_dsp: bool = False
 
     def path(self, timing: MemTiming | None = None) -> F2Path:
         """The cycle model of PULSAR's memory path from an idle state."""
@@ -45,7 +48,7 @@ class F2Spec:
                 ("ABUF_ROWS", p["ABUF_ROWS"]), ("ACC_ROWS", p["ACC_ROWS"]),
                 ("PBUF_ROWS", p["PBUF_ROWS"]), ("DMA_MAX_OUT", p["DMA_MAX_OUT"]),
                 ("RQ_LANES", p["RQ_LANES"]), ("DSP_CHAIN", 0),
-                ("ACT_LUT", int(self.cfg.act_lut))]
+                ("ACT_LUT", int(self.cfg.act_lut)), ("USE_DSP", int(self.use_dsp))]
         body = "\n".join(f"`define PULSAR_{k} {v}" for k, v in rows)
         return ("// SPDX-License-Identifier: Apache-2.0\n// Copyright 2026 The PULSAR Authors\n"
                 f"//\n// F2 configuration \"{self.name}\" (written by scripts/f2_build.sh from "
@@ -57,7 +60,7 @@ class F2Spec:
 # stage-4 benchmarks) at the shell clock. Second: N = 32 (1,024 MACs), 256-bit port.
 N16 = F2Spec("n16", PulsarConfig(), note="main: N = 16 at clk_main_a0 = 250 MHz")
 N32 = F2Spec("n32", PulsarConfig(n=32, axi_w=256), note="second: N = 32 at 250 MHz "
-             "(timing closure unknown until the Vivado build)")
+             "(timing closure unknown until the Vivado build)", use_dsp=True)
 CONFIGS = {s.name: s for s in (N16, N32)}
 
 
