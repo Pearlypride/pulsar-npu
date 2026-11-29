@@ -15,12 +15,24 @@ foreach h {cl_pulsar_defines.vh cl_id_defines.vh} {
   set_property is_global_include true [get_files ${src_post_enc_dir}/$h]
 }
 
-print "Reading the DDR4 controller IP (64 GB DIMM, as sh_ddr.sv selects it)"
+print "Reading the IP sh_ddr depends on (as the HDK's cl_mem_perf example does)"
+# sh_ddr.sv is encrypted: which IP it instantiates inside is not visible, and with only the
+# DDR4 core read its elaboration fails ("Error generated from encrypted envelope"). The HDK
+# example that synthesises sh_ddr reads the DDR4 cores, the AXI register slices, clock
+# converters and interconnects; the same list here (no HBM, clocking, debug or BD IP: unused).
 read_ip [list \
   ${HDK_IP_SRC_DIR}/cl_ddr4_32g/cl_ddr4_32g.xci \
   ${HDK_IP_SRC_DIR}/cl_ddr4_32g_ap/cl_ddr4_32g_ap.xci \
   ${HDK_IP_SRC_DIR}/cl_ddr4/cl_ddr4.xci \
-  ${HDK_IP_SRC_DIR}/cl_ddr4_64g_ap/cl_ddr4_64g_ap.xci
+  ${HDK_IP_SRC_DIR}/cl_ddr4_64g_ap/cl_ddr4_64g_ap.xci \
+  ${HDK_IP_SRC_DIR}/axi_register_slice/axi_register_slice.xci \
+  ${HDK_IP_SRC_DIR}/axi_register_slice_light/axi_register_slice_light.xci \
+  ${HDK_IP_SRC_DIR}/cl_axi_register_slice_light/cl_axi_register_slice_light.xci \
+  ${HDK_IP_SRC_DIR}/cl_axi3_256b_reg_slice/cl_axi3_256b_reg_slice.xci \
+  ${HDK_IP_SRC_DIR}/cl_axi_clock_converter/cl_axi_clock_converter.xci \
+  ${HDK_IP_SRC_DIR}/cl_axi_clock_converter_light/cl_axi_clock_converter_light.xci \
+  ${HDK_IP_SRC_DIR}/cl_axi_interconnect/cl_axi_interconnect.xci \
+  ${HDK_IP_SRC_DIR}/cl_axi_interconnect_64G_ddr/cl_axi_interconnect_64G_ddr.xci
 ]
 
 print "Reading user constraints"

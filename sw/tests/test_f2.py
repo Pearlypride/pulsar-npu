@@ -180,3 +180,51 @@ def test_f2_ddr4_bound_dominates_phases():
     d = cli.bounds(spec, cm, phases=8, workers=2)
     assert d["ideal"] <= d["set"][0] <= d["set"][1] <= d["bound"]
     assert F2_DDR4.t_refi == 1950 and F2_DDR4.t_rfc == 138
+
+
+def test_xsim_trace_replays_on_the_card_model():
+    """The trace that test_pulsar_trace.sv replays under XSIM: on the card model every read,
+    poll and output compare holds, and the counters are the model's."""
+    from pulsar.compiler.predict import predict
+    from pulsar.f2 import xsim
+    from pulsar.f2.device import ModelCard
+    from pulsar.f2.session import run
+    text, runs = xsim.build(S.N16, ROOT)
+    card = ModelCard(S.N16)
+    by_prog = {r["cm"].prog_addr: r["cm"] for r in runs}
+
+    class Dev:
+        def do(self, req):
+            if req[0] == "wr" and req[1] == S.CSR_PROG:
+                card.cm = by_prog[req[2]]
+            return card.do(req)
+
+    got = run(xsim.replay(text), Dev())
+    assert len(got) == len(runs) == 2
+    for r, c in zip(runs, got):
+        assert c == dict(predict(r["cm"], S.N16.path()).sim.counters)
+    # the log parser reads what the SV test prints
+    log = "".join(f"[1 ps] PULSAR_COUNTER {k} {i} {c[n]:x}\n"
+                  for k, c in enumerate(got) for i, n in enumerate(S.COUNTERS))
+    log += "[2 ps] : Detected   0 errors\n*** TEST PASSED ***\n"
+    res = xsim.parse_log(log)
+    assert res["runs"] == got and res["errors"] == 0 and res["passed"]
+
+
+def test_lab_parses_xsim_log(tmp_path):
+    from pulsar.lab import parsers as P
+    log = ("cd /x/sim && xvlog --sv -m64 ...\nINFO: [VRFC 10-2263] Analyzing\n"
+           "cd /x/sim && xelab -m64 ...\ncd /x/sim && xsim -log t.log tb\n"
+           "[      6000000] PULSAR_MARK probe\n[ 412000000] PULSAR_MARK RUN 0 selftest random:0\n"
+           "[ 450000000] PULSAR_COUNTER 0 0 1010\n[ 450000000] PULSAR_COUNTER 0 1 5\n")
+    x = P.parse_xsim_log(log)
+    assert x["phase"] == "симуляция" and x["cycles"] == [0x1010] and x["result"] is None
+    assert x["marks"][-1] == {"t_us": 412.0, "text": "RUN 0 selftest random:0"}
+    x = P.parse_xsim_log(log + "[1 ps] : Detected   0 errors\n*** TEST PASSED ***\n")
+    assert x["phase"] == "готово" and x["result"] == "PASS" and x["tb_errors"] == 0
+    d = tmp_path / "build" / "f2" / "n16"
+    d.mkdir(parents=True)
+    (d / "xsim.log").write_text(log)
+    (d / "xsim.json").write_text(json.dumps({"config": "n16", "state": "running", "start": 1}))
+    b = next(x for x in Collector(tmp_path).builds() if x["dir"] == "build/f2/n16")
+    assert b["xsim"]["record"]["state"] == "running" and "vivado" not in b

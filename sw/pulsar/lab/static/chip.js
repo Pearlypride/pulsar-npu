@@ -63,22 +63,22 @@ export function mountChip(root, send) {
   </div>
   <div class="sub" id="c-status" style="margin-top:6px">не запущено</div></div>
   <div class="die">
-    <div class="card" style="padding:0;position:relative;overflow:hidden">
-      <canvas id="c-3d" width="1200" height="760" style="border:0;border-radius:10px;display:block;cursor:grab"></canvas>
-      <div id="c-legend" class="sub" style="position:absolute;left:10px;bottom:8px;background:var(--surface);padding:4px 8px;border-radius:6px;border:1px solid var(--ring)"></div>
-      <div id="c-pick" class="sub" style="position:absolute;right:10px;top:8px;background:var(--surface);padding:4px 8px;border-radius:6px;border:1px solid var(--ring);display:none"></div>
+    <div class="card stage" id="c-stage" style="padding:0;position:relative;overflow:hidden">
+      <canvas id="c-3d" width="1200" height="760" style="border:0;border-radius:var(--r);display:block;cursor:grab;background:transparent;aspect-ratio:1200/760;height:auto"></canvas>
+      <div id="c-hover" class="stage-tip" style="display:none"></div>
+      <div id="c-legend" class="sub stage-legend eng"></div>
+      <div id="c-pick" class="sub stage-pick" style="display:none"></div>
     </div>
     <div style="display:grid;gap:10px;align-content:start" id="c-side-evo" hidden>
-      <div class="card"><h3>Архитектура коммита</h3><div id="e-arch" class="sub"></div></div>
+      <div class="card"><h3>Архитектура</h3><div id="e-arch" class="sub"></div></div>
       <div class="card"><h3>Метрики (benchmarks/results коммита)</h3><div id="e-metrics" class="sub"></div></div>
       <div class="card"><h3>Ресурсы (Yosys, xc7, параметры по умолчанию)</h3><div id="e-res" class="sub"></div></div>
       <div class="card"><h3>Сборки FPGA (Fmax)</h3><div id="e-fpga" class="sub"></div></div>
     </div>
     <div style="display:grid;gap:10px;align-content:start" id="c-side-stream">
-      <div class="card"><h3>Сейчас</h3><div id="c-now" class="sub"></div></div>
-      <div class="card"><h3>Оценка мощности (ADR-0014)</h3><div id="c-power-tab" class="sub"></div>
-        <div class="sub" style="margin-top:6px"><b>Оценка по активности, не температура.</b></div></div>
-      <div class="card"><h3>Температура кристалла</h3><div class="sub">нет датчика: XADC на плате / сенсор F2 — после этапа 8 (заглушка)</div></div>
+      <div class="card"><h3>Сейчас</h3><div id="c-now" class="sub">запустите поток, чтобы увидеть работу чипа по тактам</div></div>
+      <div class="card"><h3>Мощность <span class="ii" tabindex="0" data-tip="Оценка по активности блоков (ADR-0014), не измерение и не температура.">i</span></h3><div id="c-power-tab" class="sub"></div></div>
+      <div class="card eng"><h3>Температура кристалла</h3><div class="sub">нет датчика: XADC на плате / сенсор F2 — после этапа 8 (заглушка)</div></div>
     </div>
   </div>
   <div class="grid" id="c-charts-evo" style="margin-top:12px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))" hidden>
@@ -106,6 +106,18 @@ export function mountChip(root, send) {
   $("e-slider").oninput = (e) => showCommit(+e.target.value, true);
   $("e-play").onclick = () => playHistory();
   window.__chipEvolution = (evo) => onEvolution(evo);
+  // used by the presentation tour (present.js)
+  window.__chip = {
+    C, cam, setMode, bnPan, bnZoom,
+    history() { if (historyTimer) playHistory(); playHistory(); },
+    stopHistory() { if (historyTimer) playHistory(); },
+    stream(config, net, speed) {
+      if (C.info && C.playing) return;
+      if ($("c-config").querySelector(`option[value="${config}"]`)) $("c-config").value = config;
+      $("c-net").value = net; C.speed = speed; $("c-speed").value = String(speed); start(send);
+    },
+    stopStream() { send({chip: {cmd: "stop"}}); C.playing = false; },
+  };
   window.__chipLive = (live) => lvData(live);
   send({configs: true});
   const hm = /#chip\/(\w+)/.exec(location.hash);              // #chip/evo opens a mode
@@ -270,8 +282,34 @@ function drawRd() {
 }
 
 // ---------------------------------------------------------------- 3D
-let scene, camera, renderer, chip = {}, peMesh = null, particles = null, pickables = [], raycaster, mouse;
-const cam = {theta: -0.55, phi: 0.95, r: 60, target: null};
+let scene, camera, renderer, chip = {}, peMesh = null, particles = null, pickables = [], raycaster, mouse, keyLight = null;
+// cam: where the camera is going (set by the user and the modes); cur: where it is (eased towards cam)
+const cam = {theta: -0.55, phi: 0.95, r: 60, target: null, cur: null, lastInput: 0, auto: true};
+
+// A soft studio environment (gradient dome + two softboxes) for the PBR materials' reflections.
+function makeEnv() {
+  const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene();
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.MeshBasicMaterial({side: THREE.BackSide, vertexColors: true}));
+  const pos = dome.geometry.attributes.position, cols = [];
+  const top = new THREE.Color("#fff6ea"), bot = new THREE.Color("#2a241f");
+  for (let i = 0; i < pos.count; i++) { const u = (pos.getY(i) / 50 + 1) / 2; const c = bot.clone().lerp(top, Math.pow(u, 0.8)); cols.push(c.r, c.g, c.b); }
+  dome.geometry.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+  es.add(dome);
+  for (const [x, y, z, k] of [[-20, 30, 20, 3.2], [30, 18, -25, 1.6]]) {
+    const b = new THREE.Mesh(new THREE.PlaneGeometry(26, 14), new THREE.MeshBasicMaterial({color: new THREE.Color(k, k * 0.96, k * 0.9), side: THREE.DoubleSide}));
+    b.position.set(x, y, z); b.lookAt(0, 0, 0); es.add(b);
+  }
+  const t = pm.fromScene(es, 0.035).texture; pm.dispose(); return t;
+}
+let glowTex = null;
+function glow() {           // round soft sprite for the data-flow particles
+  if (glowTex) return glowTex;
+  const cv = document.createElement("canvas"); cv.width = cv.height = 64; const g = cv.getContext("2d");
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.35, "rgba(255,255,255,.75)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  glowTex = new THREE.CanvasTexture(cv); return glowTex;
+}
 
 async function initScene() {
   THREE = await loadThree();
@@ -279,33 +317,69 @@ async function initScene() {
   try { renderer = new THREE.WebGLRenderer({canvas, antialias: true, alpha: true}); }
   catch (e) { scene = null; throw e; }
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(40, canvas.width / canvas.height, 0.1, 1000);
+  scene.environment = makeEnv();
+  camera = new THREE.PerspectiveCamera(36, canvas.width / canvas.height, 0.1, 1000);
   cam.target = new THREE.Vector3(-4, 0, 3);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.1));
-  const dl = new THREE.DirectionalLight(0xffffff, 1.2); dl.position.set(20, 40, 25); scene.add(dl);
+  cam.cur = {theta: cam.theta, phi: cam.phi, r: cam.r, target: cam.target.clone()};
+  scene.add(new THREE.HemisphereLight(0xfff4e6, 0x2a2420, 0.4));
+  keyLight = new THREE.DirectionalLight(0xfff0de, 2.0); keyLight.position.set(-28, 60, 36);
+  keyLight.castShadow = true; keyLight.shadow.mapSize.set(2048, 2048); keyLight.shadow.bias = -0.0004; keyLight.shadow.normalBias = 0.02;
+  Object.assign(keyLight.shadow.camera, {left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 200});
+  scene.add(keyLight); scene.add(keyLight.target);
+  const rim = new THREE.DirectionalLight(0xc9d8ff, 0.55); rim.position.set(45, 22, -55); scene.add(rim);
   raycaster = new THREE.Raycaster(); mouse = new THREE.Vector2();
   orbit(canvas);
+  // the drawing buffer follows the canvas' CSS size (card, window, fullscreen presentation)
+  const fit = () => { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+  new ResizeObserver(fit).observe(canvas); fit();
   if (C.mode === "evo" && C.evo) { C.evoShown = null; showCommit(C.evoIdx, false); }
   else buildChip(C.mode === "live" ? 16 : C.info?.n || 8);
   requestAnimationFrame(frame);
 }
 
 function orbit(canvas) {
-  let drag = null;
-  canvas.addEventListener("pointerdown", (e) => { drag = {x: e.clientX, y: e.clientY, moved: false}; canvas.setPointerCapture(e.pointerId); });
+  let drag = null, hoverT = 0;
+  canvas.addEventListener("pointerdown", (e) => { cam.lastInput = performance.now(); drag = {x: e.clientX, y: e.clientY, moved: false}; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener("pointerleave", () => hover(null));
   canvas.addEventListener("pointermove", (e) => {
-    if (!drag) return;
+    if (!drag) { const t = performance.now(); if (t - hoverT > 40) { hoverT = t; hover(e); } return; }
+    cam.lastInput = performance.now(); hover(null);
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
     cam.theta -= dx * 0.006; cam.phi = Math.min(1.45, Math.max(0.15, cam.phi - dy * 0.006));
     drag.x = e.clientX; drag.y = e.clientY;
   });
   canvas.addEventListener("pointerup", (e) => { if (drag && !drag.moved) pick(e); drag = null; });
-  canvas.addEventListener("wheel", (e) => { e.preventDefault(); cam.r = Math.min(240, Math.max(C.mode === "silicon" ? 2 : 15, cam.r * (1 + Math.sign(e.deltaY) * 0.08))); }, {passive: false});
+  canvas.addEventListener("wheel", (e) => { e.preventDefault(); cam.lastInput = performance.now(); cam.r = Math.min(240, Math.max(C.mode === "silicon" ? 2 : 15, cam.r * (1 + Math.sign(e.deltaY) * 0.08))); }, {passive: false});
 }
 
-function mat(color, opts = {}) { return new THREE.MeshStandardMaterial({color, roughness: 0.6, metalness: 0.1, ...opts}); }
+function mat(color, opts = {}) {
+  return new THREE.MeshPhysicalMaterial({color, roughness: 0.46, metalness: 0.04, clearcoat: 0.3, clearcoatRoughness: 0.4, envMapIntensity: 0.55, ...opts});
+}
+// Box with rounded vertical edges and a small bevel, centred like BoxGeometry; dims in userData.
+const rboxCache = new Map();
+function rbox(w, h, d, r = null) {
+  const key = [w, h, d, r].join(",");
+  if (rboxCache.has(key)) return rboxCache.get(key);
+  r = Math.max(0.02, Math.min(r ?? Math.min(w, d) * 0.14, w / 2 - 0.01, d / 2 - 0.01));
+  const bev = Math.min(0.1, h * 0.22, r * 0.8), x = -w / 2 + bev * 0.8, z = -d / 2 + bev * 0.8, W = w - bev * 1.6, D = d - bev * 1.6;
+  const rr = Math.max(0.01, r - bev * 0.8), s = new THREE.Shape();
+  s.moveTo(x + rr, z); s.lineTo(x + W - rr, z); s.quadraticCurveTo(x + W, z, x + W, z + rr); s.lineTo(x + W, z + D - rr);
+  s.quadraticCurveTo(x + W, z + D, x + W - rr, z + D); s.lineTo(x + rr, z + D); s.quadraticCurveTo(x, z + D, x, z + D - rr);
+  s.lineTo(x, z + rr); s.quadraticCurveTo(x, z, x + rr, z);
+  const g = new THREE.ExtrudeGeometry(s, {depth: Math.max(0.001, h - 2 * bev), bevelEnabled: true, bevelThickness: bev,
+    bevelSize: bev * 0.8, bevelSegments: 2, curveSegments: 5});
+  g.rotateX(Math.PI / 2); g.translate(0, h / 2 - bev, 0);      // extrusion axis -> -Y, top at +h/2
+  g.computeVertexNormals();
+  g.userData.dims = {width: w, height: h, depth: d};
+  rboxCache.set(key, g); return g;
+}
+const dims = (m) => m.geometry.userData.dims || m.geometry.parameters;
 let growing = [], peGrow = null;
 const GROUP = {dram2: "dram", axi: "control", axil: "control"};
 // Evolution: which commit blocks a scene block stands for
@@ -316,24 +390,72 @@ function presentSet(blocks) {
   return p;
 }
 function box0(name, w, h, d, x, y, z, color, text) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color));
+  const m = new THREE.Mesh(rbox(w, h, d), mat(color));
   m.position.set(x, y + h / 2, z); m.userData.block = name; m.userData.base = new THREE.Color(color);
+  m.userData.label = text; m.castShadow = true; m.receiveShadow = true;
   scene.add(m); pickables.push(m);
   chip[name] = m;
-  if (text) label(text, x, y + h + 0.9, z);
   return m;
 }
+// Text in the scene (layer names, numbers of the build and silicon views). Block names are not
+// drawn on the chip: they appear on hover (hover()).
 function label(text, x, y, z, scale = 1) {
   const cv = document.createElement("canvas"), g = cv.getContext("2d");
-  const fs = 40; g.font = `600 ${fs}px system-ui, sans-serif`;
-  const w = Math.ceil(g.measureText(text).width) + 24; cv.width = w; cv.height = fs + 20;
-  g.font = `600 ${fs}px system-ui, sans-serif`; g.fillStyle = css("--surface") || "#fff"; g.globalAlpha = 0.85;
-  g.fillRect(0, 0, w, cv.height); g.globalAlpha = 1; g.fillStyle = css("--ink") || "#000"; g.textBaseline = "middle";
-  g.fillText(text, 12, cv.height / 2);
+  const fs = 40, font = `600 ${fs}px "PULSAR Sans", Inter, system-ui, sans-serif`; g.font = font;
+  const w = Math.ceil(g.measureText(text).width) + 36; cv.width = w; cv.height = fs + 24;
+  g.font = font; g.fillStyle = css("--raised") || "#fff"; g.globalAlpha = 0.92;
+  const R = cv.height / 2; g.beginPath(); g.roundRect ? g.roundRect(0, 0, w, cv.height, R) : g.rect(0, 0, w, cv.height); g.fill();
+  g.globalAlpha = 1; g.fillStyle = css("--ink") || "#000"; g.textBaseline = "middle";
+  g.fillText(text, 18, cv.height / 2 + 1);
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({map: tex, depthTest: false, transparent: true}));
   const k = 0.0125 * scale; sp.scale.set(w * k, cv.height * k, 1); sp.position.set(x, y, z); sp.renderOrder = 10;
   scene.add(sp); return sp;
+}
+
+const PE_IDLE = () => new THREE.Color("#d8d0c2");     // idle PE: warm ceramic in both themes
+// The package: a board with gold leads, a graphite substrate and the silicon die the blocks sit on.
+const DRAM_X = (H) => -H - 29;
+function buildPackage(n) {
+  const W = n + 34, D = n + 24, X = -6, Z = 3;
+  const add = (m) => { scene.add(m); return m; };
+  const board = add(new THREE.Mesh(rbox(W + 22, 0.5, D + 14, 1.6), mat("#1e2a24", {roughness: 0.78, clearcoat: 0.15, metalness: 0})));
+  board.position.set(X - 3, -1.1, Z); board.receiveShadow = true;
+  const sub = add(new THREE.Mesh(rbox(W + 3.2, 0.8, D + 3.2, 0.9), mat("#2c2926", {roughness: 0.55, clearcoat: 0.2})));
+  sub.position.set(X, -0.45, Z); sub.receiveShadow = true; sub.castShadow = true;
+  const die = add(new THREE.Mesh(rbox(W, 0.12, D, 0.35), mat("#3d424b", {roughness: 0.3, metalness: 0.45, clearcoat: 0.5, clearcoatRoughness: 0.2, envMapIntensity: 0.7})));
+  die.position.set(X, -0.06, Z); die.receiveShadow = true;
+  // gold leads along the substrate's edges
+  const pitch = 1.25, leads = [];
+  for (let x = X - W / 2 + 1; x <= X + W / 2 - 1; x += pitch) leads.push([x, Z - D / 2 - 2.1, 0], [x, Z + D / 2 + 2.1, 0]);
+  for (let z = Z - D / 2 + 1; z <= Z + D / 2 - 1; z += pitch) leads.push([X - W / 2 - 2.1, z, 1], [X + W / 2 + 2.1, z, 1]);
+  const lg = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.12, 1.4), mat("#c9a45c", {metalness: 1, roughness: 0.28, clearcoat: 0}), leads.length);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+  leads.forEach(([x, z, rot], i) => { q.setFromAxisAngle(up, rot ? Math.PI / 2 : 0); m4.compose(new THREE.Vector3(x, -0.82, z), q, one); lg.setMatrixAt(i, m4); });
+  lg.castShadow = true; add(lg);
+  // soft contact shadow on the page around the board
+  const sh = add(new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({opacity: 0.16})));
+  sh.rotation.x = -Math.PI / 2; sh.position.y = -1.36; sh.receiveShadow = true;
+  if (keyLight) { keyLight.target.position.set(X, 0, Z); }
+}
+
+// Hover: the block's name next to the cursor, the block lit up. No labels drawn on the chip.
+let hovered = null;
+function hover(e) {
+  const tip = $("c-hover");
+  if (!e || !raycaster || !camera || !tip) { if (tip) tip.style.display = "none"; hovered = null; return; }
+  const r = e.target.getBoundingClientRect();
+  mouse.x = ((e.clientX - r.left) / r.width) * 2 - 1; mouse.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+  const hit = raycaster.intersectObjects(pickables, false)[0];
+  const obj = hit?.object, blk = obj?.userData.block;
+  if (!blk) { tip.style.display = "none"; hovered = null; e.target.style.cursor = "grab"; return; }
+  hovered = blk; e.target.style.cursor = "pointer";
+  tip.innerHTML = esc(obj.userData.label && blk !== "array" ? (BLOCK_LABEL[blk] || obj.userData.label) : (obj.userData.label || BLOCK_LABEL[blk] || blk));
+  tip.style.display = "block";
+  const host = tip.parentElement.getBoundingClientRect();
+  tip.style.left = Math.min(e.clientX - host.left + 14, host.width - tip.offsetWidth - 8) + "px";
+  tip.style.top = Math.max(8, e.clientY - host.top - 34) + "px";
 }
 
 // present: null = every block (stream mode), else the blocks of a commit (Evolution);
@@ -352,17 +474,16 @@ function buildChip(n, present = null, grow = null) {
     if (grow && grow.blocks.has(GROUP[name] || name)) { m.scale.set(0.001, 0.001, 0.001); growing.push({m, t0: performance.now()}); }
     return m;
   };
-  // die
-  const die = new THREE.Mesh(new THREE.BoxGeometry(n + 34, 0.6, n + 24), mat(css("--raised") || "#ddd"));
-  die.position.set(-6, -0.3, 3); scene.add(die);
+  buildPackage(n);
   // PE array (instanced)
   peMesh = null;
   if (has("array") || has("pe")) {
-    peMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.78, 0.5, 0.78), mat(0xffffff), n * n);
+    peMesh = new THREE.InstancedMesh(rbox(0.8, 0.5, 0.8, 0.14), mat(0xffffff, {roughness: 0.38}), n * n);
+    peMesh.castShadow = true; peMesh.receiveShadow = true;
     const m4 = new THREE.Matrix4(); let k = 0;
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
       m4.makeTranslation(-H + c + 0.5, 0.25, -H + r + 0.5); peMesh.setMatrixAt(k, m4);
-      peMesh.setColorAt(k++, col("--grid"));
+      peMesh.setColorAt(k++, PE_IDLE());
     }
     peMesh.userData.block = "array"; scene.add(peMesh); pickables.push(peMesh); chip.array = peMesh;
     if (grow && grow.prevN < n) peGrow = {n, prevN: grow.prevN, t0: performance.now(), H};
@@ -379,30 +500,34 @@ function buildChip(n, present = null, grow = null) {
   box("axil", 1.2, 0.6, 3, -H - 8, 0, -H - 7, col("--axis"), "AXI-Lite (хост)");
   box("axi", 1.2, 0.6, 3, -H - 19, 0, H + 1, col("--axis"), "AXI4");
   if (has("io")) box("io", 3, 0.8, 3, -H - 15, 0, -H - 6, col("--axis"), "UART-загрузчик");
-  if (peMesh) label(n === 1 ? "один PE" : `массив ${n}×${n} PE`, 0, 2.2, 0, 1.2);
-  // off-chip DRAM
-  for (let j = 0; j < 2; j++) box(j ? "dram2" : "dram", 3, 0.8, 5, -H - 26, 0, H - 3 + j * 6, col("--ink2"), j ? null : "DRAM");
+  if (peMesh) peMesh.userData.label = n === 1 ? "один PE" : `массив ${n}×${n} PE`;
+  // off-chip DRAM: two packages on the board
+  for (let j = 0; j < 2; j++) {
+    const m = box(j ? "dram2" : "dram", 3.2, 0.9, 5.2, DRAM_X(H), -0.85, H - 3 + j * 6, new THREE.Color("#22201e"), "DRAM");
+    if (m) { m.material.roughness = 0.7; m.material.clearcoat = 0.1; }
+  }
   if (chip.dram2) chip.dram2.userData.block = "dram";
   // fill bars (ring tokens)
   for (const name of ["wbuf", "abuf", "obuf", "acc"]) {
     const b = chip[name]; if (!b) continue;
-    const g = b.geometry.parameters;
-    const fill = new THREE.Mesh(new THREE.BoxGeometry(g.width * 0.96, 0.2, g.depth * 0.96), mat(col("--s1"), {transparent: true, opacity: 0.85}));
-    fill.position.set(b.position.x, b.position.y + g.height / 2 + 0.1, b.position.z); fill.scale.y = 0.01;
+    const g = dims(b);
+    const fill = new THREE.Mesh(new THREE.BoxGeometry(g.width * 0.9, 0.2, g.depth * 0.9), mat(col("--s1"), {transparent: true, opacity: 0.85, emissive: col("--s1"), emissiveIntensity: 0.25}));
+    fill.position.set(b.position.x, b.position.y + g.height / 2 + 0.1, b.position.z); fill.scale.y = 0.01; fill.visible = false;
     scene.add(fill); chip[name + "_fill"] = fill;
   }
   // particles
   const N = 1500, geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 3), 3));
   geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(N * 3), 3));
-  particles = new THREE.Points(geo, new THREE.PointsMaterial({size: 0.9, vertexColors: true, transparent: true, opacity: 0.95}));
+  particles = new THREE.Points(geo, new THREE.PointsMaterial({size: 1.15, map: glow(), vertexColors: true, transparent: true, opacity: 1,
+    depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false}));
   particles.userData = {n: N, live: []}; scene.add(particles);
   const P = (x, z, y = 1.2) => new THREE.Vector3(x, y, z);
   chip.paths = {
-    dmarA: [P(-H - 26, H), P(-H - 15, H + 1), P(-H - 8, H + 4), P(-H - 2.5, H)],
-    dmarW: [P(-H - 26, H), P(-H - 15, H + 1), P(-H - 8, H + 4), P(-H - 8, -H - 2.5), P(0, -H - 2.5)],
-    dmarP: [P(-H - 26, H), P(-H - 15, H + 1), P(-H - 8, H + 4), P(H + 2.5, H + 5.8)],
-    fetch: [P(-H - 26, H), P(-H - 15, H + 1), P(-H - 8, -H - 1)],
+    dmarA: [P(DRAM_X(H), H), P(-H - 15, H + 1), P(-H - 8, H + 4), P(-H - 2.5, H)],
+    dmarW: [P(DRAM_X(H), H), P(-H - 15, H + 1), P(-H - 8, H + 4), P(-H - 8, -H - 2.5), P(0, -H - 2.5)],
+    dmarP: [P(DRAM_X(H), H), P(-H - 15, H + 1), P(-H - 8, H + 4), P(H + 2.5, H + 5.8)],
+    fetch: [P(DRAM_X(H), H), P(-H - 15, H + 1), P(-H - 8, -H - 1)],
     row: [P(-H - 2.5, 0, 0.8), P(H, 0, 0.8)],
     wbeat: [P(0, -H - 2.5, 0.8), P(0, H, 0.8)],
     acc: [P(0, H, 0.8), P(0, H + 2.5, 0.8)],
@@ -410,9 +535,9 @@ function buildChip(n, present = null, grow = null) {
     ppin: [P(0, H, 0.8), P(0, H + 5.8, 0.9)],
     ppout: [P(0, H + 5.8, 1.0), P(H + 6.5, H + 5.8, 1.0)],
     obre: [P(H + 6.5, H + 5.8), P(H + 6.5, H + 9), P(-H - 8, H + 9), P(-H - 8, H + 4)],
-    dmaw: [P(-H - 8, H + 4), P(-H - 15, H + 1), P(-H - 26, H)],
+    dmaw: [P(-H - 8, H + 4), P(-H - 15, H + 1), P(DRAM_X(H), H)],
   };
-  cam.target.set(-9, 0, 3); cam.r = 64 + n * 1.3;
+  cam.target.set(-10, -1, 3); cam.r = 96 + n * 1.7; cam.phi = 0.9;
   legend();
 }
 
@@ -431,7 +556,7 @@ function spawn(s, res) {
   }
 }
 function along(path, u) {
-  const segs = path.length - 1, x = Math.min(segs - 1e-6, u * segs), i = Math.floor(x), f = x - i;
+  const segs = path.length - 1, x = Math.max(0, Math.min(segs - 1e-6, u * segs)), i = Math.floor(x), f = x - i;
   return path[i].clone().lerp(path[i + 1], f);
 }
 
@@ -447,9 +572,13 @@ function frame(ts) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (ts - (C.lastFrame || ts)) / 1000); C.lastFrame = ts;
   if (!renderer) return;
-  // camera
-  const t = cam.target;
-  camera.position.set(t.x + cam.r * Math.sin(cam.phi) * Math.sin(cam.theta), t.y + cam.r * Math.cos(cam.phi), t.z + cam.r * Math.sin(cam.phi) * Math.cos(cam.theta));
+  // camera: eased towards where the user / the mode wants it; a slow drift when nobody touches it
+  const nowC = performance.now(), cu = cam.cur, k = 1 - Math.exp(-dt * 6);
+  if (C.present) cam.theta += dt * (C.spin ?? 0.06);
+  else if (cam.auto && nowC - cam.lastInput > 7000 && ["stream", "evo", "live"].includes(C.mode)) cam.theta += dt * 0.045;
+  cu.theta += (cam.theta - cu.theta) * k; cu.phi += (cam.phi - cu.phi) * k; cu.r += (cam.r - cu.r) * k; cu.target.lerp(cam.target, k);
+  const t = cu.target;
+  camera.position.set(t.x + cu.r * Math.sin(cu.phi) * Math.sin(cu.theta), t.y + cu.r * Math.cos(cu.phi), t.z + cu.r * Math.sin(cu.phi) * Math.cos(cu.theta));
   camera.lookAt(t);
   // growth (Evolution): blocks scale up, PEs appear in a diagonal wave
   const nowT = performance.now();
@@ -469,7 +598,7 @@ function frame(ts) {
   }
   // PEs
   if (peMesh && C.info && C.mode === "stream") {
-    const n = C.info.n, now = C.curT ?? 0, base = new THREE.Color(css("--grid")), hot = new THREE.Color(css("--s1")), wt = new THREE.Color(css("--s3"));
+    const n = C.info.n, now = C.curT ?? 0, base = PE_IDLE(), hot = new THREE.Color(css("--s1")), wt = new THREE.Color(css("--s3"));
     const pw = new THREE.Color(css("--seq4"));
     while (C.rows.length && C.rows[0] < now - 2 * n) C.rows.shift();
     while (C.wbeats.length && C.wbeats[0] < now - n) C.wbeats.shift();
@@ -501,11 +630,18 @@ function frame(ts) {
         emis.copy(m.userData.base || new THREE.Color(0)).multiplyScalar(a * 0.7);
       }
       if (blk === "memory" && C.refresh) emis.copy(new THREE.Color(css("--serious")));
+      if (blk === hovered) emis.add(new THREE.Color(css("--accent")).multiplyScalar(0.35));
     }
     const sem = C.sem;                     // channels: A = 0, O = 1, W = 2; d2c 0..3, c2d 4..7
-    const setFill = (name, v) => { const f = chip[name + "_fill"]; if (f) { f.scale.y = Math.max(0.01, v * 5); f.position.y = chip[name].position.y + chip[name].geometry.parameters.height / 2 + 0.1 * f.scale.y; } };
+    const setFill = (name, v) => { const f = chip[name + "_fill"]; if (f) { f.scale.y = Math.max(0.01, v * 5); f.visible = v > 0.01; f.position.y = chip[name].position.y + dims(chip[name]).height / 2 + 0.1 * f.scale.y; } };
     setFill("abuf", Math.min(1, sem[0] / 2)); setFill("wbuf", Math.min(1, sem[2] / 2));
     setFill("obuf", Math.min(1, sem[5] / 2)); setFill("acc", Math.min(1, (C.inflight || 0) / (2 * C.info.n)));
+  }
+  if (C.mode !== "stream" && C.mode !== "live") {
+    for (const [name, m] of Object.entries(chip)) {
+      if (!m?.isMesh || name.endsWith("_fill") || !m.material.emissive) continue;
+      m.material.emissive.copy(m.userData.block === hovered ? new THREE.Color(css("--accent")).multiplyScalar(0.35) : new THREE.Color(0));
+    }
   }
   // particles
   if (particles) {
@@ -515,6 +651,7 @@ function frame(ts) {
     particles.userData.live = live.filter((p) => p.u < 1);
     let i = 0;
     for (const p of particles.userData.live) {
+      if (p.u < 0 || !p.path) continue;            // not started yet (Live staggers its particles)
       const v = along(p.path, p.u); pos[3 * i] = v.x + p.jit * 0.2; pos[3 * i + 1] = v.y; pos[3 * i + 2] = v.z + p.jit * 0.2;
       col[3 * i] = p.col.r; col[3 * i + 1] = p.col.g; col[3 * i + 2] = p.col.b; i++;
     }
@@ -619,16 +756,18 @@ function showCommit(i, user) {
   }
   C.evoShown = i;
   const d = new Date(p.time * 1000).toLocaleString("ru-RU");
-  $("e-commit").innerHTML = `<b>${esc(p.short)}</b> · ${d} · ${esc(p.subject)} <span class="muted">(${i + 1} из ${pts.length})</span>`;
+  $("e-commit").innerHTML = `<b class="eng">${esc(p.short)} · </b>${esc(p.subject)} <span class="muted">· ${d} · ${i + 1} из ${pts.length}</span>`;
   const a = p.arch, pr = a.params || {};
-  $("e-arch").innerHTML = `N = <b>${a.n ?? "—"}</b>${a.n ? ` (${a.n * a.n} PE)` : ""}<br>блоки: ${a.blocks.map((b) => esc(b)).join(", ") || "—"}<br>
+  $("e-arch").innerHTML = `<div class="big">${a.n ? `${a.n}×${a.n}` : "—"}</div><div class="sub">${a.n ? `${a.n * a.n} вычислительных ячеек` : "RTL ещё нет"}</div>
+    <div style="margin-top:6px">${fmt(a.counts.rtl_lines)} строк RTL · ${a.counts.tests} тестов · ${a.counts.adrs} решений (ADR)</div>
+    <div class="eng" style="margin-top:6px">блоки: ${a.blocks.map((b) => esc(b)).join(", ") || "—"}<br>
     ${Object.keys(pr).length ? Object.entries(pr).filter(([k]) => /N$|AXI|ROWS|LANES|LUT|MAX/.test(k)).map(([k, v]) => `${esc(k)} = ${esc(v)}`).join(", ") + "<br>" : ""}
-    RTL: ${a.counts.rtl_files} файлов, ${fmt(a.counts.rtl_lines)} строк · тестов: ${a.counts.tests} · ADR: ${a.counts.adrs}`;
+    RTL: ${a.counts.rtl_files} файлов</div>`;
   const pm = prev?.metrics || {};
   const rows = Object.entries(p.metrics).filter(([, m]) => m.value != null);
   $("e-metrics").innerHTML = rows.length ? `<table>${rows.map(([k, m]) => {
     const pv = pm[k]?.value, dv = pv != null && pv !== m.value ? m.value - pv : null;
-    return `<tr><td>${esc(m.name)}</td><td class="num">${fmt(m.value, m.value < 100 ? 3 : 0)} ${esc(m.unit)}</td><td class="num muted">${dv != null ? (dv > 0 ? "+" : "") + fmt(dv, Math.abs(dv) < 100 ? 3 : 0) : ""}</td></tr>`; }).join("")}</table>` : "метрик ещё нет (benchmarks/results появились на этапе 4)";
+    return `<tr><td>${esc(String(m.name).replace(/\s*\([^()]*\)\s*$/, ""))}${/\(([^()]*)\)\s*$/.test(m.name) ? `<span class="ii" tabindex="0" data-tip="${esc(/\(([^()]*)\)\s*$/.exec(m.name)[1])}">i</span>` : ""}</td><td class="num">${fmt(m.value, m.value < 100 ? 3 : 0)} ${esc(m.unit)}</td><td class="num muted">${dv != null ? (dv > 0 ? "+" : "") + fmt(dv, Math.abs(dv) < 100 ? 3 : 0) : ""}</td></tr>`; }).join("")}</table>` : "метрик ещё нет (benchmarks/results появились на этапе 4)";
   const r = p.resources;
   $("e-res").innerHTML = !a.n ? "нечего синтезировать" : r == null ? `в очереди синтеза${C.evo.synth_busy ? ` (сейчас: ${esc(C.evo.synth_busy)})` : ""}` : !r.ok ? `<span class="err">синтез не прошёл</span> <span class="mono">${esc((r.error || "").slice(-160))}</span>` :
     `<table>${["LUT", "FF", "DSP", "BRAM", "LUTRAM", "CARRY"].filter((k) => r.classes[k]).map((k) => `<tr><td>${k}</td><td class="num">${fmt(r.classes[k])}</td></tr>`).join("")}</table><span class="muted">верх: ${esc(r.top)} · ${r.seconds} с синтеза</span>`;
@@ -655,6 +794,9 @@ registerMode("layers", {
   enter() {
     const o = $("c-mode-other"); o.hidden = false; o.className = "card"; o.style.marginBottom = "12px";
     const bs = (window.__labState?.().builds || []).filter((b) => b.frames?.length || b.nextpnr);
+    // opened by a direct link before the first state arrived: enter again when the builds come
+    if (!bs.length) window.__chipBuilds = () => { if (C.mode === "layers") { window.__chipBuilds = null; MODE_EXTRA.layers.leave(); MODE_EXTRA.layers.enter(); } };
+    if (scene) { for (const o of [...scene.children]) if (o.isMesh || o.isPoints || o.isLine || o.isSprite || o.isInstancedMesh) scene.remove(o); chip = {}; pickables = []; peMesh = null; particles = null; }
     o.innerHTML = `<div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
       <label>сборка<br><select id="l-build">${bs.map((b) => `<option value="${esc(b.dir)}">${esc(b.name)}${b.running ? " (идёт)" : ""}</option>`).join("")}</select></label>
       <button class="chip" id="l-play">▶ собрать заново</button>
@@ -679,11 +821,11 @@ async function lyLoad(restart) {
   if (restart) LY.t0 = performance.now();
   if (restart || changed) lyBuild();
   const f = d.files || {}, r = d.route || {}, t = d.timing?.paths?.[0];
-  $("l-info").innerHTML = `синтез: ${f.netlist ? esc(f.netlist) + ` (${fmt(Object.values(d.synth?.totals || {}).reduce((a, x) => a + x, 0))} ячеек)` : "ещё нет"} ·
-    размещение: ${d.place ? `${esc(d.place.name)}: ${fmt(d.place.total)} ячеек${d.place.total > d.place.cells.length ? ` (показано ${fmt(d.place.cells.length)})` : ""}` : "нет снимка (SNAPSHOTS=1)"} ·
+  $("l-info").innerHTML = `синтез: ${f.netlist ? `<span class="eng">${esc(f.netlist)} </span>(${fmt(Object.values(d.synth?.totals || {}).reduce((a, x) => a + x, 0))} ячеек)` : "ещё нет"} ·
+    размещение: ${d.place ? `<span class="eng">${esc(d.place.name)}: </span>${fmt(d.place.total)} ячеек${d.place.total > d.place.cells.length ? ` (показано ${fmt(d.place.cells.length)})` : ""}` : "нет снимка (SNAPSHOTS=1)"} ·
     трассировка: ${r.iters?.length ? `${r.iters.length} итераций, этап ${esc(r.stage)}` : "ещё нет"}${r.tiles?.length ? `, ${fmt(r.tiles.length)} плиток с PIP` : ""} ·
     тайминг: ${t ? `критический путь ${fmt(t.delay_ns, 3)} нс, ${t.points.length} из ${t.steps} шагов найдены в снимке` : "ещё нет"}<br>
-    <span class="muted">Слои снизу вверх: размещение · трассировка · тайминг · синтез. Сетки nextpnr и FASM разные — совмещены по габаритам кристалла. Перегрузки трассировки в логе — только числа по итерациям, без координат: слой мигает целиком.</span>`;
+    <span class="muted eng">Слои снизу вверх: размещение · трассировка · тайминг · синтез. Сетки nextpnr и FASM разные — совмещены по габаритам кристалла. Перегрузки трассировки в логе — только числа по итерациям, без координат: слой мигает целиком.</span>`;
 }
 function lyBuild() {
   if (!scene || !THREE || !LY.data) return;
@@ -693,11 +835,11 @@ function lyBuild() {
   const pe = d.place?.extent || [1, 1], D = W * (pe[1] + 1) / (pe[0] + 1);
   const toXZ = (x, y, ex) => [(x / (ex[0] + 1) - 0.5) * W, -(y / (ex[1] + 1) - 0.5) * D];
   const plane = (k, text, color) => {
-    const m = lyAdd(new THREE.Mesh(new THREE.BoxGeometry(W + 2, 0.15, D + 2), mat(color, {transparent: true, opacity: 0.22})));
+    const m = lyAdd(new THREE.Mesh(rbox(W + 2, 0.18, D + 2, 1.2), mat(color, {transparent: true, opacity: 0.42, roughness: 0.25, clearcoat: 0.6, depthWrite: false})));
     m.position.set(0, LAYER_Y(k) - 0.1, 0);
     LY.objs.push(label(text, -W / 2 - 2, LAYER_Y(k) + 1, D / 2, 1.3));
   };
-  plane(0, "размещение", css("--raised")); plane(1, "трассировка", css("--raised")); plane(2, "тайминг", css("--raised")); plane(3, "синтез", css("--raised"));
+  plane(0, "размещение", "#3a3632"); plane(1, "трассировка", "#3a3632"); plane(2, "тайминг", "#3a3632"); plane(3, "синтез", "#3a3632");
   // placed cells: start in their block's cluster on the synthesis layer, land on their site
   const CLS = {logic: css("--s1"), dsp: css("--s2"), bram: css("--s3"), io: css("--s4")};
   const cells = d.place?.cells || [], n = cells.length;
@@ -713,7 +855,7 @@ function lyBuild() {
       const c = new THREE.Color(CLS[cls] || "#888"); col.set([c.r, c.g, c.b], 3 * i);
     });
     g.setAttribute("position", new THREE.BufferAttribute(from.slice(), 3)); g.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    const pts = lyAdd(new THREE.Points(g, new THREE.PointsMaterial({size: 0.35, vertexColors: true})));
+    const pts = lyAdd(new THREE.Points(g, new THREE.PointsMaterial({size: 0.7, map: glow(), vertexColors: true, transparent: true, depthWrite: false, toneMapped: false})));
     pts.userData = {from, to, kind: "cells"};
     for (const b of blocks) {
       const tot = d.synth?.totals?.[b];
@@ -740,7 +882,7 @@ function lyBuild() {
     for (const p of [v[0], v[v.length - 1]]) { const s = lyAdd(new THREE.Mesh(new THREE.SphereGeometry(0.4), mat(css("--crit")))); s.position.copy(p); }
     LY.objs.push(label(`критический путь ${fmt(path.delay_ns, 3)} нс`, v[v.length - 1].x, LAYER_Y(2) + 2, v[v.length - 1].z, 0.9));
   }
-  cam.target.set(0, LAYER_Y(1.5), 0); cam.r = 100 + LY.gap * 4; cam.phi = 1.05;
+  cam.target.set(0, LAYER_Y(1.5), 0); cam.r = 64 + LY.gap * 3; cam.phi = 1.0;
   $("c-legend").innerHTML = `<span style="color:var(--s1)">●</span> логика · <span style="color:var(--s2)">●</span> DSP · <span style="color:var(--s3)">●</span> BRAM · <span style="color:var(--s4)">●</span> ввод-вывод · трассировка: темнее — больше PIP · <span style="color:var(--crit)">—</span> критический путь`;
 }
 // animation of the layers: 0-3 s cells settle, then routing iterations flash, then the critical path draws
@@ -782,14 +924,14 @@ registerMode("bench", {
       <div class="card"><h3>Ваттметр</h3><div id="b-watt" class="sub">—</div></div>
       <div class="card" style="grid-column:span 2"><h3>Тесты</h3><div id="b-tests" class="sub">—</div></div>
     </div>
-    <div class="card" style="margin-bottom:12px"><h3>Осциллограф <span class="muted" id="b-vcd"></span></h3>
+    <div class="card" style="margin-bottom:12px" id="b-scope-card"><h3>Осциллограф <span class="muted eng" id="b-vcd"></span></h3>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px">
         <button class="chip" id="b-zin">＋</button><button class="chip" id="b-zout">－</button>
         <button class="chip" id="b-left">◀</button><button class="chip" id="b-right">▶</button><button class="chip" id="b-all">всё</button>
         <select id="b-add" style="max-width:320px"><option value="">+ сигнал…</option></select>
         <span class="sub" id="b-cursor"></span></div>
       <canvas id="b-scope" width="1400" height="420" style="width:100%;cursor:crosshair"></canvas></div>
-    <div class="card"><h3>Логический анализатор AXI4 (декодирование по фронту такта)</h3><div id="b-axi" class="scroll" style="max-height:380px"></div></div>`;
+    <div class="card" id="b-axi-card"><h3>Логический анализатор AXI4 <span class="ii" tabindex="0" data-tip="Транзакции шины декодируются по фронту такта из VCD реального прогона RTL (симуляция).">i</span></h3><div id="b-axi" class="scroll" style="max-height:380px"></div></div>`;
     $("b-zin").onclick = () => bnZoom(0.5); $("b-zout").onclick = () => bnZoom(2);
     $("b-left").onclick = () => bnPan(-0.4); $("b-right").onclick = () => bnPan(0.4);
     $("b-all").onclick = () => { BN.t0 = 0; BN.t1 = BN.info?.end || 0; bnWaves(); };
@@ -928,7 +1070,8 @@ async function siEnter() {
       <label>раздвинуть слои<br><input type="range" id="s-gap" min="0.2" max="6" step="0.1" value="${SI.gap}"></label>
       <label>срез сверху (скрыть слои выше)<br><input type="range" id="s-cut" min="0" max="${LAYER_ORDER.length}" value="${LAYER_ORDER.length}"></label>
       <button class="chip" id="s-flow">▶ шаги потока</button>
-      <span class="sub">колесо — ближе / сквозь слои, перетаскивание — вращение</span></div>
+      <button class="btn primary" id="s-deep" title="Полноэкранный просмотр GDS до отдельных ячеек и проводов">Глубокий зум</button>
+      <span class="sub eng">колесо — ближе / сквозь слои, перетаскивание — вращение</span></div>
       <div id="s-layers" class="sub" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px"></div>
       <div id="s-metrics" class="sub" style="margin-top:8px"></div>`;
     siOptions(SI.run);
@@ -936,7 +1079,25 @@ async function siEnter() {
     $("s-gap").oninput = (e) => { SI.gap = +e.target.value; siPlace(); };
     $("s-cut").oninput = (e) => { SI.cut = +e.target.value; siPlace(); };
     $("s-flow").onclick = () => siFlow();
+    $("s-deep").onclick = () => siDeep();
     siLoad();
+}
+// Deep zoom: the GDS as map tiles rendered from geometry (silicon2d.js), fullscreen, Esc closes.
+let siDeepView = null;
+async function siDeep() {
+  if (siDeepView) return;
+  const host = document.createElement("div");
+  host.className = "si-deep";
+  host.innerHTML = `<button class="btn si-deep-close" title="Закрыть (Esc)">✕ Закрыть</button><div class="si-deep-view"></div>`;
+  document.body.appendChild(host);
+  const close = () => { siDeepView?.destroy?.(); siDeepView = null; host.remove(); document.removeEventListener("keydown", onKey); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  host.querySelector(".si-deep-close").onclick = close;
+  document.addEventListener("keydown", onKey);
+  try {
+    const mod = await import("/static/silicon2d.js");
+    siDeepView = mod.mountSiliconViewer(host.querySelector(".si-deep-view"), {run: SI.run, theme: "auto"});
+  } catch (e) { host.querySelector(".si-deep-view").innerHTML = `<div class="placeholder err">${esc(e.message)}</div>`; }
 }
 const LAYER_ORDER = ["nwell", "diff", "tap", "poly", "licon1", "li1", "mcon", "met1", "via", "met2", "via2", "met3", "via3", "met4", "via4", "met5"];
 function siClear() { for (const o of SI.objs) scene?.remove(o); SI.objs = []; }
@@ -944,9 +1105,16 @@ async function siLoad() {
   SI.run = $("s-run").value;
   const m = SI.runs.metrics[SI.run] || {};
   const done = (SI.runs.runs.find((x) => x.path === SI.run) || {}).done;
+  siClear();
+  if (scene) for (const o of [...scene.children]) if (o.isMesh || o.isPoints || o.isLine || o.isSprite || o.isInstancedMesh) scene.remove(o);
+  chip = {}; pickables = []; peMesh = null; particles = null;
+  $("s-metrics").innerHTML = `<span class="chip run"><b>●</b>читаю GDS — для большого кристалла до полуминуты в первый раз</span>`;
+  const run = SI.run;
   SI.meta = done ? await (await fetch(`/api/silicon/layers?run=${encodeURIComponent(SI.run)}`)).json()
     : {extent_um: [0, 0, 1, 1], layers: [], pending: true};
-  SI.steps = await (await fetch(`/api/silicon/steps?run=${encodeURIComponent(SI.run)}`)).json();
+  if (run !== SI.run) return;                    // the user picked another run meanwhile
+  SI.steps = [];
+  fetch(`/api/silicon/steps?run=${encodeURIComponent(SI.run)}`).then((r) => r.json()).then((st) => { if (run === SI.run) SI.steps = st; }).catch(() => {});
   $("s-layers").innerHTML = SI.meta.layers.map((l) => `<label class="chip" title="${esc(l.role)}: ${fmt(l.shapes)} фигур, покрытие ${fmt(100 * l.coverage, 1)} %">
     <input type="checkbox" data-l="${l.name}" ${SI.show[l.name] !== false ? "checked" : ""}> <span style="color:${SI_COLOR[l.name]}">■</span> ${esc(l.name)}</label>`).join("");
   $("s-layers").querySelectorAll("input[data-l]").forEach((c) => c.onchange = () => { SI.show[c.dataset.l] = c.checked; siPlace(); });
@@ -979,11 +1147,12 @@ function siBuild() {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshBasicMaterial({color: SI_COLOR[name], alphaMap: tex, transparent: true,
       opacity: name.startsWith("via") || name === "mcon" || name === "licon1" ? 0.7 : 0.85, side: THREE.DoubleSide, depthWrite: false}));
     m.rotation.x = -Math.PI / 2; scene.add(m); SI.objs.push(m); SI.planes[name] = m;
-    const l = label(name, -W / 2 - 3.5, 0, D / 2, 0.8); SI.objs.push(l); m.userData.label = l;
+    const l = label(name, -W / 2 - 3.5, 0, D / 2, 0.8); SI.objs.push(l); m.userData.label = l; l.userData.eng = true;
   }
   siPlace();
   cam.target.set(0, 4, 0); cam.r = 85; cam.phi = 0.95;
   $("c-legend").innerHTML = "слои GDS: покрытие каждого слоя по растру 1 мкм; цвета условные (как в редакторах топологии)";
+  if (keyLight) keyLight.target.position.set(0, 0, 0);
 }
 function siPlace() {
   let k = 0;
@@ -992,7 +1161,7 @@ function siPlace() {
     const y = 0.05 + k * SI.gap; k++;
     m.position.y = y; m.userData.label.position.y = y;
     const vis = SI.show[name] !== false && i < SI.cut;
-    m.visible = vis; m.userData.label.visible = vis;
+    m.visible = vis; m.userData.label.visible = vis && document.body.classList.contains("eng");
   });
 }
 async function siFlow(start = 0, once = false) {
@@ -1065,7 +1234,7 @@ function lvMesh(b) { return b === "array" ? peMesh : chip[b]; }
 function lvPos(b) {
   const m = lvMesh(b); if (!m || !THREE) return null;
   if (b === "array") return new THREE.Vector3(0, 1, 0);
-  return m.position.clone().setY(m.position.y + (m.geometry?.parameters?.height || 1) / 2);
+  return m.position.clone().setY(m.position.y + (dims(m)?.height || 1) / 2);
 }
 registerMode("live", {
   enter() {

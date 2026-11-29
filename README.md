@@ -116,7 +116,8 @@ until the current one is covered by tests.
 `make lab` → http://127.0.0.1:8770: builds (nextpnr / Yosys, die map), tests, model vs RTL,
 local CI, metrics with history, Claude Code actions, commits and ADRs, Vivado builds (F2),
 OpenLane runs, and the "Chip 3D" tab (incl. Live: development on the 3D chip), live from files on
-disk. [docs/lab.md](docs/lab.md).
+disk. A showcase layout with an engineer mode, a deep zoom into the GDS down to single wires,
+and a one-button fullscreen presentation (`?present=1`). [docs/lab.md](docs/lab.md).
 
 ## Getting started
 

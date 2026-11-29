@@ -400,3 +400,41 @@ def parse_vivado_timing(text: str) -> dict:
                                 "route_ns": float(p.group(7)), "levels": int(p.group(8)),
                                 "from_block": block_of(p.group(3)), "to_block": block_of(p.group(4))}
     return out
+
+
+# ---------------------------------------------------------------- XSIM (HDK test bench)
+_X_MARK = re.compile(r"\[\s*([\d.]+)\s*(?:ps)?\]\s*PULSAR_MARK\s*(.*)")
+_X_COUNTER = re.compile(r"PULSAR_COUNTER (\d+) (\d+) ([0-9a-fA-F]+)")
+_X_ERRS = re.compile(r"Detected\s+(\d+) errors")
+
+
+def parse_xsim_log(text: str) -> dict:
+    """scripts/f2_xsim.sh: phase (IP compile, xvlog, xelab, run), the trace markers with
+    simulated time, cycles per PULSAR run, errors. Works on a partial log."""
+    text = clean(text)
+    phase, marks, errors, runs = "старт", [], [], {}
+    for line in text.splitlines():
+        if "compile_cl_ips" in line:
+            phase = "компиляция IP оболочки"
+        elif line.startswith("cd ") and " xvlog " in line:
+            phase = "xvlog (разбор исходников)"
+        elif line.startswith("cd ") and " xelab " in line:
+            phase = "xelab (элаборация)"
+        elif line.startswith("cd ") and " xsim " in line:
+            phase = "симуляция"
+        m = _X_MARK.search(line)
+        if m:
+            marks.append({"t_us": float(m.group(1)) / 1e6, "text": m.group(2).strip()})
+            continue
+        m = _X_COUNTER.search(line)
+        if m and int(m.group(2)) == 0:
+            runs[int(m.group(1))] = int(m.group(3), 16)
+            continue
+        if re.match(r"^(ERROR|FATAL|Fatal)\b|\*\*\*ERROR\*\*\*", line):
+            errors.append(line.strip()[:300])
+    e = _X_ERRS.findall(text)
+    result = ("PASS" if "*** TEST PASSED ***" in text else
+              "FAIL" if "*** TEST FAILED ***" in text else None)
+    return {"phase": "готово" if result else phase, "marks": marks[-40:],
+            "cycles": [runs[k] for k in sorted(runs)], "errors": errors[-20:],
+            "tb_errors": int(e[-1]) if e else None, "result": result}

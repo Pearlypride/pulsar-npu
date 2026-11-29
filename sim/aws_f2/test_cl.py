@@ -229,6 +229,26 @@ async def cl_resnet18(dut):
     await _network(dut, "resnet18", 1)
 
 
+@cocotb.test()
+async def cl_xsim_trace(dut):
+    """The host trace of the HDK XSIM test (fpga/aws_f2/verif, pulsar.f2.xsim), replayed here
+    on the RTL: every read, poll and output compare holds and the counters equal the model,
+    so a failure under XSIM points at the real sh_ddr, not at the trace."""
+    if not (simlib.ROOT / "benchmarks" / "models" / "mnist_cnn_int8.onnx").exists():
+        dut._log.info("cl_xsim_trace: model not built, skipping (make models)")
+        return
+    from pulsar.f2 import xsim
+    tb = ClTB(dut)
+    await tb.start()
+    text, runs = xsim.build(tb.spec, simlib.ROOT)
+    got = await tb.run(xsim.replay(text))
+    assert len(got) == len(runs)
+    for k, (r, c) in enumerate(zip(runs, got)):
+        assert c == tb.predicted(r["cm"], tb.starts[k]), f"{r['name']}: {c}"
+    dut._log.info("cl_xsim_trace: %d operations, runs %s", len(text.splitlines()),
+                  [c["cycles"] for c in got])
+
+
 def _run(name: str, cases, extra=None):
     sp = S.CONFIGS[name]
     simlib.run("pulsar_cl_core", "test_cl", sp.cfg.rtl_params(), block="aws_f2_cl",
@@ -237,7 +257,7 @@ def _run(name: str, cases, extra=None):
 
 
 def test_cl_n16():
-    _run("n16", ["cl_registers", "cl_selftest", "cl_mnist"])
+    _run("n16", ["cl_registers", "cl_selftest", "cl_mnist", "cl_xsim_trace"])
 
 
 def test_cl_resnet18():

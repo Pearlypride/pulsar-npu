@@ -38,60 +38,103 @@ pulsar-f2 --model run mnist --image 7     # host software against the card model
 pulsar-f2 bounds resnet18                 # ideal / sampled set / bound on F2
 ```
 
-## 1. Budget alerts (free; needs the go-ahead: it creates account configuration)
+## 1. IAM user and budget alerts (free; needs the go-ahead: it creates account configuration)
 
-Three budgets at $50 / $200 / $500 for the month, e-mail at 80 % actual and 100 % forecast:
+The work runs as a dedicated IAM user `pulsar-f2` with the managed policy
+[`fpga/aws_f2/iam/pulsar-f2-builder.json`](../fpga/aws_f2/iam/pulsar-f2-builder.json). It
+allows, in us-east-1 only:
+- launching instances only with the tag `project=pulsar`, only of the listed types
+  (`r6i.2xlarge`, `r6i.4xlarge`; `f2.6xlarge` is added when the quota arrives), only from
+  Amazon or Marketplace images, with volumes of at most 300 GB;
+- starting, stopping and terminating only instances tagged `project=pulsar`;
+- a tagged security group and key pair;
+- S3 only in buckets `pulsar-f2-*`, AFI creation;
+- budgets only named `pulsar-*`, price and quota lookups.
+
+There is no IAM, no billing and no access to anything else. Create it with an
+administrator's session (CloudShell):
 
 ```bash
-for L in 50 200 500; do
-aws budgets create-budget --account-id "$(aws sts get-caller-identity --query Account --output text)" \
-  --budget "{\"BudgetName\":\"pulsar-$L\",\"BudgetLimit\":{\"Amount\":\"$L\",\"Unit\":\"USD\"},\"TimeUnit\":\"MONTHLY\",\"BudgetType\":\"COST\"}" \
-  --notifications-with-subscribers "[{\"Notification\":{\"NotificationType\":\"ACTUAL\",\"ComparisonOperator\":\"GREATER_THAN\",\"Threshold\":80},\"Subscribers\":[{\"SubscriptionType\":\"EMAIL\",\"Address\":\"<alert e-mail>\"}]},{\"Notification\":{\"NotificationType\":\"FORECASTED\",\"ComparisonOperator\":\"GREATER_THAN\",\"Threshold\":100},\"Subscribers\":[{\"SubscriptionType\":\"EMAIL\",\"Address\":\"<alert e-mail>\"}]}]"
-done
+aws iam create-policy --policy-name pulsar-f2-builder --policy-document file://pulsar-f2-builder.json
+aws iam create-user --user-name pulsar-f2
+aws iam attach-user-policy --user-name pulsar-f2 \
+  --policy-arn "arn:aws:iam::$(aws sts get-caller-identity --query Account --output text):policy/pulsar-f2-builder"
 ```
 
-## 2. Build the DCP (PAID: build instance)
+Then create an access key for `pulsar-f2` in the console and, locally,
+`aws configure --profile pulsar` (region `us-east-1`). Never paste keys into chat or files.
+The FPGA Developer AMI is a free Marketplace product: subscribe to it once in the console
+(it accepts the listing's terms).
 
-1. Launch the **FPGA Developer AMI**: 1.17.x (Vivado 2024.2) or 1.19.x (2025.2). HDK 2.4.0
-   supports Vivado 2024.1 – 2025.2. Use an x86 instance with ≥ 32 GiB (64 GiB is safer for a
-   VU47P) and 150 GB gp3. Vivado's licence for F2 comes with the AMI.
-2. On the instance:
-   ```bash
-   git clone https://github.com/Pearlypride/pulsar-npu && cd pulsar-npu && make venv
-   git clone -b f2 https://github.com/aws/aws-fpga ~/aws-fpga && source ~/aws-fpga/hdk_setup.sh
-   scripts/f2_build.sh n16 --flow SynthCL        # first: synthesis only (~1 h), check the log
-   scripts/f2_build.sh n16                       # full build: DCP + tarball
-   ```
-   `scripts/f2_build.sh` creates the CL directory the HDK expects in `build/f2/n16/cl_pulsar`:
-   - all sources flat;
-   - `cl_pulsar_defines.vh` from `pulsar.f2.spec`;
-   - the template's build scripts;
-   - our synthesis script and floorplan.
+Budgets: three monthly budgets at $50 / $200 / $500, e-mail at 80 % actual and 100 %
+forecast. The address is an argument and is not stored in the repository:
 
-   It then runs `aws_build_dcp_from_cl.py --mode small_shell --clock_recipe_a A0`. The
-   Vivado log goes to `build/f2/n16/build.log`.
-3. **Watch it live in the Lab.** Either:
-   - run `make lab` on the instance and open `ssh -L 8770:127.0.0.1:8770 <instance>` locally;
-   - or mirror the log:
-     ```bash
-     while sleep 30; do rsync -a <instance>:pulsar-npu/build/f2/ build/f2/; done
-     ```
+```bash
+scripts/aws_budgets.sh <alert e-mail>        # profile "pulsar" by default
+```
 
-   The Lab's Vivado view shows the stages with their time and peak memory, WNS / WHS as
-   placement and routing report them, routing overlaps per iteration, utilization and the
-   critical path (mapped to PULSAR blocks).
-4. Look at timing: the post-route WNS must be ≥ 0 at 250 MHz. If it is negative, the fallbacks
-   are in ADR-0021 (consequences).
-5. **Stop the build instance** when it is idle, and terminate it when the tarball is in S3.
+If `create-budget` is denied although the policy allows it, the root user has to turn on
+"IAM user and role access to Billing information" (Account settings).
 
-## 3. Optional: HDK simulation with the real DDR4 controller (PAID: same instance)
+## 2. Build instance (PAID: $0.504/h while running, disk ≈ $0.42/day while it exists)
+
+`scripts/f2_instance.sh` drives it, as the IAM user of step 1:
+- `launch`: key pair, a security group with SSH from the current address only, an
+  r6i.2xlarge (8 vCPU, 64 GiB) from the FPGA Developer AMI 1.19.3 (Rocky 8.10, Vivado
+  2025.2), root volume 150 GB gp3, everything tagged `project=pulsar`;
+- `stop` / `start` / `terminate`, `status`, `ssh`;
+- `push <config>` / `pull <config>` / `mirror <config>`: the prepared CL directory to the
+  instance, logs and reports back (the Lab reads `build/f2/<config>/`).
+
+The CL directory and the XSIM trace are prepared locally (Python, the HDK clone for its
+template scripts); the instance only runs Vivado:
+
+```bash
+HDK_DIR=~/tools/aws-fpga-f2/hdk scripts/f2_xsim.sh prepare n16    # CL_DIR, test bench, trace
+scripts/f2_instance.sh launch
+scripts/f2_instance.sh ssh 'git clone -b f2 https://github.com/aws/aws-fpga ~/aws-fpga && cd ~/aws-fpga && git checkout v2.4.0'
+scripts/f2_instance.sh push n16
+scripts/f2_instance.sh mirror n16 &                               # the Lab follows live
+```
+
+## 3. HDK simulation with the real DDR4 controller (PAID: same instance)
 
 Our Verilator simulation replaces `sh_ddr` with a model (it is encrypted). The HDK's XSIM
-test bench runs the encrypted controller with an RDIMM model (`make TEST=...
-USE_64GB_DDR_DIMM=1` in a CL's `verif/scripts`). A PULSAR test there is the most direct
-calibration of A2–A8 before the F2 quota arrives. The cocotb tests do not run under XSIM,
-so the test would have to be written in SystemVerilog: load a program through PCIS, start it
-through OCL, read the counters.
+test bench runs the encrypted controller with the 64 GB RDIMM model. The SystemVerilog test
+[`test_pulsar_trace.sv`](../fpga/aws_f2/verif/tests/test_pulsar_trace.sv) replays a host
+trace (`pulsar.f2.xsim`: what `session.py` does on F2, flattened) through the shell BFM:
+registers, PCIS writes with strobes, the selftest network and one MNIST image, outputs
+compared with the golden model, PULSAR's counters printed. The same trace is replayed on the
+RTL under Verilator in CI (`cl_xsim_trace`), so a failure under XSIM points at the real
+controller, not at the trace.
+
+```bash
+scripts/f2_instance.sh ssh 'cd ~/aws-fpga && source hdk_setup.sh && cd ~/pulsar && scripts/f2_xsim.sh run n16'
+scripts/f2_instance.sh pull n16 && scripts/f2_xsim.sh check n16   # errors, cycles vs bound
+```
+
+The cycles measured here are the first data on A2–A8 (ADR-0021) from the real controller
+(in simulation, with the vendor's DIMM model).
+
+## 3b. Build the DCP (PAID: same instance)
+
+```bash
+scripts/f2_instance.sh ssh 'cd ~/aws-fpga && source hdk_setup.sh && cd ~/pulsar && scripts/f2_build.sh n16 --no-prepare --flow SynthCL'
+scripts/f2_instance.sh ssh 'cd ~/aws-fpga && source hdk_setup.sh && cd ~/pulsar && scripts/f2_build.sh n16 --no-prepare'
+```
+
+`scripts/f2_build.sh` (with `--prepare-only` locally) creates the CL directory the HDK
+expects in `build/f2/n16/cl_pulsar`: all sources flat, `cl_pulsar_defines.vh` from
+`pulsar.f2.spec`, the template's build scripts, our synthesis script and floorplan. It then
+runs `aws_build_dcp_from_cl.py --mode small_shell` (default clock recipes: `clk_main_a0` is 250 MHz
+under all of them, and an explicit recipe needs the AWS_CLK_GEN IP); the Vivado log is
+`build/f2/n16/build.log`. The Lab's Vivado view shows the stages with their time and peak
+memory, WNS / WHS as placement and routing report them, routing overlaps per iteration,
+utilization and the critical path (mapped to PULSAR blocks).
+
+The post-route WNS must be ≥ 0 at 250 MHz; if it is negative, the fallbacks are in ADR-0021
+(consequences). **Stop the instance** whenever it is idle; terminate it (volumes go with it)
+once the tarball is in S3.
 
 ## 4. Create the AFI (PAID: S3 cents)
 

@@ -6,158 +6,344 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PULSAR Lab</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='7' fill='%23bf5530'/%3E%3Cpath d='M7 17h5l2.2-6 3.6 11 2.4-7.5L21.4 17H25' stroke='%23fff' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
+/* ---------------------------------------------------------------- PULSAR Lab design system
+   Warm laboratory palette: cream paper, graphite ink, terracotta accent; the dark theme is the
+   same family at night. Series colours validated for colour-vision deficiency (dataviz check). */
+@font-face { font-family: "PULSAR Serif"; font-weight: 600; font-display: swap;
+  src: local("Source Serif 4 SemiBold"), url(/static/vendor/fonts/source-serif-4-cyrillic-600.woff2) format("woff2"); unicode-range: U+0400-04FF; }
+@font-face { font-family: "PULSAR Serif"; font-weight: 600; font-display: swap;
+  src: local("Source Serif 4 SemiBold"), url(/static/vendor/fonts/source-serif-4-latin-600.woff2) format("woff2"); }
+@font-face { font-family: "PULSAR Serif"; font-weight: 700; font-display: swap;
+  src: local("Source Serif 4 Bold"), url(/static/vendor/fonts/source-serif-4-cyrillic-700.woff2) format("woff2"); unicode-range: U+0400-04FF; }
+@font-face { font-family: "PULSAR Serif"; font-weight: 700; font-display: swap;
+  src: local("Source Serif 4 Bold"), url(/static/vendor/fonts/source-serif-4-latin-700.woff2) format("woff2"); }
+@font-face { font-family: "PULSAR Sans"; font-weight: 400; font-display: swap;
+  src: local("Inter"), local("Inter Regular"), url(/static/vendor/fonts/inter-cyrillic-400.woff2) format("woff2"); unicode-range: U+0400-04FF; }
+@font-face { font-family: "PULSAR Sans"; font-weight: 400; font-display: swap;
+  src: local("Inter"), local("Inter Regular"), url(/static/vendor/fonts/inter-latin-400.woff2) format("woff2"); }
+@font-face { font-family: "PULSAR Sans"; font-weight: 500; font-display: swap;
+  src: local("Inter Medium"), url(/static/vendor/fonts/inter-cyrillic-500.woff2) format("woff2"); unicode-range: U+0400-04FF; }
+@font-face { font-family: "PULSAR Sans"; font-weight: 500; font-display: swap;
+  src: local("Inter Medium"), url(/static/vendor/fonts/inter-latin-500.woff2) format("woff2"); }
+@font-face { font-family: "PULSAR Sans"; font-weight: 600 700; font-display: swap;
+  src: local("Inter SemiBold"), url(/static/vendor/fonts/inter-cyrillic-600.woff2) format("woff2"); unicode-range: U+0400-04FF; }
+@font-face { font-family: "PULSAR Sans"; font-weight: 600 700; font-display: swap;
+  src: local("Inter SemiBold"), url(/static/vendor/fonts/inter-latin-600.woff2) format("woff2"); }
+@font-face { font-family: "PULSAR Mono"; font-weight: 400; font-display: swap;
+  src: local("JetBrains Mono"), url(/static/vendor/fonts/jetbrains-mono-latin-400.woff2) format("woff2"); }
+@font-face { font-family: "PULSAR Mono"; font-weight: 400; font-display: swap;
+  src: local("JetBrains Mono"), url(/static/vendor/fonts/jetbrains-mono-cyrillic-400.woff2) format("woff2"); unicode-range: U+0400-04FF; }
+@font-face { font-family: "PULSAR Mono"; font-weight: 500 700; font-display: swap;
+  src: local("JetBrains Mono Medium"), url(/static/vendor/fonts/jetbrains-mono-latin-500.woff2) format("woff2"); }
+
 :root {
   color-scheme: light;
-  --page: #f9f9f7; --surface: #fcfcfb; --raised: #ffffff;
-  --ink: #0b0b0b; --ink2: #52514e; --muted: #898781;
-  --grid: #e1e0d9; --axis: #c3c2b7; --ring: rgba(11,11,11,0.10);
-  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
-  --good: #0ca30c; --warn: #fab219; --serious: #ec835a; --crit: #d03b3b;
-  --seq0: #f0efec; --seq1: #cde2fb; --seq2: #86b6ef; --seq3: #2a78d6; --seq4: #184f95;
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --page: #f4efe6; --surface: #fbf8f3; --raised: #ffffff; --sunken: #ece5d9;
+  --ink: #2b2925; --ink2: #5d5850; --muted: #8b8478;
+  --grid: #e4dccf; --axis: #cbc1b0; --ring: rgba(43,41,37,0.10); --ring2: rgba(43,41,37,0.18);
+  --accent: #bf5530; --accent-ink: #ffffff; --accent-soft: rgba(191,85,48,0.12);
+  --s1: #bf5530; --s2: #3a6cb0; --s3: #2c8b6a; --s4: #9a6a10;
+  --good: #3f8a4e; --warn: #b58a1c; --serious: #c0662e; --crit: #b3412f;
+  --seq0: #efe8dc; --seq1: #f0d3c2; --seq2: #df9f80; --seq3: #bf5530; --seq4: #7d3218;
+  --shadow: 0 1px 2px rgba(60,45,25,.06), 0 6px 20px -8px rgba(60,45,25,.18);
+  --serif: "PULSAR Serif", "Source Serif 4", Georgia, "Times New Roman", serif;
+  --sans: "PULSAR Sans", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "PULSAR Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  --r: 14px; --gap: 14px;
 }
 @media (prefers-color-scheme: dark) {
   :root:where(:not([data-theme="light"])) {
     color-scheme: dark;
-    --page: #0d0d0d; --surface: #1a1a19; --raised: #222221;
-    --ink: #f0efec; --ink2: #c3c2b7; --muted: #898781;
-    --grid: #2c2c2a; --axis: #383835; --ring: rgba(255,255,255,0.10);
-    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
-    --seq0: #232322; --seq1: #104281; --seq2: #1c5cab; --seq3: #3987e5; --seq4: #86b6ef;
+    --page: #1c1a17; --surface: #252320; --raised: #2d2a26; --sunken: #171512;
+    --ink: #efe9df; --ink2: #c0b8a9; --muted: #8e877b;
+    --grid: #37332d; --axis: #4a443b; --ring: rgba(255,244,228,0.09); --ring2: rgba(255,244,228,0.16);
+    --accent: #d9704c; --accent-ink: #1c1a17; --accent-soft: rgba(217,112,76,0.16);
+    --s1: #d06a47; --s2: #5f8dcb; --s3: #3b9c78; --s4: #bc8a2c;
+    --good: #5aa66a; --warn: #cfa33a; --serious: #d77a45; --crit: #d9614d;
+    --seq0: #2a2723; --seq1: #4a2c20; --seq2: #8a4428; --seq3: #d06a47; --seq4: #f0b393;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 10px 28px -10px rgba(0,0,0,.6);
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --page: #0d0d0d; --surface: #1a1a19; --raised: #222221;
-  --ink: #f0efec; --ink2: #c3c2b7; --muted: #898781;
-  --grid: #2c2c2a; --axis: #383835; --ring: rgba(255,255,255,0.10);
-  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
-  --seq0: #232322; --seq1: #104281; --seq2: #1c5cab; --seq3: #3987e5; --seq4: #86b6ef;
+  --page: #1c1a17; --surface: #252320; --raised: #2d2a26; --sunken: #171512;
+  --ink: #efe9df; --ink2: #c0b8a9; --muted: #8e877b;
+  --grid: #37332d; --axis: #4a443b; --ring: rgba(255,244,228,0.09); --ring2: rgba(255,244,228,0.16);
+  --accent: #d9704c; --accent-ink: #1c1a17; --accent-soft: rgba(217,112,76,0.16);
+  --s1: #d06a47; --s2: #5f8dcb; --s3: #3b9c78; --s4: #bc8a2c;
+  --good: #5aa66a; --warn: #cfa33a; --serious: #d77a45; --crit: #d9614d;
+  --seq0: #2a2723; --seq1: #4a2c20; --seq2: #8a4428; --seq3: #d06a47; --seq4: #f0b393;
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 10px 28px -10px rgba(0,0,0,.6);
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--page); color: var(--ink);
-  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-header { position: sticky; top: 0; z-index: 5; background: var(--page);
-  border-bottom: 1px solid var(--grid); padding: 10px 16px; display: flex; gap: 16px;
+  font: 14px/1.5 var(--sans); font-feature-settings: "cv11", "ss01"; -webkit-font-smoothing: antialiased; }
+::selection { background: var(--accent-soft); }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* header */
+header { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--page) 86%, transparent);
+  backdrop-filter: saturate(1.2) blur(10px); -webkit-backdrop-filter: saturate(1.2) blur(10px);
+  border-bottom: 1px solid var(--ring); padding: 10px 24px; display: flex; gap: 20px;
   align-items: center; flex-wrap: wrap; }
-header h1 { font-size: 16px; margin: 0; font-weight: 650; letter-spacing: .2px; }
-.tabs { display: flex; gap: 4px; }
-.tabs button { border: 1px solid var(--ring); background: transparent; color: var(--ink2);
-  padding: 5px 12px; border-radius: 999px; font: inherit; cursor: pointer; }
-.tabs button[aria-selected="true"] { background: var(--ink); color: var(--page); border-color: var(--ink); }
-.conn { margin-left: auto; display: flex; gap: 12px; color: var(--ink2); font-size: 13px; align-items: center; }
-.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 5px; }
-main { padding: 16px; max-width: 1500px; margin: 0 auto; }
-section { margin-bottom: 22px; }
-h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: var(--ink2);
-  margin: 0 0 8px; font-weight: 600; }
-.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
-.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 12px 14px; min-width: 0; }
-.card h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--ink2); }
-.big { font-size: 24px; font-weight: 600; }
-.sub { color: var(--ink2); font-size: 12.5px; }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
+.brand svg { width: 26px; height: 26px; color: var(--accent); }
+.brand b { font: 700 19px/1 var(--serif); letter-spacing: .4px; }
+.brand span { font: 500 12px/1 var(--sans); color: var(--muted); letter-spacing: 1.6px; text-transform: uppercase; margin-top: 3px; }
+.tabs { display: inline-flex; gap: 2px; padding: 3px; background: var(--sunken); border-radius: 999px; border: 1px solid var(--ring); flex-wrap: wrap; }
+.tabs button { border: 0; background: transparent; color: var(--ink2); padding: 6px 14px; border-radius: 999px;
+  cursor: pointer; font-weight: 500; transition: background .2s, color .2s; white-space: nowrap; }
+.tabs button:hover { color: var(--ink); }
+.tabs button[aria-selected="true"] { background: var(--raised); color: var(--ink); box-shadow: var(--shadow); }
+.conn { margin-left: auto; display: flex; gap: 10px; color: var(--ink2); font-size: 13px; align-items: center; flex-wrap: wrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; vertical-align: 1px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--ring2); background: var(--raised);
+  color: var(--ink); padding: 6px 12px; border-radius: 999px; cursor: pointer; font-weight: 500; font-size: 13px;
+  transition: border-color .2s, background .2s, transform .1s; white-space: nowrap; }
+.btn:hover { border-color: var(--accent); }
+.btn:active { transform: translateY(1px); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.primary:hover { filter: brightness(1.06); }
+.btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); }
+.btn svg { width: 15px; height: 15px; }
+
+main { padding: 22px 24px 40px; max-width: 1560px; margin: 0 auto; }
+section { margin-bottom: 30px; }
+h2 { font: 600 20px/1.2 var(--serif); color: var(--ink); margin: 0 0 12px; letter-spacing: .1px;
+  display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+h2 .muted { font: 400 13px var(--sans); }
+.grid { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: var(--r); padding: 16px 18px;
+  min-width: 0; box-shadow: var(--shadow); }
+.card h3 { margin: 0 0 8px; font: 600 12px/1.3 var(--sans); color: var(--muted); text-transform: uppercase; letter-spacing: .9px; }
+.card h3 .chip, .card h3 .muted { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.big { font: 600 30px/1.15 var(--serif); font-variant-numeric: tabular-nums; letter-spacing: -.2px; }
+.big .sub { font-family: var(--sans); }
+.sub { color: var(--ink2); font-size: 13px; }
 .muted { color: var(--muted); }
 .mono { font-family: var(--mono); font-size: 12px; }
-.bar { height: 6px; background: var(--grid); border-radius: 3px; overflow: hidden; margin: 5px 0 2px; }
-.bar > i { display: block; height: 100%; background: var(--s1); border-radius: 3px; }
-.chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px;
-  font-size: 12px; border: 1px solid var(--ring); color: var(--ink); background: var(--raised); white-space: nowrap; }
+.bar { height: 6px; background: var(--grid); border-radius: 3px; overflow: hidden; margin: 8px 0 4px; }
+.bar > i { display: block; height: 100%; background: var(--accent); border-radius: 3px; transition: width .6s ease; }
+.chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px;
+  font-size: 12px; border: 1px solid var(--ring); color: var(--ink2); background: var(--raised); white-space: nowrap; }
 .chip b { font-weight: 700; }
 .chip.good b { color: var(--good); } .chip.crit b { color: var(--crit); }
 .chip.warn b { color: var(--warn); } .chip.serious b { color: var(--serious); }
-.chip.run b { color: var(--s1); }
+.chip.run b { color: var(--accent); animation: pulse 1.6s ease-in-out infinite; }
+button.chip { cursor: pointer; }
+@keyframes pulse { 50% { opacity: .35; } }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
-th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
-th { color: var(--ink2); font-weight: 600; font-size: 12px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 11.5px; text-transform: uppercase; letter-spacing: .6px; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+tr:last-child td { border-bottom: 0; }
 .scroll { overflow: auto; }
-.two { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-@media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
-.builds { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-.builds button { text-align: left; border: 1px solid var(--ring); background: var(--surface);
-  color: var(--ink); border-radius: 10px; padding: 8px 10px; cursor: pointer; font: inherit; min-width: 150px; }
-.builds button[aria-pressed="true"] { outline: 2px solid var(--s1); }
-pre.log { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 10px;
-  max-height: 420px; overflow: auto; margin: 0; font: 12px/1.45 var(--mono); white-space: pre-wrap; word-break: break-all; }
-select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--ring);
+.two { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+@media (max-width: 900px) { .two { grid-template-columns: 1fr; } header { padding: 10px 16px; } main { padding: 16px; } }
+.builds { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.builds button { text-align: left; border: 1px solid var(--ring); background: var(--surface); box-shadow: var(--shadow);
+  color: var(--ink); border-radius: 12px; padding: 10px 12px; cursor: pointer; min-width: 150px; transition: border-color .2s; }
+.builds button:hover { border-color: var(--ring2); }
+.builds button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+pre.log { background: var(--sunken); border: 1px solid var(--ring); border-radius: 12px; padding: 12px;
+  max-height: 420px; overflow: auto; margin: 0; font: 12px/1.5 var(--mono); white-space: pre-wrap; word-break: break-all; color: var(--ink2); }
+select, input[type="number"] { padding: 5px 8px; border-radius: 8px; border: 1px solid var(--ring2);
   background: var(--raised); color: var(--ink); max-width: 100%; }
+input[type="range"] { accent-color: var(--accent); }
+input[type="checkbox"] { accent-color: var(--accent); }
+label { color: var(--ink2); font-size: 13px; }
 .feed { max-height: 460px; overflow: auto; }
-.feed div { display: grid; grid-template-columns: 70px 150px minmax(0,1fr); gap: 8px; padding: 4px 0;
-  border-bottom: 1px solid var(--grid); font-size: 13px; }
+.feed div { display: grid; grid-template-columns: 64px 28px minmax(0,1fr); gap: 8px; padding: 6px 0;
+  border-bottom: 1px solid var(--grid); font-size: 13px; align-items: baseline; }
 .feed .t { color: var(--muted); font-variant-numeric: tabular-nums; }
-.feed .w { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; }
+.feed .w { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chart { position: relative; }
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
-.tip { position: absolute; pointer-events: none; background: var(--raised); border: 1px solid var(--ring);
-  border-radius: 6px; padding: 5px 8px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.12);
+.tip { position: absolute; pointer-events: none; background: var(--raised); border: 1px solid var(--ring2);
+  border-radius: 8px; padding: 6px 9px; font-size: 12px; box-shadow: var(--shadow);
   white-space: nowrap; display: none; z-index: 3; }
-.legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--ink2); margin: 2px 0 4px; }
-.legend i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
-.tl { border-left: 2px solid var(--grid); margin-left: 6px; padding-left: 14px; max-height: 520px; overflow: auto; }
-.tl div { position: relative; padding: 4px 0; font-size: 13px; }
-.tl div::before { content: ""; position: absolute; left: -20px; top: 10px; width: 10px; height: 10px;
-  border-radius: 50%; background: var(--surface); border: 2px solid var(--s1); }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink2); margin: 2px 0 6px; }
+.legend i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.tl { border-left: 2px solid var(--grid); margin-left: 6px; padding-left: 16px; max-height: 520px; overflow: auto; }
+.tl div { position: relative; padding: 5px 0; font-size: 13px; }
+.tl div::before { content: ""; position: absolute; left: -22px; top: 11px; width: 10px; height: 10px;
+  border-radius: 50%; background: var(--surface); border: 2px solid var(--accent); }
 .tl div.adr::before { border-color: var(--s2); border-radius: 2px; }
-.die { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) 260px; }
+.die { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr) 280px; }
 @media (max-width: 900px) { .die { grid-template-columns: 1fr; } }
-canvas { width: 100%; background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; }
+canvas { width: 100%; background: var(--surface); border: 1px solid var(--ring); border-radius: var(--r); }
 .placeholder { padding: 40px; text-align: center; color: var(--ink2); }
 .err { color: var(--crit); }
+
+.hero { display: grid; gap: 22px; grid-template-columns: minmax(280px, 1fr) minmax(0, 2.2fr); align-items: end; margin-bottom: 34px; }
+.hero h1 { font: 700 40px/1.08 var(--serif); margin: 8px 0 10px; letter-spacing: -.4px; }
+.hero p { margin: 0; max-width: 46ch; font-size: 14.5px; }
+@media (max-width: 1100px) { .hero { grid-template-columns: 1fr; } .hero h1 { font-size: 32px; } }
+
+/* 3D stage */
+:root { --stage1: #fbf7f1; --stage2: #e9e0d2; }
+:root[data-theme="dark"] { --stage1: #2c2824; --stage2: #141210; }
+@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) { --stage1: #2c2824; --stage2: #141210; } }
+.stage { background: radial-gradient(120% 95% at 50% 30%, var(--stage1), var(--stage2)) !important; border-color: var(--ring); }
+.stage-tip { position: absolute; pointer-events: none; padding: 6px 11px; border-radius: 999px; background: var(--raised);
+  color: var(--ink); font: 600 13px var(--sans); box-shadow: var(--shadow); border: 1px solid var(--ring2); white-space: nowrap; z-index: 4; }
+.stage-legend { position: absolute; left: 12px; bottom: 10px; background: color-mix(in srgb, var(--surface) 88%, transparent);
+  padding: 5px 10px; border-radius: 10px; border: 1px solid var(--ring); max-width: calc(100% - 24px); backdrop-filter: blur(6px); }
+.stage-pick { position: absolute; right: 12px; top: 10px; background: var(--raised); padding: 8px 12px; border-radius: 12px;
+  border: 1px solid var(--ring2); box-shadow: var(--shadow); max-width: 320px; }
+
+.si-deep { position: fixed; inset: 0; z-index: 80; background: var(--sunken); }
+.si-deep-view { position: absolute; inset: 0; }
+.si-deep-close { position: absolute; left: 16px; top: 14px; z-index: 2; }
+
+@media (max-width: 640px) {
+  header { gap: 10px; padding: 8px 12px; }
+  .brand span, #age, #git { display: none; }
+  .conn { margin-left: 0; width: 100%; justify-content: space-between; gap: 8px; }
+  .conn .btn { padding: 6px 10px; }
+  .hero h1 { font-size: 28px; }
+}
+
+/* honesty marks: estimate / simulation / prediction, as small (i) badges with a tooltip */
+.ii { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px;
+  margin-left: 4px; border-radius: 50%; font: 600 10.5px/1 var(--serif); font-style: italic; color: var(--muted);
+  border: 1px solid var(--ring2); cursor: help; vertical-align: 2px; text-transform: none; letter-spacing: 0; flex: none; }
+.ii:hover { color: var(--accent); border-color: var(--accent); }
+.ii::after { content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%) translateY(4px);
+  width: max-content; max-width: 280px; white-space: normal; padding: 7px 10px; border-radius: 8px; background: var(--ink); color: var(--page);
+  font: 400 12px/1.4 var(--sans); font-style: normal; text-align: left; opacity: 0; pointer-events: none;
+  transition: opacity .15s, transform .15s; z-index: 30; box-shadow: var(--shadow); }
+.ii:hover::after, .ii:focus::after { opacity: 1; transform: translateX(-50%) translateY(0); }
+.tag { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; letter-spacing: .5px;
+  text-transform: uppercase; color: var(--muted); }
+
+/* engineer mode: raw paths, IDs, VCD names and long technical captions only when asked for */
+body:not(.eng) .eng { display: none !important; }
+body.eng .noeng { display: none !important; }
+
+/* presentation mode */
+body.present { cursor: none; overflow: hidden; }
+body.present header, body.present .no-present { display: none !important; }
+body.present #c-stage { position: fixed !important; inset: 0 !important; z-index: 50; border-radius: 0; border: 0; box-shadow: none; margin: 0; }
+body.present #c-stage canvas { height: 100vh !important; aspect-ratio: auto !important; border-radius: 0 !important; }
+body.present .stage-legend, body.present .stage-pick, body.present .stage-tip, body.present #lv-tl, body.present .lv-tl { display: none !important; }
+body.present.pm-bench #c-mode-other { position: fixed; inset: 0; z-index: 50; background: var(--page); padding: 15vh 5vw 22vh; overflow: hidden; display: block; }
+body.present.pm-bench #c-mode-other > .grid, body.present.pm-bench #b-axi-card, body.present.pm-bench #b-scope-card > div { display: none !important; }
+body.present.pm-bench #b-scope-card { height: 100%; }
+body.present.pm-bench #b-scope { height: calc(100% - 30px) !important; }
+.pres { position: fixed; inset: 0; z-index: 60; pointer-events: none; color: var(--ink); }
+.pres-top { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 28px; padding: 26px 40px; }
+.pres-brand { display: flex; align-items: center; gap: 10px; font: 700 20px var(--serif); letter-spacing: .5px; }
+.pres-brand svg { width: 28px; height: 28px; color: var(--accent); }
+.pres-steps { display: flex; gap: 8px; flex: 1; max-width: 520px; margin-left: auto; }
+.pres-steps i { flex: 1; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 18%, transparent); overflow: hidden; }
+.pres-steps i b { display: block; height: 100%; width: 0; background: var(--accent); }
+.pres-steps i.done b { width: 100%; }
+.pres-steps i.cur b { animation: presbar linear forwards; }
+@keyframes presbar { to { width: 100%; } }
+.pres-cap { position: absolute; left: 56px; bottom: 64px; max-width: 760px; opacity: 0; transform: translateY(16px);
+  transition: opacity .7s ease, transform .7s cubic-bezier(.2,.7,.2,1); }
+.pres-cap.in { opacity: 1; transform: none; }
+.pres-n { font: 600 13px var(--mono); color: var(--accent); letter-spacing: 2px; margin-bottom: 10px; }
+.pres-cap h1 { font: 700 64px/1.02 var(--serif); margin: 0 0 14px; letter-spacing: -.8px; text-shadow: 0 2px 30px color-mix(in srgb, var(--page) 70%, transparent); }
+.pres-cap p { font: 400 20px/1.45 var(--sans); color: var(--ink2); margin: 0; text-shadow: 0 1px 18px var(--page); }
+.pres-veil { position: absolute; inset: 0; background: var(--page); opacity: 0; transition: opacity .5s ease; }
+.pres-veil.on { opacity: 1; }
+.pres-si { position: fixed; inset: 0; z-index: 55; background: var(--sunken); }
+.pres-final { position: absolute; inset: 0; background: radial-gradient(120% 100% at 30% 20%, var(--stage1), var(--page));
+  display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .9s ease; }
+.pres-final.in { opacity: 1; }
+.pf-wrap { width: min(1240px, 90vw); }
+.pf-eyebrow { font: 600 14px var(--sans); letter-spacing: 2.5px; text-transform: uppercase; color: var(--accent); }
+.pf-head h1 { font: 700 96px/1 var(--serif); margin: 10px 0 40px; letter-spacing: -1.5px; }
+.pf-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+.pf-card { background: var(--surface); border: 1px solid var(--ring); border-radius: 18px; padding: 22px 22px 18px; box-shadow: var(--shadow);
+  opacity: 0; transform: translateY(14px); animation: pfin .8s cubic-bezier(.2,.7,.2,1) forwards; }
+.pf-card:nth-child(2) { animation-delay: .15s; } .pf-card:nth-child(3) { animation-delay: .3s; } .pf-card:nth-child(4) { animation-delay: .45s; }
+@keyframes pfin { to { opacity: 1; transform: none; } }
+.pf-k { font: 600 12px var(--sans); letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+.pf-big { font: 700 44px/1.05 var(--serif); letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+.pf-s { font-size: 15px; color: var(--ink2); margin-top: 6px; }
+.pf-tag { display: inline-block; margin-top: 12px; font: 500 11.5px var(--sans); color: var(--muted); border: 1px solid var(--ring2); border-radius: 999px; padding: 2px 9px; }
+.pf-chart { margin-top: 34px; background: var(--surface); border: 1px solid var(--ring); border-radius: 18px; padding: 20px 24px; box-shadow: var(--shadow);
+  opacity: 0; animation: pfin .8s .6s cubic-bezier(.2,.7,.2,1) forwards; }
+.pf-bar { display: grid; grid-template-columns: 170px 1fr 90px 160px; gap: 14px; align-items: center; padding: 6px 0; font-size: 15px; }
+.pf-bar i { height: 12px; border-radius: 0 6px 6px 0; background: color-mix(in srgb, var(--ink) 30%, transparent); width: 0; animation: pfgrow 1.4s .9s cubic-bezier(.2,.7,.2,1) forwards; }
+.pf-bar.me i { background: var(--accent); } .pf-bar.me span, .pf-bar.me b { color: var(--accent); font-weight: 700; }
+@keyframes pfgrow { to { width: var(--w); } }
+.pf-bar b { font: 600 16px var(--mono); text-align: right; } .pf-bar em { font-style: normal; font-size: 12.5px; color: var(--muted); }
+@media (max-width: 1100px) { .pf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pf-head h1 { font-size: 64px; } .pres-cap h1 { font-size: 44px; } }
 </style>
 </head>
 <body>
 <header>
-  <h1>PULSAR Lab</h1>
-  <div class="tabs" role="tablist">
+  <a class="brand" href="#" aria-label="PULSAR Lab">
+    <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="7" stroke="currentColor" stroke-width="2.2"/>
+      <path d="M7 17h5l2.2-6 3.6 11 2.4-7.5L21.4 17H25" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <b>PULSAR</b><span>Lab</span></a>
+  <div class="tabs" role="tablist" id="top-tabs">
     <button role="tab" aria-selected="true" data-tab="lab">Лаборатория</button>
-    <button role="tab" aria-selected="false" data-tab="chip">Чип 3D</button>
+    <button role="tab" aria-selected="false" data-tab="chip">Чип</button>
   </div>
   <div class="conn"><span id="conn"><span class="dot" style="background:var(--muted)"></span>подключение…</span>
-    <span id="age" class="muted"></span><span id="git" class="muted"></span>
-    <button id="theme" class="chip" title="тема">◐</button></div>
+    <span id="age" class="muted eng"></span><span id="git" class="muted eng"></span>
+    <button id="eng" class="btn" aria-pressed="false" title="Пути, идентификаторы, логи и технические подписи">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5"/></svg>Инженер</button>
+    <button id="present" class="btn primary" title="Полный экран и автотур (Esc — выход)">
+      <svg viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 3.2v9.6L12.6 8z"/></svg>Презентация</button>
+    <button id="theme" class="btn" title="Светлая / тёмная тема" aria-label="тема">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11a5.5 5.5 0 0 0 0-11z" fill="currentColor"/></svg></button></div>
 </header>
 <main>
 <div id="tab-lab">
-  <section><div class="grid" id="tiles"></div></section>
+  <section class="hero">
+    <div class="hero-text"><div class="tag">Нейроускоритель INT8 · детерминированная латентность</div>
+      <h1>Лаборатория PULSAR</h1>
+      <p class="sub">Живой вид разработки: сборки FPGA и ASIC, тесты, совпадение модели с RTL, метрики. Всё — из локальных данных проекта.</p></div>
+    <div class="grid" id="tiles"></div>
+  </section>
 
   <section>
-    <h2>Сборки FPGA</h2>
+    <h2>Сборки FPGA <span class="ii" tabindex="0" data-tip="Yosys + nextpnr для Xilinx 7-series и Vivado для AWS F2 (VU47P). Частоты — из отчётов трассировщика.">i</span></h2>
     <div class="builds" id="builds"></div>
     <div id="build"></div>
   </section>
 
   <section>
-    <h2>OpenLane (ASIC, sky130)</h2>
-    <div id="ol" class="grid" style="grid-template-columns:repeat(auto-fill,minmax(440px,1fr))"></div>
+    <h2>Кремний: OpenLane, sky130 <span class="ii" tabindex="0" data-tip="Открытый ASIC-маршрут OpenLane 2 на техпроцессе SkyWater 130 нм. Мощность — оценка OpenROAD, не измерение.">i</span></h2>
+    <div id="ol" class="grid" style="grid-template-columns:repeat(auto-fill,minmax(420px,1fr))"></div>
   </section>
 
   <section class="two">
-    <div><h2>Задачи</h2><div class="card scroll" id="jobs"></div></div>
-    <div><h2>Конвейеры</h2><div class="grid" id="pipelines" style="grid-template-columns:1fr"></div></div>
+    <div><h2>Тесты</h2><div class="card scroll" id="tests"></div></div>
+    <div><h2>Модель = RTL <span class="ii" tabindex="0" data-tip="Каждый прогон RTL сравнивается с потактовой моделью на Python: такты должны совпасть точно.">i</span></h2><div class="card scroll" id="mvr"></div>
+      <h2 style="margin-top:18px">Непрерывная проверка</h2><div class="card" id="ci"></div></div>
   </section>
 
   <section>
-    <h2>Логи <span class="muted" style="text-transform:none;letter-spacing:0">(живой хвост)</span></h2>
-    <div style="margin-bottom:6px"><select id="logsel"></select></div>
-    <pre class="log" id="log">—</pre>
-  </section>
-
-  <section class="two">
-    <div><h2>Тесты (JUnit)</h2><div class="card scroll" id="tests"></div></div>
-    <div><h2>Модель против RTL</h2><div class="card scroll" id="mvr"></div>
-      <h2 style="margin-top:14px">Локальный CI (make ci)</h2><div class="card" id="ci"></div></div>
-  </section>
-
-  <section>
-    <h2>Метрики PULSAR <span class="muted" style="text-transform:none;letter-spacing:0">(benchmarks/results, история по коммитам)</span></h2>
+    <h2>Метрики PULSAR <span class="muted eng">benchmarks/results, история по коммитам</span></h2>
     <div class="grid" id="metrics"></div>
   </section>
 
   <section class="two">
-    <div><h2>Лента Claude Code</h2><div class="card feed" id="feed"></div></div>
-    <div><h2>Коммиты и ADR</h2><div class="card"><div class="tl" id="timeline"></div></div></div>
+    <div><h2>Разработка в реальном времени</h2><div class="card feed" id="feed"></div></div>
+    <div><h2>Коммиты и решения (ADR)</h2><div class="card"><div class="tl" id="timeline"></div></div></div>
+  </section>
+
+  <section class="two eng">
+    <div><h2>Задачи</h2><div class="card scroll" id="jobs"></div></div>
+    <div><h2>Конвейеры</h2><div class="grid" id="pipelines" style="grid-template-columns:1fr"></div></div>
+  </section>
+
+  <section class="eng">
+    <h2>Логи <span class="muted">живой хвост</span></h2>
+    <div style="margin-bottom:8px"><select id="logsel"></select></div>
+    <pre class="log" id="log">—</pre>
   </section>
 </div>
 <div id="tab-chip" hidden><div id="chip-root"></div></div>
@@ -182,6 +368,23 @@ const STATUS = {
   interrupted: ["serious", "!", "прервана"],
 };
 const st = (k, label) => { const [c, i, l] = STATUS[k] || ["", "?", k]; return chip(c, i, label || l); };
+// honesty mark: estimate / simulation / prediction, as an (i) badge with the full wording on hover
+const ii = (tip) => `<span class="ii" tabindex="0" data-tip="${esc(tip)}">i</span>`;
+// "name (note)" -> name + (i) badge carrying the note
+function lbl(text) {
+  const m = /^(.*?)\s*\(([^()]*)\)\s*$/.exec(String(text ?? ""));
+  if (!m) return esc(text);
+  const note = m[2], tip = /оценк|estimate/i.test(note) ? `Оценка, не измерение: ${note}` : /predict|предсказ|model|модел/i.test(note) ? `Предсказание модели: ${note}` : note;
+  return `${esc(m[1])}${ii(tip)}`;
+}
+// friendly name of a test suite path (engineer mode shows the path)
+function suiteName(path) {
+  const parts = String(path).replace(/^build\/(sim\/)?/, "").replace(/\/(results|junit)\.xml$|\.result\.xml$/, "").split("/");
+  const last = parts[parts.length - 1].replace(/^test_/, "").replace(/_/g, " ");
+  const head = parts.length > 1 ? parts[0].replace(/_/g, " ") : "";
+  return head && !last.includes(head) ? `${head} · ${last}` : last;
+}
+const base = (p) => String(p ?? "").split("/").pop();
 
 // ------------------------------------------------------------------ charts (SVG)
 function lineChart(el, series, o = {}) {
@@ -275,21 +478,28 @@ function renderTiles() {
   const KN = {build: "сборки", test: "тесты", bench: "бенчмарки", other: "прочее"};
   const eq = mv.reduce((a, r) => a + (r.equal || 0), 0), wm = mv.reduce((a, r) => a + (r.with_model || 0), 0);
   $("tiles").innerHTML = `
-  <div class="card"><h3>Машина</h3><div class="big">${fmt(m.mem_avail)} <span class="sub">МБ свободно из ${fmt(m.mem_total)}</span></div>
-    <div class="bar"><i style="width:${(100 * memUsed).toFixed(0)}%;background:${memUsed > .85 ? "var(--crit)" : "var(--s1)"}"></i></div>
-    <div class="sub">нагрузка ${(m.load || []).join(" / ")} на ${m.cpus} потоков · swap свободно ${fmt(m.swap_free)} МБ</div></div>
-  <div class="card"><h3>Задачи проекта</h3><div class="big">${j.filter((x) => !x.child).length}</div>
-    <div class="sub">${Object.entries(kinds).map(([k, v]) => `${KN[k] || k}: ${v}`).join(" · ") || "ничего не запущено"}</div></div>
-  <div class="card"><h3>Локальный CI</h3><div>${st(ci.state || "none")}</div>
+  <div class="card"><h3>Модель = RTL</h3><div class="big">${eq}<span class="muted">/${wm}</span></div>
+    <div class="sub">прогонов RTL совпали с моделью до такта</div></div>
+  <div class="card"><h3>Тесты</h3>${t ? `<div class="big">${t.passed}<span class="muted">/${t.tests}</span></div>
+    <div class="sub">${t.failed + t.errors ? chip("crit", "✕", `${t.failed + t.errors} упало`) : chip("good", "✓", "без ошибок")} · ${ago(t.mtime)}</div>` : `<div class="sub">ещё не запускались</div>`}</div>
+  <div class="card"><h3>Проверка проекта</h3><div style="margin:6px 0 4px">${st(ci.state || "none")}</div>
     <div class="sub">${ci.failed_step ? "упал шаг <b>" + esc(ci.failed_step) + "</b> · " : ""}${ago(ci.mtime)}</div></div>
-  <div class="card"><h3>Последний прогон тестов</h3>${t ? `<div class="big">${t.passed}/${t.tests}</div>
-    <div class="sub">${t.failed + t.errors ? chip("crit", "✕", `${t.failed + t.errors} упало`) : chip("good", "✓", "без ошибок")} · ${ago(t.mtime)}</div>` : `<div class="sub">нет JUnit</div>`}</div>
-  <div class="card"><h3>Модель = RTL</h3><div class="big">${eq}/${wm}</div>
-    <div class="sub">прогонов RTL совпали с моделью до такта</div></div>`;
+  <div class="card eng"><h3>Машина</h3><div class="big">${fmt(m.mem_avail)} <span class="sub">МБ свободно из ${fmt(m.mem_total)}</span></div>
+    <div class="bar"><i style="width:${(100 * memUsed).toFixed(0)}%;background:${memUsed > .85 ? "var(--crit)" : "var(--accent)"}"></i></div>
+    <div class="sub">нагрузка ${(m.load || []).join(" / ")} на ${m.cpus} потоков · swap свободно ${fmt(m.swap_free)} МБ</div></div>
+  <div class="card eng"><h3>Задачи проекта</h3><div class="big">${j.filter((x) => !x.child).length}</div>
+    <div class="sub">${Object.entries(kinds).map(([k, v]) => `${KN[k] || k}: ${v}`).join(" · ") || "ничего не запущено"}</div></div>`;
 }
 
+function xsimState(x) {
+  const r = x.record || {};
+  if (r.state === "running" && !x.result) return "running";
+  if (x.result === "FAIL" || r.state === "failed" || x.errors?.length) return "error";
+  return x.result === "PASS" || r.state === "done" ? "done" : "interrupted";
+}
 function buildState(b) {
   const n = b.nextpnr, v = b.vivado;
+  if (!v && b.xsim) return xsimState(b.xsim);
   if (v) {
     if (v.record?.state === "running" || (b.running && !v.record?.end)) return "running";
     if (v.errors?.length || v.record?.state === "failed") return "error";
@@ -308,8 +518,9 @@ function renderBuilds() {
   $("builds").innerHTML = bs.map((b) => {
     const s = buildState(b), fm = (b.nextpnr?.fmax_post?.length ? b.nextpnr.fmax_post : b.nextpnr?.fmax_pre) || [];
     const worst = fm.length ? fm.reduce((a, c) => c.mhz / c.target < a.mhz / a.target ? c : a) : null;
-    return `<button aria-pressed="${b.dir === selBuild}" data-dir="${esc(b.dir)}"><div><b>${esc(b.name)}</b> ${st(s)}</div>
-      <div class="sub">${b.vivado ? "Vivado · " + esc(vivStage(b.vivado)) + vivWns(b.vivado) : esc(STAGES[b.nextpnr?.stage] || (b.yosys ? "синтез" : "—"))}${worst ? ` · ${fmt(worst.mhz, 1)}/${fmt(worst.target)} МГц` : ""} · ${ago(b.mtime)}</div></button>`;
+    const stale = s === "interrupted" && Date.now() / 1000 - b.mtime > 6 * 3600;   // old aborted runs: engineer mode only
+    return `<button class="${stale ? "eng" : ""}" aria-pressed="${b.dir === selBuild}" data-dir="${esc(b.dir)}"><div><b>${esc(b.name)}</b> ${st(s)}</div>
+      <div class="sub">${b.xsim && !b.vivado ? "XSIM · " + esc(b.xsim.phase) : b.vivado ? "Vivado · " + esc(vivStage(b.vivado)) + vivWns(b.vivado) : esc(STAGES[b.nextpnr?.stage] || (b.yosys ? "синтез" : "—"))}${worst ? ` · ${fmt(worst.mhz, 1)}/${fmt(worst.target)} МГц` : ""} · ${ago(b.mtime)}</div></button>`;
   }).join("") || `<div class="sub">нет сборок в build/fpga</div>`;
   $("builds").querySelectorAll("button").forEach((x) => x.onclick = () => { selBuild = x.dataset.dir; frames = {}; renderBuilds(); });
   renderBuild(bs.find((b) => b.dir === selBuild));
@@ -327,9 +538,9 @@ function renderVivado(b, el) {
   const v = b.vivado, util = Object.entries(v.utilization || {}), tr = v.timing_report || {}, cp = tr.critical_path;
   const rec = v.record || {}, t0 = rec.start, dur = (rec.end || (rec.state === "running" ? Date.now() / 1000 : null)) - t0;
   el.innerHTML = `<div class="two">
-    <div class="card"><h3>Этапы Vivado (AWS F2 HDK, ${esc(rec.config || b.name)})</h3>
+    <div class="card"><h3>Сборка для AWS F2 · Vivado <span class="eng">(${esc(rec.config || b.name)})</span></h3>
       ${(v.stages || []).map((x) => `<div class="sub" style="display:flex;justify-content:space-between;gap:8px">
-        <span>${esc(x.label)} <span class="mono">${esc(x.cmd)}</span></span>
+        <span>${esc(x.label)} <span class="mono eng">${esc(x.cmd)}</span></span>
         <span>${x.done ? chip("good", "✓", x.elapsed_s != null ? dur_(x.elapsed_s) : "готово") : (x.cmd === v.running ? chip("warn", "●", "идёт") : "—")}${x.peak_mb ? ` · ${fmt(x.peak_mb / 1024, 1)} ГБ` : ""}</span></div>`).join("") || `<div class="sub">ещё не началось</div>`}
       ${t0 ? `<div class="sub" style="margin-top:6px">сборка идёт ${dur_(dur)} · критических предупреждений ${fmt(v.critical_warnings)}</div>` : ""}
       ${(v.errors || []).map((e) => `<div class="err mono">${esc(e)}</div>`).join("")}
@@ -340,7 +551,7 @@ function renderVivado(b, el) {
       <h3 style="margin-top:8px">Трассировка: узлов с перекрытиями по итерациям</h3><div id="ch-viv-ovl"></div>
       <h3 style="margin-top:8px">Критический путь</h3><pre class="log" style="max-height:200px">${cp ? esc(`slack ${fmt(cp.slack_ns, 3)} нс (${cp.met ? "MET" : "VIOLATED"}), ${cp.levels} уровней логики\n${cp.from} → ${cp.to}\nблоки: ${cp.from_block || "?"} → ${cp.to_block || "?"}\nзадержка ${fmt(cp.delay_ns, 3)} нс: логика ${fmt(cp.logic_ns, 3)} + трассы ${fmt(cp.route_ns, 3)}`) : "после отчёта по таймингу"}</pre>
       ${tr.wns != null ? `<div class="sub">итог: WNS ${fmt(tr.wns, 3)} · TNS ${fmt(tr.tns, 3)} · WHS ${fmt(tr.whs, 3)} · THS ${fmt(tr.ths, 3)} нс</div>` : ""}
-      <h3 style="margin-top:8px">AWS</h3><pre class="log" style="max-height:120px">${esc((v.aws || []).slice(-8).map((a) => a[0] + "  " + a[1]).join("\n") || "—")}</pre></div>
+      <h3 style="margin-top:8px" class="eng">AWS</h3><pre class="log eng" style="max-height:120px">${esc((v.aws || []).slice(-8).map((a) => a[0] + "  " + a[1]).join("\n") || "—")}</pre></div>
   </div>`;
   const tm = v.timing || [];
   lineChart($("ch-viv-wns"), [
@@ -351,16 +562,27 @@ function renderVivado(b, el) {
     {logY: true, xLabel: "итерация", h: 150, xticks: Math.min(5, Math.max(1, (v.route_overlaps || []).length - 1))});
 }
 
+function xsimCard(b) {
+  const x = b.xsim, r = x.record || {}, dur = (r.end || (r.state === "running" ? Date.now() / 1000 : null)) - r.start;
+  const last = x.marks[x.marks.length - 1];
+  return `<div class="card" style="margin-bottom:14px"><h3 style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">Симуляция с настоящим контроллером DDR4 AWS ${ii("XSIM: вся CL в тестбенче AWS HDK с зашифрованным контроллером sh_ddr и моделью модуля RDIMM 64 ГБ. Это симуляция, не железо.")} ${st(xsimState(x))}</h3>
+    <div class="sub">${esc(x.phase)}${r.start ? ` · ${dur_(dur)}` : ""}${last ? ` · ${esc(last.text)} <span class="eng">(${fmt(last.t_us, 1)} мкс модельного времени)</span>` : ""}</div>
+    ${x.cycles.length ? `<div style="margin-top:8px"><span class="big">${x.cycles.map((c) => fmt(c)).join(" · ")}</span> <span class="sub">тактов на прогон</span></div>` : ""}
+    <div class="eng">${(r.summary || []).map((l) => `<div class="sub mono">${esc(l)}</div>`).join("")}</div>
+    ${x.errors.map((e) => `<div class="err mono">${esc(e)}</div>`).join("")}</div>`;
+}
+
 function renderBuild(b) {
   const el = $("build");
   if (!b) { el.innerHTML = ""; return; }
-  if (b.vivado) { renderVivado(b, el); return; }
+  if (b.vivado) { renderVivado(b, el); if (b.xsim) el.insertAdjacentHTML("afterbegin", xsimCard(b)); return; }
+  if (b.xsim) { el.innerHTML = xsimCard(b); return; }
   const n = b.nextpnr || {};
   const util = Object.entries(b.report?.utilization || n.utilization || {}).filter(([k]) => /LUT|FF|CARRY|RAMB|DSP|SERDES|IDELAY|BUFG|PLL/.test(k));
   const fm = n.fmax_post?.length ? n.fmax_post : n.fmax_pre || [];
   el.innerHTML = `<div class="two">
-    <div class="card"><h3>Частоты ${n.fmax_post?.length ? "(после трассировки)" : "(оценка до трассировки)"}</h3>
-      ${fm.map((c) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0"><span class="mono">${esc(c.clock)}</span>
+    <div class="card"><h3>Частоты ${n.fmax_post?.length ? ii("После трассировки (nextpnr)") : ii("Оценка до трассировки, не итог")}</h3>
+      ${fm.map((c) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0"><span><span class="noeng">${esc(c.clock.replace(/[$\\].*$/, "").replace(/_/g, " ").replace(/\bi\b$/, "").trim() || "такт")}</span><span class="mono eng">${esc(c.clock)}</span></span>
         <span>${fmt(c.mhz, 1)} / ${fmt(c.target)} МГц ${c.pass ? chip("good", "✓", "PASS") : chip("crit", "✕", "FAIL")}</span></div>`).join("") || `<div class="sub">ещё нет</div>`}
       <h3 style="margin-top:10px">Ресурсы</h3>
       ${util.map(([k, [u, a]]) => `<div class="sub" style="display:flex;justify-content:space-between"><span>${esc(resName(k))}</span><span>${fmt(u)} / ${fmt(a)} (${(100 * u / a).toFixed(0)} %)</span></div>
@@ -372,7 +594,7 @@ function renderBuild(b) {
   </div>
   <div class="two" style="margin-top:12px">
     <div class="card"><h3>Гистограмма slack (пс)</h3><div id="ch-slack"></div>
-      <h3 style="margin-top:8px">Критический путь</h3><pre class="log" style="max-height:220px">${esc((b.report?.critical_paths?.[0] ? critText(b.report.critical_paths[0]) : (n.critical_path || []).join("\n")) || "—")}</pre></div>
+      <div class="eng"><h3 style="margin-top:8px">Критический путь</h3><pre class="log" style="max-height:220px">${esc((b.report?.critical_paths?.[0] ? critText(b.report.critical_paths[0]) : (n.critical_path || []).join("\n")) || "—")}</pre></div></div>
     <div class="card"><h3>Кристалл: размещение и загрузка трассировки</h3><div id="die"></div></div>
   </div>`;
   lineChart($("ch-router"), [{name: "перегружено проводов", color: css("--s2"), points: (n.router || []).map((r) => [r[0], r[2], `${fmt(r[1])} проводов`])}],
@@ -400,9 +622,9 @@ async function renderDie(b) {
   if (!names.length) { el.innerHTML = `<div class="sub">нет снимков: FASM появляется после трассировки; снимки размещения — сборка с SNAPSHOTS=1</div>`; return; }
   el.innerHTML = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
     <button class="chip" id="play">▶ анимация</button><input type="range" id="fslider" min="0" max="${names.length - 1}" value="${Math.min(frameIdx, names.length - 1)}" style="flex:1;min-width:120px">
-    <span class="sub" id="fname"></span></div>
+    <span class="sub eng" id="fname"></span></div>
     <div class="legend"><span><i style="background:var(--s1)"></i>логика</span><span><i style="background:var(--s2)"></i>DSP</span><span><i style="background:var(--s3)"></i>BRAM</span><span><i style="background:var(--s4)"></i>ввод-вывод</span><span><i style="background:var(--seq3)"></i>трассировка (чем темнее, тем плотнее)</span></div>
-    <canvas id="diec" width="900" height="900" aria-label="карта кристалла"></canvas><div class="sub" id="dieinfo"></div>`;
+    <canvas id="diec" width="900" height="900" aria-label="карта кристалла"></canvas><div class="sub eng" id="dieinfo"></div>`;
   const show = async (i) => {
     frameIdx = i; $("fslider").value = i; $("fname").textContent = names[i];
     const key = b.dir + "|" + names[i];
@@ -461,10 +683,10 @@ $("logsel").onchange = (e) => subscribeLog(e.target.value);
 
 function renderTests() {
   const t = S.tests || [];
-  $("tests").innerHTML = t.length ? `<table><tr><th>набор</th><th class="num">прошло</th><th class="num">упало</th><th class="num">пропущено</th><th class="num">с</th><th>когда</th></tr>${
-    t.map((x) => `<tr><td class="mono" title="${esc(x.path)}">${esc(x.path.replace(/^build\/sim\//, "").replace(/\/results\.xml$/, "").slice(0, 60))}
+  $("tests").innerHTML = t.length ? `<table><tr><th>набор</th><th class="num">прошло</th><th class="num">упало</th><th class="num">пропущено</th><th class="num eng">с</th><th>когда</th></tr>${
+    t.map((x) => `<tr><td><span class="noeng">${esc(suiteName(x.path))}</span><span class="eng mono">${esc(x.path.replace(/^build\/sim\//, "").replace(/\/results\.xml$/, "").slice(0, 80))}</span>
       ${x.failures.map((f) => `<div class="err" style="font-size:12px">${esc(f.name)}: ${esc(f.message)}</div>`).join("")}</td>
-      <td class="num">${x.passed}</td><td class="num">${x.failed + x.errors ? chip("crit", "✕", x.failed + x.errors) : 0}</td><td class="num">${x.skipped}</td><td class="num">${fmt(x.time, 1)}</td><td class="sub">${ago(x.mtime)}</td></tr>`).join("")}</table>` : `<div class="sub">нет JUnit-файлов в build/</div>`;
+      <td class="num">${x.passed}</td><td class="num">${x.failed + x.errors ? chip("crit", "✕", x.failed + x.errors) : 0}</td><td class="num">${x.skipped}</td><td class="num eng">${fmt(x.time, 1)}</td><td class="sub">${ago(x.mtime)}</td></tr>`).join("")}</table>` : `<div class="sub">тесты ещё не запускались</div>`;
   const m = S.model_vs_rtl || [];
   $("mvr").innerHTML = m.length ? `<table><tr><th>источник</th><th class="num">прогонов</th><th>совпало</th><th class="num">мин…макс тактов</th><th class="num">граница</th></tr>${
     m.map((r) => `<tr><td class="mono" title="${esc(r.source)}">${esc(r.net || "")} ${r.kind ? `<span class="sub">${esc(r.kind)}</span>` : `<span class="sub">RTL</span>`}</td><td class="num">${fmt(r.runs)}</td>
@@ -472,15 +694,16 @@ function renderTests() {
       <td class="num">${fmt(r.min)}…${fmt(r.max)}</td><td class="num">${fmt(r.bound)}</td></tr>`).join("")}</table>` : `<div class="sub">нет данных</div>`;
   const ci = S.ci || {};
   $("ci").innerHTML = `<div>${st(ci.state || "none")} <span class="sub">${ago(ci.mtime)}${ci.failed_step ? " · шаг " + esc(ci.failed_step) : ""}</span></div>
-    ${(ci.pytest || []).map((s) => `<div class="sub mono">${esc(s)}</div>`).join("")}
-    <pre class="log" style="max-height:140px;margin-top:6px">${esc((ci.tail || []).join("\n"))}</pre>`;
+    <div class="sub noeng" style="margin-top:6px">Линтеры, форматирование, все тесты Python и RTL, синтез — одна команда <b>make ci</b>.</div>
+    <div class="eng">${(ci.pytest || []).map((s) => `<div class="sub mono">${esc(s)}</div>`).join("")}
+    <pre class="log" style="max-height:140px;margin-top:6px">${esc((ci.tail || []).join("\n"))}</pre></div>`;
 }
 
 function renderMetrics() {
   const M = S.metrics || {}, cur = M.current || {}, hist = M.history || {};
-  $("metrics").innerHTML = Object.entries(cur).map(([k, m]) => `<div class="card"><h3>${esc(m.name)}</h3>
+  $("metrics").innerHTML = Object.entries(cur).map(([k, m]) => `<div class="card"><h3>${lbl(m.name)}</h3>
     <div class="big">${m.value == null ? "—" : fmt(m.value, m.value < 100 ? 3 : 0)} <span class="sub">${esc(m.unit)}</span></div>
-    <div class="sub">${m.value == null ? "нет в рабочей копии" : m.uncommitted ? chip("warn", "●", "не закоммичено") : chip("good", "✓", "как в последнем коммите")}</div>
+    <div class="sub eng">${m.value == null ? "нет в рабочей копии" : m.uncommitted ? chip("warn", "●", "не закоммичено") : chip("good", "✓", "как в последнем коммите")}</div>
     <div id="mh-${k}"></div></div>`).join("");
   for (const [k, h] of Object.entries(hist)) {
     const el = $("mh-" + k); if (!el) continue;
@@ -496,15 +719,15 @@ const toolName = (t) => { const m = /^mcp__(?:Claude_)?([^_]+(?:_[^_]+)*?)__(.+)
 function renderFeed() {
   const a = S.actions || [];
   $("feed").innerHTML = a.length ? a.map((x) => `<div><span class="t">${new Date(x.ts * 1000).toLocaleTimeString("ru-RU")}</span>
-    <span>${x.ok === false ? chip("crit", "✕", toolName(x.tool)) : chip("", TOOLICON[x.tool] || "·", toolName(x.tool))}</span>
-    <span class="w" title="${esc(x.target || "")}">${esc(x.target || "")}</span></div>`).join("")
-    : `<div class="sub">пусто: лента пишется хуком PostToolUse в .lab/claude_actions.jsonl (.claude/settings.json)</div>`;
+    <span title="${esc(toolName(x.tool))}">${x.ok === false ? `<b style="color:var(--crit)">✕</b>` : `<b style="color:var(--accent)">${TOOLICON[x.tool] || "·"}</b>`}</span>
+    <span class="w" title="${esc(x.target || "")}"><span class="noeng">${esc(base(x.target) || "")}</span><span class="eng mono">${esc(x.target || "")}</span></span></div>`).join("")
+    : `<div class="sub">пока тихо<span class="eng">: лента пишется хуком PostToolUse в .lab/claude_actions.jsonl (.claude/settings.json)</span></div>`;
 }
 
 function renderTimeline() {
   const t = S.timeline || {};
   $("git").textContent = t.branch ? `${t.branch} · изменено файлов: ${t.dirty}` : "";
-  const items = [...(t.commits || []).map((c) => ({k: "c", time: c.time, html: `<span class="mono">${esc(c.commit)}</span> ${esc(c.subject)} <span class="sub">${new Date(c.time * 1000).toLocaleString("ru-RU")}</span>`})),
+  const items = [...(t.commits || []).map((c) => ({k: "c", time: c.time, html: `<span class="mono eng">${esc(c.commit)}</span> ${esc(c.subject)} <span class="sub">${new Date(c.time * 1000).toLocaleDateString("ru-RU")}</span>`})),
     ...(t.adrs || []).map((a) => ({k: "a", time: (a.date ? Date.parse(a.date) / 1000 + 86399 : 0) + parseInt(a.file) / 1000, html: `<b>${esc(a.title)}</b> <span class="sub">${esc(a.status || "")} · этап ${esc(a.stage || "—")}</span> ${a.committed ? "" : chip("warn", "●", "не закоммичен")}`}))]
     .sort((x, y) => y.time - x.time);
   $("timeline").innerHTML = items.map((i) => `<div class="${i.k === "a" ? "adr" : ""}">${i.html}</div>`).join("");
@@ -522,13 +745,13 @@ function renderOpenlane() {
     }).join(" → ");
     const cur = r.current, dur = r.finished && r.started ? r.finished - r.started : null;
     const slow = [...r.steps].filter((x) => x.end).map((x) => ({...x, d: x.end - x.start})).sort((a, b) => b.d - a.d).slice(0, 5);
-    return `<div class="card"><h3>${esc(r.design)} <span class="muted">${esc(r.run)}</span> ${chip(...st)}</h3>
+    return `<div class="card"><h3 style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${esc(r.design)} <span class="muted eng">${esc(r.run)}</span> ${chip(...st)}</h3>
       <div style="margin:4px 0 8px">${pipe}</div>
       <div class="sub">${r.state === "running" && cur ? `шаг ${cur.n}: <b>${esc(cur.name)}</b> · идёт ${dur_(r.elapsed_s)}` : `шагов ${r.n_steps}${dur ? ` · весь поток ${dur_(dur)}` : ""}`}</div>
-      <table style="margin-top:6px">${r.metrics.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${typeof v === "number" ? fmt(v, Math.abs(v) < 10 ? 3 : 0) : esc(v)}</td></tr>`).join("") || "<tr><td class='sub'>метрик ещё нет</td></tr>"}</table>
+      <table style="margin-top:6px">${r.metrics.map(([k, v]) => `<tr><td>${lbl(k)}</td><td class="num">${typeof v === "number" ? fmt(v, Math.abs(v) < 10 ? 3 : 0) : esc(v)}</td></tr>`).join("") || "<tr><td class='sub'>метрик ещё нет</td></tr>"}</table>
       ${r.progress ? `<h3 style="margin-top:8px">${esc(r.progress.label)}</h3><div id="ol-ch-${i}"></div>` : ""}
-      <div class="sub" style="margin-top:6px">самые долгие шаги: ${slow.map((x) => `${esc(x.name)} ${dur_(x.d)}${x.peak_rss ? " (" + esc(x.peak_rss) + ")" : ""}`).join(" · ") || "—"}</div></div>`;
-  }).join("") : `<div class="sub">нет прогонов: asic/run.sh &lt;дизайн&gt; (docs/asic.md)</div>`;
+      <div class="sub eng" style="margin-top:6px">самые долгие шаги: ${slow.map((x) => `${esc(x.name)} ${dur_(x.d)}${x.peak_rss ? " (" + esc(x.peak_rss) + ")" : ""}`).join(" · ") || "—"}</div></div>`;
+  }).join("") : `<div class="sub">прогонов ещё нет<span class="eng">: asic/run.sh &lt;дизайн&gt; (docs/asic.md)</span></div>`;
   runs.forEach((r, i) => { if (r.progress && $("ol-ch-" + i)) lineChart($("ol-ch-" + i), [{name: r.progress.label, color: css(r.progress.kind === "violations" ? "--s2" : "--s1"), points: r.progress.points}],
     {h: 130, xLabel: "итерация", logY: r.progress.kind === "violations" && r.progress.points.every((p) => p[1] > 0), zero: r.progress.kind !== "violations" || r.progress.points.some((p) => p[1] === 0)}); });
   if (window.__chipOpenlane) window.__chipOpenlane(S.openlane);
@@ -536,7 +759,7 @@ function renderOpenlane() {
 const dur_ = (s) => s == null ? "—" : s < 120 ? `${Math.round(s)} с` : s < 7200 ? `${Math.round(s / 60)} мин` : `${(s / 3600).toFixed(1)} ч`;
 const R = {machine: renderTiles, jobs: () => { renderTiles(); renderJobs(); }, pipelines: renderJobs, logs: renderLogs,
   builds: renderBuilds, tests: () => { renderTests(); renderTiles(); }, model_vs_rtl: () => { renderTests(); renderTiles(); },
-  ci: () => { renderTests(); renderTiles(); }, metrics: renderMetrics, actions: renderFeed, timeline: renderTimeline,
+  ci: () => { renderTests(); renderTiles(); }, metrics: renderMetrics, actions: renderFeed, timeline: renderTimeline, showcase: () => {},
   evolution: () => window.__chipEvolution && window.__chipEvolution(S.evolution),
   openlane: renderOpenlane,
   live: () => window.__chipLive && window.__chipLive(S.live),
@@ -562,8 +785,8 @@ function connect() {
   };
 }
 setInterval(() => { $("age").textContent = lastUpdate ? `обновлено ${Math.round((Date.now() - lastUpdate) / 1000)} с назад` : ""; }, 1000);
-document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => {
-  document.querySelectorAll(".tabs button").forEach((x) => x.setAttribute("aria-selected", x === b));
+document.querySelectorAll("#top-tabs button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("#top-tabs button").forEach((x) => x.setAttribute("aria-selected", x === b));
   $("tab-lab").hidden = b.dataset.tab !== "lab"; $("tab-chip").hidden = b.dataset.tab !== "chip";
   if (b.dataset.tab === "chip" && window.__mountChip) window.__mountChip();
 });
@@ -572,7 +795,7 @@ window.__labSend = (obj) => { if (ws && ws.readyState === 1) ws.send(JSON.string
 let highlightBlock = null;
 window.addEventListener("pulsar-highlight", (e) => {
   highlightBlock = e.detail.block;
-  document.querySelector('.tabs button[data-tab="lab"]').click();
+  document.querySelector('#top-tabs button[data-tab="lab"]').click();
   const bs = S.builds || [];
   const withSnap = bs.find((b) => (b.frames || []).some((f) => f.startsWith("snapshots/")) && (b.frames || []).some((f) => f.endsWith(".fasm")));
   const b = withSnap || bs.find((b) => (b.frames || []).length) || bs[0];
@@ -586,10 +809,24 @@ $("theme").onclick = () => {
   Object.values(R).forEach((f) => f());
 };
 try { const t = localStorage.getItem("pulsar-lab-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+// Engineer mode: raw paths, IDs, logs, long captions (class "eng"); remembered per browser
+function setEng(on) {
+  document.body.classList.toggle("eng", on); $("eng").setAttribute("aria-pressed", on);
+  try { localStorage.setItem("pulsar-lab-eng", on ? "1" : "0"); } catch (e) {}
+  window.dispatchEvent(new CustomEvent("pulsar-eng", {detail: on}));
+}
+$("eng").onclick = () => setEng(!document.body.classList.contains("eng"));
+// ?eng=1 / ?eng=0 in the address forces the mode for this page without remembering it
+const engQ = /[?&]eng=([01])/.exec(location.search);
+function setEngNoSave(on) { document.body.classList.toggle("eng", on); $("eng").setAttribute("aria-pressed", on); }
+try { engQ ? setEngNoSave(engQ[1] === "1") : setEng(localStorage.getItem("pulsar-lab-eng") === "1"); } catch (e) { setEngNoSave(false); }
 connect();
 </script>
 <script type="module">
 import {mountChip, onChipMessage} from "/static/chip.js";
+import {startPresentation, stopPresentation} from "/static/present.js";
+document.getElementById("present").onclick = () => startPresentation();
+if (/[?&]present=1/.test(location.search)) setTimeout(() => startPresentation(), 1200);
 window.__chipMsg = (m) => onChipMessage(m, window.__labSend);
 window.__labState = () => S;
 let mounted = false;
@@ -598,7 +835,7 @@ if (!document.getElementById("tab-chip").hidden) window.__mountChip();
 // #chip[:config[:net[:speed]]] opens the Chip 3D tab (and starts a stream when a config is given)
 if (location.hash.startsWith("#chip")) {
   const [, cfg, net, speed] = location.hash.slice(1).split(":");
-  document.querySelector('.tabs button[data-tab="chip"]').click();
+  document.querySelector('#top-tabs button[data-tab="chip"]').click();
   if (cfg) window.__chipAutostart = {config: cfg, net: net || "mnist", speed: +speed || 16000};
 }
 </script>

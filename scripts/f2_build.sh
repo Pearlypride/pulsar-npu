@@ -8,6 +8,8 @@
 #
 #   source $AWS_FPGA_REPO_DIR/hdk_setup.sh          # aws-fpga, branch f2 (sets HDK_DIR ...)
 #   scripts/f2_build.sh [n16|n32] [--flow SynthCL|BuildAll] [more aws_build_dcp_from_cl.py args]
+#   scripts/f2_build.sh n16 --prepare-only      # only lay out CL_DIR (needs Python, HDK_DIR)
+#   scripts/f2_build.sh n16 --no-prepare        # build a CL_DIR laid out elsewhere (Vivado)
 #
 # Layout: build/f2/<config>/cl_pulsar is the CL_DIR the HDK expects (design/ holds every
 # source flat, as the HDK's encrypt step copies design/*.{sv,v,vh}); the HDK writes
@@ -19,20 +21,24 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CONFIG=${1:-n16}
 shift || true
 FLOW=BuildAll
+PREPARE_ONLY=0
 EXTRA=()
 while [ $# -gt 0 ]; do
   case $1 in
     --flow) FLOW=$2; shift 2 ;;
+    --prepare-only) PREPARE_ONLY=1; shift ;;
+    --no-prepare) PREPARE_ONLY=-1; shift ;;
     *) EXTRA+=("$1"); shift ;;
   esac
 done
 
 : "${HDK_DIR:?source aws-fpga/hdk_setup.sh first (aws-fpga branch f2)}"
-command -v vivado > /dev/null || { echo "vivado not on PATH"; exit 1; }
+[ "$PREPARE_ONLY" = 1 ] || command -v vivado > /dev/null || { echo "vivado not on PATH"; exit 1; }
 PY=${PYTHON:-python3}
 
 OUT=$ROOT/build/f2/$CONFIG
 CL_DIR=$OUT/cl_pulsar
+if [ "$PREPARE_ONLY" != -1 ]; then
 mkdir -p "$CL_DIR/design" "$CL_DIR/build/scripts" "$CL_DIR/build/constraints" \
          "$CL_DIR/build/checkpoints" "$CL_DIR/build/reports"
 
@@ -66,7 +72,11 @@ cp "$ROOT"/fpga/aws_f2/build/constraints/*.xdc "$CL_DIR/build/constraints/"
 cp "$HDK_DIR/cl/examples/CL_TEMPLATE/build/constraints/xdma_shell_cl_pnr_user.xdc" \
    "$CL_DIR/build/constraints/"
 
-# --- build (clk_main_a0 = 250 MHz, recipe A0; no AWS_CLK_GEN in this CL)
+fi
+[ "$PREPARE_ONLY" = 1 ] && { echo "CL_DIR=$CL_DIR"; exit 0; }
+
+# --- build. clk_main_a0 is 250 MHz under every group-A recipe; the HDK refuses an explicit
+# --clock_recipe_* without the AWS_CLK_GEN IP, which this CL does not use, so the defaults stay.
 export CL_DIR
 cd "$CL_DIR/build/scripts"
 start=$(date +%s)
@@ -74,7 +84,7 @@ echo "{\"config\": \"$CONFIG\", \"flow\": \"$FLOW\", \"start\": $start, \"state\
   > "$OUT/build_record.json"
 set +e
 ./aws_build_dcp_from_cl.py --cl cl_pulsar --mode small_shell --flow "$FLOW" \
-  --clock_recipe_a A0 "${EXTRA[@]}" 2>&1 | tee "$OUT/build.log"
+  "${EXTRA[@]}" 2>&1 | tee "$OUT/build.log"
 rc=${PIPESTATUS[0]}
 set -e
 end=$(date +%s)

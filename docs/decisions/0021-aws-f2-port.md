@@ -131,6 +131,45 @@ counters equal to `F2Path` for the refresh phase the program started in:
   | N = 16, 128 bit | 27,340 | 25,654 | 323 | 67 | DSP 3.6 % (≈ 11 % of one SLR) |
   | N = 32, 256 bit | 83,732 | 85,068 | 1,155 | 145 | DSP 12.8 % (≈ 38 % of one SLR) |
 
+### Part B, step 3: the real `sh_ddr` in XSIM (2026-11-29)
+
+The HDK test bench under XSIM (Vivado 2025.2, FPGA Developer AMI 1.19.3, aws-fpga 2.4.0)
+with the encrypted DDR4 controller and the 64 GB RDIMM model: `fpga/aws_f2/verif`,
+`scripts/f2_xsim.sh`. The host side is a trace (`pulsar.f2.xsim`) of what `session.py`
+does on F2; the same trace runs on the RTL under Verilator in CI (`cl_xsim_trace`), where it
+is bit-exact and equal to the model, so a difference under XSIM comes from the controller.
+
+- Test bench: 0 errors. CL registers, PCIS writes with strobes, program load and the
+  outputs of both runs bit-exact against the golden model.
+- Cycles (simulation of the real controller, not hardware), against `F2_DDR4`:
+
+  | run | XSIM | sampled set (32 phases) | bound | ideal |
+  |---|---:|---:|---:|---:|
+  | self-test, random input | 4,410 | 4,051 – 4,389 (outside by 21) | 9,139 (within) | 4,043 |
+  | MNIST, test image 7 | 26,829 | 26,543 – 26,851 (inside) | 40,487 (within) | 25,855 |
+
+  The first data on A2–A8 from the real controller. The self-test is 21 cycles above the
+  sampled set and below the bound; one run per network cannot separate the refresh phase
+  from a latency error yet. The ten counters of both runs are in `build/f2/n16/xsim.json`
+  for the calibration of step 6.
+- In the BFM the test starts the DDR4 calibration through the stat bus (as the HDK examples'
+  `initialize_ddr()`); on F2 the shell does it when the AFI loads.
+
+### Part B, step 3b: synthesis on Vivado (2026-11-29)
+
+- `sh_ddr` (encrypted) needs, besides the DDR4 core, IP that its encrypted body
+  instantiates. With only `cl_ddr4.xci` read, elaboration fails with "Error generated from
+  encrypted envelope". The synthesis script now reads the same IP list as the HDK's
+  cl_mem_perf example (DDR4 cores, AXI register slices, clock converters, interconnects).
+- `--clock_recipe_a` is refused by HDK 2.4.0 without the AWS_CLK_GEN IP; `clk_main_a0` is
+  250 MHz under every group-A recipe, so the defaults stay.
+- The build runs with `--no-encrypt`: PULSAR is open source, and encrypted sources hide the
+  synthesis messages.
+- N = 16 synthesis (whole CL with `sh_ddr`): 80,133 LUT, 59,950 FF, 56 RAMB36 + 2 RAMB18,
+  2 URAM, 37 DSP (34 DSP48E2 + 3 DSP48E1 cells). Vivado maps the 8-bit PE multipliers to
+  LUTs; the Yosys estimate above
+  (323 DSP) assumed DSPs.
+
 ## Latency on F2
 
 PULSAR's memory path in the CL is cycle-exact. The DDR4 behind `sh_ddr` is `F2_DDR4`, an

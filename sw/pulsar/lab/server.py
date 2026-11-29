@@ -29,7 +29,7 @@ from .collect import Collector
 STATIC = Path(__file__).parent / "static"
 _GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 SECTIONS = ("machine", "jobs", "pipelines", "logs", "builds", "tests", "model_vs_rtl", "ci",
-            "metrics", "actions", "timeline", "evolution", "openlane", "live")
+            "metrics", "actions", "timeline", "evolution", "openlane", "live", "showcase")
 
 
 class Hub:
@@ -173,6 +173,17 @@ def make_handler(hub: Hub):
                 return self._send(200, hub.full().encode(), "application/json")
             if u.path == "/api/log":
                 return self._json(hub.c.log_tail(q.get("path", ""), int(q.get("n", 300))))
+            if u.path in ("/api/silicon/geom", "/api/silicon/tile"):   # deep-zoom GDS viewer
+                from . import silicon_tiles as St
+                code, body, ctype, hdr = St.handle(hub.c.root, u.path.rsplit("/", 1)[1], q)
+                self.send_response(code)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(body)))
+                for k, v in hdr.items():
+                    self.send_header(k, v)
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if u.path.startswith("/api/silicon/"):
                 from . import silicon as Si
                 what, root = u.path[len("/api/silicon/"):], hub.c.root

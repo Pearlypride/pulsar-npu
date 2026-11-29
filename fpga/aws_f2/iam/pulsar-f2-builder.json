@@ -1,0 +1,155 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadOnlyLookups",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:DescribeImages",
+        "ec2:DescribeInstances",
+        "ec2:DescribeInstanceStatus",
+        "ec2:DescribeInstanceTypes",
+        "ec2:DescribeInstanceTypeOfferings",
+        "ec2:DescribeVolumes",
+        "ec2:DescribeVpcs",
+        "ec2:DescribeSubnets",
+        "ec2:DescribeSecurityGroups",
+        "ec2:DescribeKeyPairs",
+        "ec2:DescribeAvailabilityZones",
+        "ec2:DescribeFpgaImages",
+        "ec2:DescribeFpgaImageAttribute",
+        "pricing:GetProducts",
+        "servicequotas:GetServiceQuota",
+        "servicequotas:ListRequestedServiceQuotaChangeHistory",
+        "servicequotas:ListRequestedServiceQuotaChangeHistoryByQuota"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "BudgetsPulsarOnly",
+      "Effect": "Allow",
+      "Action": ["budgets:ViewBudget", "budgets:ModifyBudget"],
+      "Resource": "arn:aws:budgets::*:budget/pulsar-*"
+    },
+    {
+      "Sid": "LaunchOnlyTaggedAllowedTypes",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": "arn:aws:ec2:us-east-1:*:instance/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/project": "pulsar",
+          "ec2:InstanceType": ["r6i.2xlarge", "r6i.4xlarge"]
+        }
+      }
+    },
+    {
+      "Sid": "LaunchOnlyTaggedBoundedVolumes",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": "arn:aws:ec2:us-east-1:*:volume/*",
+      "Condition": {
+        "StringEquals": {"aws:RequestTag/project": "pulsar"},
+        "NumericLessThanEquals": {"ec2:VolumeSize": "300"}
+      }
+    },
+    {
+      "Sid": "LaunchOnlyAwsOrMarketplaceImages",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": "arn:aws:ec2:us-east-1::image/*",
+      "Condition": {"StringEquals": {"ec2:Owner": ["amazon", "aws-marketplace"]}}
+    },
+    {
+      "Sid": "LaunchSupportingResources",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": [
+        "arn:aws:ec2:us-east-1:*:network-interface/*",
+        "arn:aws:ec2:us-east-1:*:subnet/*",
+        "arn:aws:ec2:us-east-1:*:security-group/*",
+        "arn:aws:ec2:us-east-1:*:key-pair/*"
+      ]
+    },
+    {
+      "Sid": "TagOnlyAtCreation",
+      "Effect": "Allow",
+      "Action": "ec2:CreateTags",
+      "Resource": [
+        "arn:aws:ec2:us-east-1:*:instance/*",
+        "arn:aws:ec2:us-east-1:*:volume/*",
+        "arn:aws:ec2:us-east-1:*:security-group/*",
+        "arn:aws:ec2:us-east-1:*:key-pair/*"
+      ],
+      "Condition": {
+        "StringEquals": {"ec2:CreateAction": ["RunInstances", "CreateSecurityGroup", "ImportKeyPair"]}
+      }
+    },
+    {
+      "Sid": "ManageOnlyPulsarInstancesAndVolumes",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:StartInstances",
+        "ec2:StopInstances",
+        "ec2:RebootInstances",
+        "ec2:TerminateInstances",
+        "ec2:GetConsoleOutput",
+        "ec2:DeleteVolume"
+      ],
+      "Resource": [
+        "arn:aws:ec2:us-east-1:*:instance/*",
+        "arn:aws:ec2:us-east-1:*:volume/*"
+      ],
+      "Condition": {"StringEquals": {"aws:ResourceTag/project": "pulsar"}}
+    },
+    {
+      "Sid": "CreateTaggedSecurityGroupAndKey",
+      "Effect": "Allow",
+      "Action": ["ec2:CreateSecurityGroup", "ec2:ImportKeyPair"],
+      "Resource": [
+        "arn:aws:ec2:us-east-1:*:security-group/*",
+        "arn:aws:ec2:us-east-1:*:key-pair/*"
+      ],
+      "Condition": {"StringEquals": {"aws:RequestTag/project": "pulsar"}}
+    },
+    {
+      "Sid": "CreateSecurityGroupInVpc",
+      "Effect": "Allow",
+      "Action": "ec2:CreateSecurityGroup",
+      "Resource": "arn:aws:ec2:us-east-1:*:vpc/*"
+    },
+    {
+      "Sid": "ManageOnlyPulsarSecurityGroupAndKey",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:AuthorizeSecurityGroupIngress",
+        "ec2:RevokeSecurityGroupIngress",
+        "ec2:DeleteSecurityGroup",
+        "ec2:DeleteKeyPair"
+      ],
+      "Resource": [
+        "arn:aws:ec2:us-east-1:*:security-group/*",
+        "arn:aws:ec2:us-east-1:*:key-pair/*"
+      ],
+      "Condition": {"StringEquals": {"aws:ResourceTag/project": "pulsar"}}
+    },
+    {
+      "Sid": "AfiCreation",
+      "Effect": "Allow",
+      "Action": ["ec2:CreateFpgaImage", "ec2:DeleteFpgaImage"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "PulsarBucketOnly",
+      "Effect": "Allow",
+      "Action": ["s3:CreateBucket", "s3:ListBucket", "s3:GetBucketLocation"],
+      "Resource": "arn:aws:s3:::pulsar-f2-*"
+    },
+    {
+      "Sid": "PulsarBucketObjects",
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
+      "Resource": "arn:aws:s3:::pulsar-f2-*/*"
+    }
+  ]
+}

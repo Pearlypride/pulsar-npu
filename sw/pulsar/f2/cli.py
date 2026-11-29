@@ -56,9 +56,11 @@ def _phase_cycles(job) -> int:
     return predict(cm, spec.path(timing)).total_cycles
 
 
-def bounds(spec: S.F2Spec, cm, phases: int | None = None, workers: int | None = None) -> dict:
+def bounds(spec: S.F2Spec, cm, phases: int | None = None, workers: int | None = None,
+           cached_only: bool = False) -> dict | None:
     """Ideal cycles, cycles over ``phases`` refresh phases (from an idle card), and the
-    guaranteed bound, under the spec's DDR4 model; cached in build/f2_bounds."""
+    guaranteed bound, under the spec's DDR4 model; cached in build/f2_bounds.
+    ``cached_only``: return None instead of computing (the Lab's showcase)."""
     import multiprocessing
     import os
     from concurrent.futures import ProcessPoolExecutor
@@ -71,6 +73,8 @@ def bounds(spec: S.F2Spec, cm, phases: int | None = None, workers: int | None = 
     f = ROOT / "build" / "f2_bounds" / f"{key}.json"
     if f.exists():
         return json.loads(f.read_text())
+    if cached_only:
+        return None
     ph = _phases(m.t_refi, phases) if m.t_refi else [0]
     jobs = [(spec, cm, replace(m, refresh_phase=p)) for p in ph]
     jobs += [(spec, cm, m.ideal()), (spec, cm, m.wcet())]

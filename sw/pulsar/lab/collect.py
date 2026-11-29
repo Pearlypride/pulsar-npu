@@ -134,6 +134,7 @@ class Collector:
 
     def log_files(self) -> list[Path]:
         pats = ["build/*.log", "build/fpga/*.log", "build/fpga/*/nextpnr.log", "build/f2/*/build.log",
+                "build/f2/*/xsim.log",
                 "build/fpga/*/yosys.log", "build/sim/*/*/sim.log",
                 *os.environ.get("PULSAR_LAB_LOGS", "").split(":")]
         files = {Path(p) for pat in pats if pat for p in glob.glob(str(self.root / pat))}
@@ -161,6 +162,7 @@ class Collector:
         dirs = {p.parent for p in self.root.glob("build/fpga/*/nextpnr.log")}
         dirs |= {p.parent for p in self.root.glob("build/fpga/*/yosys.log")}
         dirs |= {p.parent for p in self.root.glob("build/f2/*/build.log")}   # Vivado (F2)
+        dirs |= {p.parent for p in self.root.glob("build/f2/*/xsim.log")}    # XSIM (F2 HDK)
         return sorted(dirs, key=lambda d: max(x.stat().st_mtime for x in d.iterdir()),
                       reverse=True)
 
@@ -171,7 +173,10 @@ class Collector:
             files = {p.name: p for p in d.iterdir()}
             sig = tuple((n, p.stat().st_mtime, p.stat().st_size) for n, p in sorted(files.items())
                         if n in ("nextpnr.log", "yosys.log", "stat.txt", "report.json",
-                                 "build.log", "build_record.json"))
+                                 "build.log", "build_record.json", "xsim.log", "xsim.json"))
+            simlog = d / "cl_pulsar" / "verif" / "sim" / "xsim" / "test_pulsar_trace_sv" / "test_pulsar_trace.log"
+            if simlog.exists():
+                sig += (("simlog", simlog.stat().st_mtime, simlog.stat().st_size),)
             out.append(self._cached(f"build:{d}", sig, lambda d=d, files=files: self._build(d, files)))
             out[-1]["running"] = _rel(self.root, d) in running
         return out
@@ -192,6 +197,17 @@ class Collector:
                 pass
         if "build.log" in files:
             b["vivado"] = self._vivado(d, files)
+        if "xsim.log" in files:
+            # xsim's output reaches xsim.log through a pipe (buffered); its own log is live
+            simlog = d / "cl_pulsar" / "verif" / "sim" / "xsim" / "test_pulsar_trace_sv" / "test_pulsar_trace.log"
+            text = _read(files["xsim.log"], 20_000_000)
+            if simlog.exists() and simlog.stat().st_mtime >= files["xsim.log"].stat().st_mtime - 3600:
+                text += "\n" + _read(simlog, 20_000_000)
+            b["xsim"] = P.parse_xsim_log(text)
+            try:
+                b["xsim"]["record"] = json.loads(_read(files["xsim.json"])) if "xsim.json" in files else {}
+            except ValueError:
+                b["xsim"]["record"] = {}
         b["bitstream"] = any(n.endswith(".bit") for n in files)
         b["frames"] = self.frame_names(d)
         return b
@@ -425,6 +441,61 @@ class Collector:
         self._live.poll()
         return self._live.snapshot()
 
+    def showcase(self) -> dict:
+        """Key numbers for the presentation's closing slide, each with its kind (measured /
+        simulated / prediction) and source: latency jitter vs CPU / GPU (benchmarks/results/
+        jitter.json), the guaranteed bound (WCET), ResNet-18 on F2 at N = 32 (cached F2 bounds,
+        never computed here), DRC / LVS of the OpenLane runs."""
+        jf = self.root / "benchmarks" / "results" / "jitter.json"
+        bd = self.root / "build" / "f2_bounds"
+        runs = sorted(self.root.glob("asic/*/runs/RUN_*/final/metrics.json"))
+        mt = lambda p: p.stat().st_mtime if p.exists() else 0  # noqa: E731
+        sig = (mt(jf), mt(bd), tuple((str(r), mt(r)) for r in runs))
+        return self._cached("showcase", sig, lambda: self._showcase(jf, runs))
+
+    def _showcase(self, jf: Path, runs: list) -> dict:
+        out: dict = {"jitter": [], "wcet": None, "f2": None, "silicon": None}
+        try:
+            d = json.loads(jf.read_text())["mnist"]
+            short = {"CPU (": "CPU", "GPU (": "GPU", "CPU tuned": "CPU, настроенный", "PULSAR": "PULSAR"}
+            for name, ser in d.get("series", {}).items():
+                st = ser.get("stats") or {}
+                if not st.get("p50"):
+                    continue
+                lab = next((v for k, v in short.items() if name.startswith(k)), name)
+                out["jitter"].append({"label": lab, "J": (st["p99_9"] - st["p50"]) / st["p50"],
+                                      "kind": "simulated" if "simulated" in name else "measured", "source": name})
+            kv = d.get("kv260") or {}
+            if kv.get("bound"):
+                out["wcet"] = {"cycles": kv["bound"], "us": kv["bound"] / kv["mhz"], "kind": "prediction",
+                               "label": f"MNIST, N = {kv['n']}, {kv['mhz']:g} МГц (предполагаемые)"}
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        try:
+            from pulsar.board.session import board_network
+            from pulsar.f2 import cli as F2
+            from pulsar.f2 import spec as F2S
+            b = F2.bounds(F2S.N32, F2.compile_for(F2S.N32, board_network("resnet18", self.root)), cached_only=True)
+            if b:
+                out["f2"] = {"label": "ResNet-18 на F2, N = 32, 250 МГц", "set": b["set"], "bound": b["bound"],
+                             "ms": [c / b["clock_mhz"] / 1000 for c in b["set"]], "bound_ms": b["bound"] / b["clock_mhz"] / 1000,
+                             "kind": "prediction"}
+        except Exception:                # noqa: BLE001 - a missing model must not break the Lab
+            pass
+        drc = lvs = 0
+        n = 0
+        for r in runs:
+            try:
+                m = json.loads(r.read_text())
+            except (OSError, ValueError):
+                continue
+            n += 1
+            drc += int(m.get("magic__drc_error__count") or 0) + int(m.get("klayout__drc_error__count") or 0)
+            lvs += int(m.get("design__lvs_error__count") or 0)
+        if n:
+            out["silicon"] = {"runs": n, "drc": drc, "lvs": lvs, "kind": "measured"}
+        return out
+
     def openlane(self) -> dict:
         from .openlane import snapshot
         return snapshot(self.root)
@@ -436,4 +507,4 @@ class Collector:
                 "builds": self.builds(), "tests": self.tests(), "model_vs_rtl": self.model_vs_rtl(),
                 "ci": self.ci(), "metrics": self.metrics(), "actions": self.actions(),
                 "timeline": self.timeline(), "evolution": self.evolution(), "openlane": self.openlane(),
-                "live": self.live()}
+                "live": self.live(), "showcase": self.showcase()}

@@ -125,3 +125,29 @@ The "Live" mode shows the development itself on the 3D chip, with almost no text
 
 The file → block map is `FILE_BLOCKS` in `pulsar/lab/live.py`; events are kept in
 `.lab/live_events.jsonl`.
+
+## Showcase view (stage 7d)
+
+The Lab is laid out to be shown and recorded, on the same data:
+
+- **Design system:** warm palette (cream paper, graphite ink, terracotta accent) with a dark
+  theme of the same family; series colours checked for colour-vision deficiency; serif
+  headings (Source Serif 4), Inter for text, JetBrains Mono for data. `make lab-vendor`
+  stores Three.js and the fonts locally (the system's fonts are used when present).
+- **Engineer mode** (button «Инженер», `?eng=1` / `?eng=0` for one page): file paths, run IDs,
+  commit hashes, VCD names, logs, jobs and long technical captions appear only there. The
+  honesty marks stay in both modes as (i) badges with the full wording on hover: estimate,
+  simulation, prediction.
+- **Chip 3D** as a product render: a package with gold leads on a board, a silicon die, PBR
+  materials, soft shadows and a studio environment, eased camera with a slow drift when
+  idle, glowing data-flow particles; block names on hover only.
+- **Silicon deep zoom** (button «Глубокий зум» in «Кремний», `pulsar.lab.silicon_tiles`,
+  `static/silicon2d.js`): the final GDS as map tiles rendered from the geometry at every zoom
+  level (no pixelation, from the whole die to single cells and wires), layer legend with
+  filters, exploded layers, scale bar. The first open of a large run preprocesses the GDS
+  layer by layer into `build/silicon/` (top4: about half a minute).
+- **Presentation** (button «Презентация», `?present=1`): fullscreen, hidden cursor, an
+  automatic tour Evolution → build by layers → MNIST stream → virtual bench → silicon
+  fly-through → a closing slide of key numbers, each labelled measured / simulated /
+  prediction (`showcase` section: `benchmarks/results/jitter.json`, the cached F2 bounds,
+  OpenLane DRC / LVS). Keys: Esc leaves, → / ← step, space pauses.

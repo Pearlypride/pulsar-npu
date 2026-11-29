@@ -141,10 +141,14 @@ synth: ## Yosys synthesis + resource report (SYNTH_TOP, SYNTH_TARGETS)
 	  $(foreach p,$(SYNTH_PARAMS),--param $(p)) --jobs $(SYNTH_JOBS) \
 	  --out $(BUILD_DIR)/syn $(SYNTH_TARGETS)
 
-lab-vendor: ## Download Three.js (MIT, pinned) for the Lab's Chip 3D tab to work offline
-	mkdir -p $(ROOT)/sw/pulsar/lab/static/vendor
+LAB_FONTS := source-serif-4:600 source-serif-4:700 inter:400 inter:500 inter:600 jetbrains-mono:400 jetbrains-mono:500
+lab-vendor: ## Download Three.js (MIT) and the Lab's fonts (OFL), pinned, so the Lab works offline
+	mkdir -p $(ROOT)/sw/pulsar/lab/static/vendor/fonts
 	curl -fL -o $(ROOT)/sw/pulsar/lab/static/vendor/three.module.min.js \
 	  https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js
+	for fw in $(LAB_FONTS); do f=$${fw%%:*}; w=$${fw##*:}; for sub in latin cyrillic; do \
+	  curl -fsSL -o $(ROOT)/sw/pulsar/lab/static/vendor/fonts/$$f-$$sub-$$w.woff2 \
+	    https://cdn.jsdelivr.net/npm/@fontsource/$$f@5.1.0/files/$$f-$$sub-$$w-normal.woff2 || exit 1; done; done
 
 lab: ## Lab tab: live view of builds, tests, CI, metrics, Claude Code actions (http://127.0.0.1:8770)
 	$(PYTHON) -m pulsar.lab.server --root $(ROOT)
