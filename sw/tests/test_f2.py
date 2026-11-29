@@ -185,10 +185,13 @@ def test_f2_ddr4_bound_dominates_phases():
 def test_xsim_trace_replays_on_the_card_model():
     """The trace that test_pulsar_trace.sv replays under XSIM: on the card model every read,
     poll and output compare holds, and the counters are the model's."""
+    import pytest
     from pulsar.compiler.predict import predict
     from pulsar.f2 import xsim
     from pulsar.f2.device import ModelCard
     from pulsar.f2.session import run
+    if not (ROOT / "benchmarks" / "models" / "mnist_cnn_int8.onnx").exists():
+        pytest.skip("MNIST model not built (make models)")
     text, runs = xsim.build(S.N16, ROOT)
     card = ModelCard(S.N16)
     by_prog = {r["cm"].prog_addr: r["cm"] for r in runs}
