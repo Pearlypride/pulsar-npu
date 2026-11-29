@@ -37,7 +37,7 @@ const BLOCK_LABEL = {array: "массив PE", wbuf: "WBUF (веса)", abuf: "A
 const POWER_BLOCK = {array: "array", wbuf: "wbuf", abuf: "abuf", acc: "acc", obuf: "obuf", postproc: "obuf", dma: "spad_dma", memory: "dram", dram: "dram"};
 
 // ---------------------------------------------------------------- UI
-const MODES = [["stream", "Поток"], ["evo", "Эволюция"], ["layers", "Сборка по слоям"], ["bench", "Стенд"], ["silicon", "Кремний"]];
+const MODES = [["stream", "Поток"], ["live", "Live"], ["evo", "Эволюция"], ["layers", "Сборка по слоям"], ["bench", "Стенд"], ["silicon", "Кремний"]];
 export function mountChip(root, send) {
   root.innerHTML = `
   <div class="tabs" id="c-modes" style="margin-bottom:10px">${MODES.map(([k, l]) => `<button data-mode="${k}" aria-selected="${k === "stream"}">${l}</button>`).join("")}</div>
@@ -106,6 +106,7 @@ export function mountChip(root, send) {
   $("e-slider").oninput = (e) => showCommit(+e.target.value, true);
   $("e-play").onclick = () => playHistory();
   window.__chipEvolution = (evo) => onEvolution(evo);
+  window.__chipLive = (live) => lvData(live);
   send({configs: true});
   const hm = /#chip\/(\w+)/.exec(location.hash);              // #chip/evo opens a mode
   if (hm) setTimeout(() => setMode(hm[1]), 0);
@@ -286,7 +287,7 @@ async function initScene() {
   raycaster = new THREE.Raycaster(); mouse = new THREE.Vector2();
   orbit(canvas);
   if (C.mode === "evo" && C.evo) { C.evoShown = null; showCommit(C.evoIdx, false); }
-  else buildChip(C.info?.n || 8);
+  else buildChip(C.mode === "live" ? 16 : C.info?.n || 8);
   requestAnimationFrame(frame);
 }
 
@@ -453,6 +454,7 @@ function frame(ts) {
   // growth (Evolution): blocks scale up, PEs appear in a diagonal wave
   const nowT = performance.now();
   lyFrame(nowT);
+  lvFrame(nowT, dt);
   for (const g of growing) { const u = Math.min(1, (nowT - g.t0) / 900); const e = 1 - (1 - u) ** 3; g.m.scale.set(e, e, e); }
   growing = growing.filter((g) => nowT - g.t0 < 900);
   if (peGrow && peMesh) {
@@ -508,7 +510,7 @@ function frame(ts) {
   // particles
   if (particles) {
     const live = particles.userData.live, pos = particles.geometry.attributes.position.array, col = particles.geometry.attributes.color.array;
-    const step = C.playing ? dt * 1.6 : 0;   // particle travel, in path lengths per second
+    const step = (C.playing || C.mode === "live") ? dt * 1.6 : 0;   // particle travel, in path lengths per second
     for (const p of live) p.u += step;
     particles.userData.live = live.filter((p) => p.u < 1);
     let i = 0;
@@ -545,7 +547,9 @@ function nowPanel() {
 function legend() {
   const el = $("c-legend"); if (!el) return;
   if (C.mode === "evo") { el.innerHTML = "архитектура выбранного коммита: блоки и N из RTL этого коммита; новые блоки вырастают при переходе вперёд"; return; }
-  if (C.mode !== "stream") return;
+  if (C.mode === "live" && !C.no3d) { el.innerHTML = ""; el.style.display = "none"; return; }
+  el.style.display = "";
+  if (C.mode !== "stream" && C.mode !== "live") return;
   if (C.no3d) { el.innerHTML = `<span class="err">3D недоступно: ${esc(C.no3d)}</span> — нужен WebGL (офлайн-копия Three.js: make lab-vendor). Поток, графики и панели работают.`; return; }
   el.innerHTML = C.powerMode
     ? `<b>оценка мощности по активности (ADR-0014), не температура</b> · темнее синий — больше`
@@ -1049,3 +1053,201 @@ window.__chipOpenlane = async (ol) => {
     if (SI.meta?.pending) siShowLatest();
   }
 };
+
+// ---------------------------------------------------------------- Live: development on the chip
+// Events from pulsar.lab.live (files on disk): edits by Claude Code (hook), test results,
+// background Yosys block sizes. Live = follow new events; the timeline replays the session.
+const LV = {data: null, applied: 0, follow: true, tv: 0, playing: false, speed: 600, last: 0,
+  status: {}, flash: [], waves: [], pops: [], sizes: null, base: null, scale: {}, timer: null, objs: []};
+const LV_COLOR = {edit: "--s3", grow: "--s4", ok: "--good", bad: "--crit", synth: "--s2"};
+const lvName = (b) => LV.data?.block_names?.[b] || b;
+function lvMesh(b) { return b === "array" ? peMesh : chip[b]; }
+function lvPos(b) {
+  const m = lvMesh(b); if (!m || !THREE) return null;
+  if (b === "array") return new THREE.Vector3(0, 1, 0);
+  return m.position.clone().setY(m.position.y + (m.geometry?.parameters?.height || 1) / 2);
+}
+registerMode("live", {
+  enter() {
+    show2("c-mode-other", false);
+    const die = $("c-3d").closest(".die"); if (die) die.style.gridTemplateColumns = "1fr";   // the chip, full width
+    buildChip(16); legend();
+    const card = $("c-3d").parentElement;
+    let tl = $("lv-tl");
+    if (!tl) {
+      tl = document.createElement("div"); tl.id = "lv-tl";
+      tl.style.cssText = "position:absolute;left:10px;right:10px;bottom:8px;display:flex;gap:8px;align-items:center;background:var(--surface);padding:4px 8px;border-radius:8px;border:1px solid var(--ring)";
+      tl.innerHTML = `<button class="chip" id="lv-play" title="воспроизвести сессию">▶</button>
+        <input type="range" id="lv-slider" min="0" max="1000" value="1000" style="flex:1">
+        <select id="lv-speed" title="ускорение">${[60, 600, 3600, 36000].map((v) => `<option value="${v}" ${v === LV.speed ? "selected" : ""}>×${fmt(v)}</option>`).join("")}</select>
+        <button class="chip" id="lv-now" title="к текущему моменту">● сейчас</button><span class="sub" id="lv-clock"></span>`;
+      card.appendChild(tl);
+      const pop = document.createElement("div"); pop.id = "lv-pop";
+      pop.style.cssText = "position:absolute;inset:0;pointer-events:none;overflow:hidden";
+      card.appendChild(pop);
+      $("lv-play").onclick = () => { if (LV.follow) lvSeek(0); LV.playing = !LV.playing; LV.follow = false; lvUi(); };
+      $("lv-slider").oninput = (e) => { LV.playing = false; LV.follow = false; lvSeek(+e.target.value / 1000); lvUi(); };
+      $("lv-speed").onchange = (e) => { LV.speed = +e.target.value; };
+      $("lv-now").onclick = () => { LV.follow = true; LV.playing = false; lvSeek(1); lvUi(); };
+    }
+    tl.hidden = false; $("lv-pop").hidden = false;
+    LV.follow = true; LV.playing = false;
+    const st = window.__labState?.(); if (st?.live) LV.data = st.live;
+    lvSeek(1);
+    if (/#chip\/live\/play/.test(location.hash)) {       // #chip/live/play: time-lapse at once
+      LV.speed = 600; if ($("lv-speed")) $("lv-speed").value = "600";
+      lvSeek(0); LV.follow = false; LV.playing = true;
+    }
+    lvUi();
+    LV.timer = setInterval(lvTick, 100);
+  },
+  leave() {
+    clearInterval(LV.timer); LV.playing = false;
+    for (const o of LV.objs) scene?.remove(o); LV.objs = [];
+    const die = $("c-3d").closest(".die"); if (die) die.style.gridTemplateColumns = "";
+    if ($("lv-tl")) $("lv-tl").hidden = true; if ($("lv-pop")) { $("lv-pop").hidden = true; $("lv-pop").innerHTML = ""; }
+    for (const m of Object.values(chip)) if (m?.isMesh && m.material?.emissive) m.material.emissive.setRGB(0, 0, 0);
+    if (peMesh) peMesh.material.emissive?.setRGB(0, 0, 0);
+    legend();
+  },
+});
+function show2(id, on) { const el = $(id); if (el) el.hidden = !on; }
+function lvEvents() { return LV.data?.events || []; }
+function lvSpan() {
+  const ev = lvEvents(); if (!ev.length) return [Date.now() / 1000 - 1, Date.now() / 1000];
+  return [ev[0].t, Math.max(ev[ev.length - 1].t, Date.now() / 1000)];
+}
+// Reset the chip to "nothing happened yet" and apply every event up to fraction f of the
+// session without animation.
+function lvSeek(f) {
+  const [a, b] = lvSpan(); LV.tv = a + f * (b - a);
+  LV.status = {}; LV.sizes = null; LV.base = null; LV.applied = 0; LV.flash = []; LV.waves = []; LV.pops = [];
+  if ($("lv-pop")) $("lv-pop").innerHTML = "";
+  const ev = lvEvents();
+  while (LV.applied < ev.length && ev[LV.applied].t <= LV.tv) lvApply(ev[LV.applied++], false);
+  for (const b of Object.keys(LV.scale)) LV.scale[b] = lvTarget(b);
+}
+function lvData(live) {
+  const first = !LV.data?.events?.length;
+  LV.data = live;
+  if (C.mode === "live" && LV.playing && first) lvSeek(0);   // replay asked before the data came
+  if (C.mode !== "live" || !LV.follow) return;
+  const ev = lvEvents();
+  if (LV.applied > ev.length) lvSeek(1);
+  while (LV.applied < ev.length) lvApply(ev[LV.applied++], true);
+  LV.tv = Date.now() / 1000; lvUi();
+}
+function lvTick() {
+  const now = performance.now(), dt = LV.last ? (now - LV.last) / 1000 : 0; LV.last = now;
+  if (LV.playing) {
+    LV.tv += dt * LV.speed;
+    const ev = lvEvents();
+    // idle stretches of the session (no event for over two minutes) are skipped
+    if (LV.applied < ev.length && ev[LV.applied].t - LV.tv > 120) LV.tv = ev[LV.applied].t - 5;
+    while (LV.applied < ev.length && ev[LV.applied].t <= LV.tv) lvApply(ev[LV.applied++], true);
+    const [, b] = lvSpan();
+    if (LV.tv >= b) { LV.playing = false; LV.follow = true; }
+    lvUi();
+  } else if (LV.follow) { LV.tv = Date.now() / 1000; lvUi(true); }
+}
+function lvUi(clockOnly) {
+  const [a, b] = lvSpan();
+  if (!clockOnly && $("lv-slider")) $("lv-slider").value = String(Math.round(1000 * (LV.tv - a) / Math.max(1, b - a)));
+  if ($("lv-play")) $("lv-play").textContent = LV.playing ? "❚❚" : "▶";
+  if ($("lv-now")) $("lv-now").setAttribute("aria-pressed", LV.follow);
+  if ($("lv-clock")) $("lv-clock").textContent = new Date(LV.tv * 1000).toLocaleTimeString("ru-RU", {hour: "2-digit", minute: "2-digit"});
+}
+function lvPopup(b, text, color) {
+  if (!$("lv-pop")) return;
+  LV.pops.push({b, text, color, t0: performance.now()});
+  if (LV.pops.length > 6) LV.pops.shift();
+}
+function lvApply(e, anim) {
+  const blocks = e.blocks || [];
+  if (e.kind === "edit" || e.kind === "grow") {
+    if (!anim) return;
+    for (const b of blocks) {
+      LV.flash.push({b, t0: performance.now(), color: css(LV_COLOR[e.kind])});
+      lvParticles(b, e.kind === "grow" ? 60 : 24, css(LV_COLOR[e.kind]));
+      if (e.kind === "grow") { const m = lvMesh(b); if (m && m !== peMesh) { m.scale.set(0.001, 0.001, 0.001); growing.push({m, t0: performance.now()}); } }
+    }
+    const b = blocks[0], n = e.plus != null ? ` ${e.plus ? "+" + e.plus : ""}${e.minus ? " −" + e.minus : ""} строк` : "";
+    lvPopup(b, e.kind === "grow" ? `${lvName(b)}: новый модуль` : `${lvName(b)}:${n || " правка"}`, LV_COLOR[e.kind]);
+  } else if (e.kind === "test") {
+    for (const b of e.blocks_ok || []) LV.status[b] = "ok";
+    for (const b of e.blocks_bad || []) LV.status[b] = "bad";
+    if (!anim) return;
+    LV.waves.push({t0: performance.now(), ok: e.ok});
+    const b = (e.blocks_bad || [])[0] || (e.blocks_ok || [])[0] || "control";
+    lvPopup(b, `тест ${e.label}: ${e.ok ? "PASS" : "FAIL"}`, e.ok ? "--good" : "--crit");
+  } else if (e.kind === "synth") {
+    const prev = LV.sizes; LV.sizes = e.sizes; if (!LV.base) LV.base = e.sizes;
+    if (!anim || !prev) return;
+    let best = null;
+    for (const [b, v] of Object.entries(e.sizes.bits || {})) {
+      const p = prev.bits?.[b]; if (!p || p === v) continue;
+      const d = (v - p) / p; if (!best || Math.abs(d) > Math.abs(best[1])) best = [b, d];
+    }
+    if (best) lvPopup(best[0], `синтез: ${lvName(best[0])} ${best[1] > 0 ? "+" : "−"}${fmt(Math.abs(best[1]) * 100, 1)} %`, "--s2");
+  } else if (e.kind === "synth_error" && anim) lvPopup("control", "синтез: ошибка", "--crit");
+}
+// Block footprint follows its size in bits relative to the first synthesis of the session.
+function lvTarget(b) {
+  const v = LV.sizes?.bits?.[b], v0 = LV.base?.bits?.[b];
+  if (!v || !v0) return 1;
+  return Math.min(1.8, Math.max(0.5, Math.sqrt(v / v0)));
+}
+function lvParticles(b, n, color) {
+  const to = lvPos(b); if (!to || !particles) return;
+  const live = particles.userData.live, c = new THREE.Color(color);
+  for (let i = 0; i < n && live.length < particles.userData.n; i++) {
+    const a = Math.random() * Math.PI * 2, r = 30 + Math.random() * 10;
+    const from = new THREE.Vector3(to.x + Math.cos(a) * r, 14 + Math.random() * 8, to.z + Math.sin(a) * r);
+    live.push({path: [from, to.clone().setY(to.y + 3), to], u: -Math.random() * 0.6, col: c, jit: (Math.random() - 0.5) * 0.6});
+  }
+}
+function lvFrame(now, dt) {
+  if (C.mode !== "live" || !THREE || !scene) return;
+  const pulse = 0.5 + 0.5 * Math.sin(now / 180);
+  const good = new THREE.Color(css("--good")), bad = new THREE.Color(css("--crit"));
+  const blocks = new Set([...Object.keys(chip).filter((k) => chip[k]?.isMesh && !k.endsWith("_fill")), "array"]);
+  for (const b of blocks) {
+    const m = lvMesh(b); if (!m?.material?.emissive) continue;
+    const em = m.material.emissive; em.setRGB(0, 0, 0);
+    const st = LV.status[b];
+    if (st === "ok") em.copy(good).multiplyScalar(0.35);
+    if (st === "bad") em.copy(bad).multiplyScalar(0.35 + 0.55 * pulse);
+    for (const f of LV.flash) if (f.b === b) {
+      const u = (now - f.t0) / 1200; if (u < 1) em.lerp(new THREE.Color(f.color), 1 - u);
+    }
+    // size: footprint scales smoothly toward the synthesised size
+    if (m !== peMesh && !growing.some((g) => g.m === m)) {
+      const t = lvTarget(b), cur = LV.scale[b] ?? 1, nxt = cur + (t - cur) * Math.min(1, dt * 2);
+      LV.scale[b] = nxt; m.scale.set(nxt, 1, nxt);
+    }
+  }
+  LV.flash = LV.flash.filter((f) => now - f.t0 < 1200);
+  // test wave: a ring of light across the die
+  for (const w of LV.waves) {
+    if (!w.mesh) {
+      w.mesh = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.6, 64), new THREE.MeshBasicMaterial({color: css(w.ok ? "--good" : "--crit"), transparent: true, side: THREE.DoubleSide, depthWrite: false}));
+      w.mesh.rotation.x = -Math.PI / 2; w.mesh.position.set(-6, 0.4, 3); scene.add(w.mesh); LV.objs.push(w.mesh);
+    }
+    const u = (now - w.t0) / 1600, r = 1 + u * 40;
+    w.mesh.scale.set(r, r, r); w.mesh.material.opacity = Math.max(0, 0.7 * (1 - u));
+    if (u >= 1) { scene.remove(w.mesh); LV.objs = LV.objs.filter((o) => o !== w.mesh); w.done = true; }
+  }
+  LV.waves = LV.waves.filter((w) => !w.done);
+  // pop-ups next to their block
+  const pop = $("lv-pop"); if (!pop || !camera) return;
+  const W = pop.clientWidth, H = pop.clientHeight;
+  LV.pops = LV.pops.filter((p) => now - p.t0 < 2600);
+  const stack = {};                                   // several pop-ups at one block: one above the other
+  pop.innerHTML = LV.pops.map((p) => {
+    const v = lvPos(p.b); if (!v) return "";
+    const k = stack[p.b] = (stack[p.b] ?? -1) + 1;
+    v.y += 3 + (now - p.t0) / 900; v.project(camera);
+    const x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H - k * 30, a = Math.min(1, 2.6 - (now - p.t0) / 1000);
+    return `<div style="position:absolute;left:${x}px;top:${y}px;transform:translate(-50%,-100%);opacity:${a};background:var(--surface);border:1px solid var(--ring);border-left:3px solid var(${p.color});border-radius:6px;padding:2px 8px;font-size:13px;white-space:nowrap">${esc(p.text)}</div>`;
+  }).join("");
+}

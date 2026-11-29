@@ -1,0 +1,254 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 The PULSAR Authors
+
+"""The whole PULSAR Custom Logic for AWS F2 (fpga/aws_f2/pulsar_cl_core.sv) with models of
+the shell's interfaces, running the host software's own sequences (pulsar.f2.session).
+
+  OCL   cocotbext-axi AXI-Lite master (the shell's BAR0 path)
+  PCIS  cocotbext-axi AXI4 master, 512 bit, 16-bit IDs (the shell's BAR4 path)
+  DDR4  DetAxiMem with the F2_DDR4 timing at the sh_ddr port (the shell's DDR4 controller
+        is encrypted and cannot run in Verilator; ADR-0021 lists what this leaves out)
+  glcount / ddr_ready: driven by the testbench (4 ns counter; calibration done after a delay)
+
+Checks: CL registers; PCIS reads / writes of the card memory; MNIST (and the random
+selftest network, and opt-in ResNet-18) loaded through PCIS, started through OCL, results
+read back through PCIS: output tensor bit-exact with the golden model, all ten PULSAR
+counters equal to the cycle model of the F2 path (pulsar.perf.f2) for the refresh phase
+the program started in.
+"""
+from __future__ import annotations
+
+import logging
+import os
+from dataclasses import replace
+
+import cocotb
+import numpy as np
+import pytest
+from cocotb.clock import Clock
+from cocotb.triggers import ClockCycles, FallingEdge, RisingEdge
+from cocotbext.axi import AxiBus, AxiLiteBus, AxiLiteMaster, AxiMaster
+
+import simlib
+from pulsar.board.session import board_network
+from pulsar.compiler.predict import predict
+from pulsar.f2 import session as ses
+from pulsar.f2 import spec as S
+from pulsar.f2.cli import compile_for
+from pulsar.golden.machine import Machine
+from pulsar.perf.axi_mem import AxiMasterSignals
+from pulsar.perf.f2 import DDR_BEAT, F2_DDR4, _IdDetAxiMem
+
+CLK_NS = 4
+
+
+def _spec() -> S.F2Spec:
+    n, w = simlib.param("N", 16), simlib.param("AXI_DATA_W", 128)
+    for sp in S.CONFIGS.values():
+        if (sp.cfg.n, sp.cfg.axi_w) == (n, w):
+            return sp
+    raise ValueError(f"no F2 configuration with N = {n}, AXI_DATA_W = {w}")
+
+
+class ClTB:
+    def __init__(self, dut, mem_bytes: int = 1 << 26):
+        self.dut = dut
+        self.spec = _spec()
+        self.timing = F2_DDR4
+        self.ddr = _IdDetAxiMem(self.timing, DDR_BEAT, bytearray(mem_bytes))
+        self.starts: list[int] = []
+
+    async def start(self, ddr_ready_after: int = 200):
+        d = self.dut
+        Clock(d.clk_i, CLK_NS, unit="ns").start(start_high=False)
+        d.ddr_ready_i.value = 0
+        d.glcount_i.value = 0
+        self.ocl = AxiLiteMaster(AxiLiteBus.from_prefix(d, "ocl"), d.clk_i, d.rst_i)
+        self.pcis = AxiMaster(AxiBus.from_prefix(d, "pcis"), d.clk_i, d.rst_i)
+        for name in ("ocl", "pcis"):                       # per-transfer INFO lines: off
+            logging.getLogger(f"cocotb.{d._name}.{name}").setLevel(logging.WARNING)
+        self._drive_ddr()
+        d.rst_i.value = 1
+        await ClockCycles(d.clk_i, 4)
+        d.rst_i.value = 0
+        self.ready_at = ddr_ready_after
+        cocotb.start_soon(self._ddr_loop())
+
+    def _drive_ddr(self):
+        d, o = self.dut, self.ddr.outputs()
+        d.ddr_arready.value = 1
+        d.ddr_awready.value = 1
+        d.ddr_wready.value = int(o.wready)
+        d.ddr_rvalid.value = int(o.rvalid)
+        d.ddr_rid.value = o.rid
+        d.ddr_rdata.value = o.rdata
+        d.ddr_rresp.value = 0
+        d.ddr_rlast.value = int(o.rlast)
+        d.ddr_bvalid.value = int(o.bvalid)
+        d.ddr_bid.value = o.bid
+        d.ddr_bresp.value = 0
+
+    async def _ddr_loop(self):
+        d = self.dut
+        v = lambda s: int(getattr(d, s).value)  # noqa: E731
+        running = False
+        while True:
+            await FallingEdge(d.clk_i)
+            c = self.ddr.cycle
+            d.glcount_i.value = c
+            if c == self.ready_at:
+                d.ddr_ready_i.value = 1
+            run = bool(v("u_pulsar.u_fetch.run_q"))
+            if run and not running:
+                # Program start: the path must be idle (the model starts from idle); the
+                # DDR's open rows are forgotten (the model starts with all rows closed).
+                mem = self.ddr
+                assert not (mem._rq or mem._awq or mem._bq), "DDR busy at START"
+                mem._open.clear()
+                self.starts.append(c)
+            running = run
+            m = AxiMasterSignals(
+                arvalid=bool(v("ddr_arvalid")), arid=v("ddr_arid"), araddr=v("ddr_araddr"),
+                arlen=v("ddr_arlen"), rready=bool(v("ddr_rready")),
+                awvalid=bool(v("ddr_awvalid")), awid=v("ddr_awid"), awaddr=v("ddr_awaddr"),
+                awlen=v("ddr_awlen"), wvalid=bool(v("ddr_wvalid")), wdata=v("ddr_wdata"),
+                wstrb=v("ddr_wstrb"), wlast=bool(v("ddr_wlast")), bready=bool(v("ddr_bready")))
+            for ch in ("ar", "aw"):
+                if getattr(m, f"{ch}valid"):
+                    a = getattr(m, f"{ch}addr")
+                    assert a % DDR_BEAT == 0, f"DDR {ch} address {a:#x} not 64-byte aligned"
+                    assert a // 4096 == (a + (getattr(m, f'{ch}len') + 1) * DDR_BEAT - 1) // 4096, \
+                        f"DDR {ch} burst at {a:#x} crosses 4 KiB"
+            await RisingEdge(d.clk_i)
+            self.ddr.edge(m)
+            self._drive_ddr()
+
+    # -------------------------------------------------------------- host requests
+    async def do(self, req):
+        op = req[0]
+        if op == "rd":
+            return await self.ocl.read_dword(req[1])
+        if op == "wr":
+            await self.ocl.write_dword(req[1], req[2])
+            return None
+        if op == "mem_wr":
+            await self.pcis.write(req[1], bytes(req[2]))
+            return None
+        if op == "mem_rd":
+            return bytes((await self.pcis.read(req[1], req[2])).data)
+        if op == "sleep":
+            await ClockCycles(self.dut.clk_i, max(1, min(int(req[1] * 1e9 / CLK_NS), 5000)))
+            return None
+        raise ValueError(op)
+
+    async def run(self, seq):
+        try:
+            req = next(seq)
+            while True:
+                req = seq.send(await self.do(req))
+        except StopIteration as e:
+            return e.value
+
+    def predicted(self, cm, start_cycle: int) -> dict:
+        t = self.timing
+        timing = replace(t, refresh_phase=(t.refresh_phase + start_cycle) % t.t_refi)
+        return dict(predict(cm, self.spec.path(timing)).sim.counters)
+
+    async def infer_checked(self, cm, xq, label: str):
+        res = await self.run(ses.infer(cm, xq))
+        golden = Machine(cm.cfg, cm.image_with_input(xq)).run(cm.program, max_insns=10 ** 8)
+        assert res["status"] & 0b110 == 0b010, f"STATUS {res['status']:#x}"
+        assert np.array_equal(res["y"], cm.read_tensor(golden.dram)), f"{label}: output differs"
+        pred = self.predicted(cm, self.starts[-1])
+        meas = {k: res[k] for k in S.COUNTERS}
+        assert meas == pred, f"{label}: measured {meas} != predicted {pred}"
+        self.dut._log.info("%s: output bit-exact, %d cycles = predicted (all counters), "
+                           "started at DDR cycle %d", label, meas["cycles"], self.starts[-1])
+        return res
+
+
+@cocotb.test()
+async def cl_registers(dut):
+    tb = ClTB(dut, 1 << 20)
+    await tb.start(ddr_ready_after=300)
+    info = await tb.run(ses.probe())
+    sp = tb.spec
+    assert (info["n"], info["axi_w"], info["pulsar_n"]) == (sp.cfg.n, sp.cfg.axi_w, sp.cfg.n)
+    assert not info["ddr_ready"] and info["clk_mhz_nominal"] == 250
+    assert await tb.run(ses.wait_ddr(interval_s=200e-9))
+    clk = await tb.run(ses.measure_clock(interval_s=2e-6))
+    assert abs(clk["mhz"] - 250.0) < 1e-9, clk
+    await tb.ocl.write_dword(S.CL_SCRATCH, 0x1234_5678)
+    assert await tb.ocl.read_dword(S.CL_SCRATCH) == 0x1234_5678
+    # PCIS: unaligned, multi-beat, crossing 64-byte beats; read back
+    rng = np.random.default_rng(simlib.seed_from_env())
+    for _ in range(20):
+        addr = int(rng.integers(0, (1 << 20) - 5000))
+        n = int(rng.integers(1, 4096))
+        data = rng.integers(0, 256, n, dtype=np.uint8).tobytes()
+        await tb.run(ses.write_mem(addr, data))
+        await tb.run(ses.sync_mem(addr))
+        assert bytes(tb.ddr.data[addr:addr + n]) == data, f"PCIS write at {addr:#x}+{n}"
+        assert await tb.run(ses.read_mem(addr, n)) == data, f"PCIS read at {addr:#x}+{n}"
+    assert await tb.ocl.read_dword(S.CL_PCIS_WR) == 0
+
+
+async def _network(dut, name: str, inputs: int):
+    tb = ClTB(dut)
+    await tb.start()
+    await tb.run(ses.wait_ddr(interval_s=200e-9))
+    net = board_network(name, simlib.ROOT)
+    cm = compile_for(tb.spec, net)
+    await tb.run(ses.load(cm))
+    assert await tb.run(ses.loaded(cm)), "load check through PCIS failed"
+    rng = np.random.default_rng(simlib.seed_from_env())
+    x = net.input
+    for k in range(inputs):
+        xq = rng.integers(-128, 128, (x.h, x.w, x.c))
+        await tb.infer_checked(cm, xq, f"{name} input {k}")
+
+
+@cocotb.test()
+async def cl_selftest(dut):
+    await _network(dut, "selftest", 2)
+
+
+@cocotb.test()
+async def cl_mnist(dut):
+    if not (simlib.ROOT / "benchmarks" / "models" / "mnist_cnn_int8.onnx").exists():
+        dut._log.info("cl_mnist: model not built, skipping (make models)")
+        return
+    await _network(dut, "mnist", 2)
+
+
+@cocotb.test()
+async def cl_resnet18(dut):
+    if os.environ.get("PULSAR_P_RESNET18_F2", "0") == "0":
+        dut._log.info("cl_resnet18: opt-in (RESNET18_F2=1)")
+        return
+    await _network(dut, "resnet18", 1)
+
+
+def _run(name: str, cases, extra=None):
+    sp = S.CONFIGS[name]
+    simlib.run("pulsar_cl_core", "test_cl", sp.cfg.rtl_params(), block="aws_f2_cl",
+               filelist=simlib.ROOT / "fpga" / "aws_f2" / "cl_core.f", testcase=cases,
+               extra_env=extra)
+
+
+def test_cl_n16():
+    _run("n16", ["cl_registers", "cl_selftest", "cl_mnist"])
+
+
+def test_cl_resnet18():
+    """Opt-in (RESNET18_F2=1): the whole ResNet-18 through the F2 CL, N = 16."""
+    if os.environ.get("RESNET18_F2", "0") == "0":
+        pytest.skip("set RESNET18_F2=1 to run")
+    _run("n16", "cl_resnet18", {"PULSAR_P_RESNET18_F2": "1"})
+
+
+def test_cl_n32():
+    """Opt-in (F2_N32=1): the N = 32 configuration (a large Verilator build)."""
+    if os.environ.get("F2_N32", "0") == "0":
+        pytest.skip("set F2_N32=1 to run")
+    _run("n32", ["cl_registers", "cl_selftest", "cl_mnist"])

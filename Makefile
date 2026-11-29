@@ -99,6 +99,9 @@ else
 	$(VERILATOR) --lint-only -Wall $(ROOT)/fpga/litedram/generated.vlt \
 	  $(BUILD_DIR)/litedram/sim/pulsar_litedram_sim.v -F $(BOARD_DIR)/board_ddr3_sim.f \
 	  --top-module pulsar_qmtech_ddr3_top
+	$(VERILATOR) --lint-only -Wall -F $(ROOT)/fpga/aws_f2/cl_core.f --top-module pulsar_cl_core
+	$(VERILATOR) --lint-only -Wall -F $(ROOT)/fpga/aws_f2/cl_core.f --top-module pulsar_cl_core \
+	  -GN=32 -GAXI_DATA_W=256
 	$(VERILATOR) --lint-only -Wall $(ROOT)/fpga/common/pulsar_uart_rx.sv \
 	  $(ROOT)/fpga/common/pulsar_uart_tx.sv $(BOARD_DIR)/qmtech_blink_top.sv
 endif

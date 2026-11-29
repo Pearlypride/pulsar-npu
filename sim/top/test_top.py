@@ -660,6 +660,10 @@ TOP_CONFIGS = {
     # Colorlight i9 (LFE5U-45F): one shared requantization lane (ADR-0013)
     "N8-i9": PulsarConfig(n=8, axi_w=64, wbuf_rows=512, abuf_rows=2048, acc_rows=256,
                           pbuf_rows=48, rq_lanes=1),
+    # AXI port wider than an instruction (2 per beat) and than an array row: the fetch
+    # unpacking and DMA path of the F2 N = 32 configuration (256 bit), at a small N
+    "N8-w256": PulsarConfig(n=8, axi_w=256, wbuf_rows=512, abuf_rows=1024, acc_rows=256,
+                            pbuf_rows=48),
 }
 
 

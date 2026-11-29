@@ -97,6 +97,7 @@ class AxiMasterSignals:
     arlen: int = 0
     rready: bool = False
     awvalid: bool = False
+    awid: int = 0
     awaddr: int = 0
     awlen: int = 0
     wvalid: bool = False
@@ -116,6 +117,7 @@ class AxiSlaveSignals:
     rlast: bool = False
     wready: bool = False
     bvalid: bool = False
+    bid: int = 0
 
 
 @dataclass

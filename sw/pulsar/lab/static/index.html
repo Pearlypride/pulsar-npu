@@ -289,7 +289,12 @@ function renderTiles() {
 }
 
 function buildState(b) {
-  const n = b.nextpnr;
+  const n = b.nextpnr, v = b.vivado;
+  if (v) {
+    if (v.record?.state === "running" || (b.running && !v.record?.end)) return "running";
+    if (v.errors?.length || v.record?.state === "failed") return "error";
+    return v.record?.state === "done" || v.done ? "done" : "interrupted";
+  }
   if (b.running) return "running";
   if (n?.stage === "error" || (b.yosys?.errors || []).length) return "error";
   if (n?.stage === "done") return "done";
@@ -304,15 +309,52 @@ function renderBuilds() {
     const s = buildState(b), fm = (b.nextpnr?.fmax_post?.length ? b.nextpnr.fmax_post : b.nextpnr?.fmax_pre) || [];
     const worst = fm.length ? fm.reduce((a, c) => c.mhz / c.target < a.mhz / a.target ? c : a) : null;
     return `<button aria-pressed="${b.dir === selBuild}" data-dir="${esc(b.dir)}"><div><b>${esc(b.name)}</b> ${st(s)}</div>
-      <div class="sub">${esc(STAGES[b.nextpnr?.stage] || (b.yosys ? "синтез" : "—"))}${worst ? ` · ${fmt(worst.mhz, 1)}/${fmt(worst.target)} МГц` : ""} · ${ago(b.mtime)}</div></button>`;
+      <div class="sub">${b.vivado ? "Vivado · " + esc(vivStage(b.vivado)) + vivWns(b.vivado) : esc(STAGES[b.nextpnr?.stage] || (b.yosys ? "синтез" : "—"))}${worst ? ` · ${fmt(worst.mhz, 1)}/${fmt(worst.target)} МГц` : ""} · ${ago(b.mtime)}</div></button>`;
   }).join("") || `<div class="sub">нет сборок в build/fpga</div>`;
   $("builds").querySelectorAll("button").forEach((x) => x.onclick = () => { selBuild = x.dataset.dir; frames = {}; renderBuilds(); });
   renderBuild(bs.find((b) => b.dir === selBuild));
 }
 
+function vivStage(v) {
+  const r = v.stages?.find((x) => x.cmd === v.running) || v.stages?.[v.stages.length - 1];
+  return r ? r.label + (v.running ? " (идёт)" : "") : "старт";
+}
+function vivWns(v) {
+  const t = v.timing_report?.wns != null ? v.timing_report : v.timing?.[v.timing.length - 1];
+  return t ? ` · WNS ${fmt(t.wns, 3)} нс` : "";
+}
+function renderVivado(b, el) {
+  const v = b.vivado, util = Object.entries(v.utilization || {}), tr = v.timing_report || {}, cp = tr.critical_path;
+  const rec = v.record || {}, t0 = rec.start, dur = (rec.end || (rec.state === "running" ? Date.now() / 1000 : null)) - t0;
+  el.innerHTML = `<div class="two">
+    <div class="card"><h3>Этапы Vivado (AWS F2 HDK, ${esc(rec.config || b.name)})</h3>
+      ${(v.stages || []).map((x) => `<div class="sub" style="display:flex;justify-content:space-between;gap:8px">
+        <span>${esc(x.label)} <span class="mono">${esc(x.cmd)}</span></span>
+        <span>${x.done ? chip("good", "✓", x.elapsed_s != null ? dur_(x.elapsed_s) : "готово") : (x.cmd === v.running ? chip("warn", "●", "идёт") : "—")}${x.peak_mb ? ` · ${fmt(x.peak_mb / 1024, 1)} ГБ` : ""}</span></div>`).join("") || `<div class="sub">ещё не началось</div>`}
+      ${t0 ? `<div class="sub" style="margin-top:6px">сборка идёт ${dur_(dur)} · критических предупреждений ${fmt(v.critical_warnings)}</div>` : ""}
+      ${(v.errors || []).map((e) => `<div class="err mono">${esc(e)}</div>`).join("")}
+      <h3 style="margin-top:10px">Ресурсы (report_utilization)</h3>
+      ${util.map(([k, [u, a]]) => `<div class="sub" style="display:flex;justify-content:space-between"><span>${esc(k)}</span><span>${fmt(u)} / ${fmt(a)} (${(100 * u / a).toFixed(1)} %)</span></div>
+        <div class="bar"><i style="width:${Math.min(100, 100 * u / a)}%"></i></div>`).join("") || `<div class="sub">после размещения</div>`}</div>
+    <div class="card"><h3>Тайминг по ходу сборки: WNS / WHS, нс (250 МГц = 4 нс)</h3><div id="ch-viv-wns"></div>
+      <h3 style="margin-top:8px">Трассировка: узлов с перекрытиями по итерациям</h3><div id="ch-viv-ovl"></div>
+      <h3 style="margin-top:8px">Критический путь</h3><pre class="log" style="max-height:200px">${cp ? esc(`slack ${fmt(cp.slack_ns, 3)} нс (${cp.met ? "MET" : "VIOLATED"}), ${cp.levels} уровней логики\n${cp.from} → ${cp.to}\nблоки: ${cp.from_block || "?"} → ${cp.to_block || "?"}\nзадержка ${fmt(cp.delay_ns, 3)} нс: логика ${fmt(cp.logic_ns, 3)} + трассы ${fmt(cp.route_ns, 3)}`) : "после отчёта по таймингу"}</pre>
+      ${tr.wns != null ? `<div class="sub">итог: WNS ${fmt(tr.wns, 3)} · TNS ${fmt(tr.tns, 3)} · WHS ${fmt(tr.whs, 3)} · THS ${fmt(tr.ths, 3)} нс</div>` : ""}
+      <h3 style="margin-top:8px">AWS</h3><pre class="log" style="max-height:120px">${esc((v.aws || []).slice(-8).map((a) => a[0] + "  " + a[1]).join("\n") || "—")}</pre></div>
+  </div>`;
+  const tm = v.timing || [];
+  lineChart($("ch-viv-wns"), [
+    {name: "WNS (setup)", color: css("--s1"), points: tm.map((x, i) => [i, x.wns, esc(x.phase)])},
+    {name: "WHS (hold)", color: css("--s2"), points: tm.filter((x) => x.whs != null).map((x) => [tm.indexOf(x), x.whs, esc(x.phase)])}],
+    {xLabel: "отчёт по порядку", h: 170, xticks: Math.min(5, Math.max(1, tm.length - 1))});
+  lineChart($("ch-viv-ovl"), [{name: "узлов с перекрытиями", color: css("--s2"), points: (v.route_overlaps || []).map((n, i) => [i + 1, Math.max(1, n)])}],
+    {logY: true, xLabel: "итерация", h: 150, xticks: Math.min(5, Math.max(1, (v.route_overlaps || []).length - 1))});
+}
+
 function renderBuild(b) {
   const el = $("build");
   if (!b) { el.innerHTML = ""; return; }
+  if (b.vivado) { renderVivado(b, el); return; }
   const n = b.nextpnr || {};
   const util = Object.entries(b.report?.utilization || n.utilization || {}).filter(([k]) => /LUT|FF|CARRY|RAMB|DSP|SERDES|IDELAY|BUFG|PLL/.test(k));
   const fm = n.fmax_post?.length ? n.fmax_post : n.fmax_pre || [];
@@ -497,6 +539,7 @@ const R = {machine: renderTiles, jobs: () => { renderTiles(); renderJobs(); }, p
   ci: () => { renderTests(); renderTiles(); }, metrics: renderMetrics, actions: renderFeed, timeline: renderTimeline,
   evolution: () => window.__chipEvolution && window.__chipEvolution(S.evolution),
   openlane: renderOpenlane,
+  live: () => window.__chipLive && window.__chipLive(S.live),
   builds_chip: null};
 
 function connect() {

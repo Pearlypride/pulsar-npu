@@ -55,7 +55,7 @@ RTL, симулятор, компилятор и бенчмарки в одно�
 | 5    | Cycle-accurate отчёт (такты, утилизация массива, трафик памяти), оценка мощности | готово |
 | 6    | Порт на QMTECH XC7A100T: openXC7, UART-загрузчик, встроенная память (фаза A); план DDR3 (фаза B) | готово (на плате ещё не запускалось) |
 | 7    | ResNet-18 целиком на PULSAR (POOL, Add, компилятор графов); фаза B: DDR3 через LiteDRAM в симуляции, потактовая модель памяти; бенчмарк джиттера против CPU / GPU | готово в симуляции (QMTECH заморожен) |
-| 8    | AWS EC2 F2 (VU47P): PULSAR за оболочкой AWS, DDR4 / HBM, сборка в Vivado, первый запуск на железе | ждём квоту |
+| 8    | AWS EC2 F2 (VU47P): PULSAR за оболочкой AWS, DDR4 / HBM, сборка в Vivado, первый запуск на железе | часть A готова (CL, симуляция всей CL, хост-софт, скрипты сборки; ADR-0021, [docs/f2-bringup.ru.md](docs/f2-bringup.ru.md)); часть B ждёт квоту F2 |
 | 9    | `benchmarks/REPORT.md`: TOPS/W против Jetson Orin Nano и Coral Edge TPU (измерено на F2 / KV260) | —      |
 
 Каждый этап заканчивается зелёными тестами и коммитом; следующий этап не
@@ -78,7 +78,8 @@ RTL, симулятор, компилятор и бенчмарки в одно�
 ├── syn/            синтез Yosys + отчёт по ресурсам
 ├── fpga/           обёртки плат: common/ (UART-загрузчик, AXI-BRAM, мост Wishbone),
 │                   xilinx/, sim/, qmtech_xc7a100t/ (top, XDC, списки файлов),
-│                   litedram/ (генератор ядра DDR3 LiteDRAM, фаза B)
+│                   litedram/ (генератор ядра DDR3 LiteDRAM, фаза B),
+│                   aws_f2/ (Custom Logic для AWS F2, floorplan, скрипты сборки HDK)
 ├── benchmarks/     модели, скрипты, results/ (MNIST, ResNet-18, джиттер), REPORT.md
 ├── asic/           конфигурации OpenLane 2 (sky130), asic/run.sh (docs/asic.ru.md)
 ├── docs/           архитектура, ISA, ADR (EN + RU)
@@ -89,8 +90,9 @@ RTL, симулятор, компилятор и бенчмарки в одно�
 ## Лаборатория (живой мониторинг)
 
 `make lab` → http://127.0.0.1:8770: сборки (nextpnr / Yosys, карта кристалла), тесты, модель
-против RTL, локальный CI, метрики с историей, лента действий Claude Code, коммиты и ADR —
-вживую из файлов на диске. [docs/lab.ru.md](docs/lab.ru.md).
+против RTL, локальный CI, метрики с историей, лента действий Claude Code, коммиты и ADR,
+сборки Vivado (F2), прогоны OpenLane и вкладка «Чип 3D» (в том числе Live: разработка на
+3D-чипе) — вживую из файлов на диске. [docs/lab.ru.md](docs/lab.ru.md).
 
 ## Быстрый старт
 

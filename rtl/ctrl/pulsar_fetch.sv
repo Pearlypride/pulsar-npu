@@ -12,7 +12,11 @@
 // and both engines idle. An unknown opcode ends the program with error instead.
 //
 // The program address must be 16-byte aligned; up to FETCH_BURST-1 instructions after
-// END are read (and ignored), so that memory must be readable. AXI_DATA_W <= 128.
+// END are read (and ignored), so that memory must be readable.
+// AXI_DATA_W < 128: an instruction takes several beats. AXI_DATA_W > 128 (N = 32 and up, the
+// F2 port; the program address must then be aligned to AXI_DATA_W/8): a beat carries
+// Ipb = AXI_DATA_W/128 instructions; it is held in an unpack register and pushed into the
+// prefetch buffer one instruction per cycle, R is not accepted meanwhile.
 
 module pulsar_fetch #(
     parameter int unsigned AXI_DATA_W = 128,
@@ -46,7 +50,11 @@ module pulsar_fetch #(
 );
 
 
-  localparam int unsigned Beats = pulsar_isa_pkg::InsnW / AXI_DATA_W;
+  localparam int unsigned Beats = (AXI_DATA_W < pulsar_isa_pkg::InsnW) ?
+      pulsar_isa_pkg::InsnW / AXI_DATA_W : 1;
+  localparam int unsigned Ipb = (AXI_DATA_W > pulsar_isa_pkg::InsnW) ?
+      AXI_DATA_W / pulsar_isa_pkg::InsnW : 1;
+  localparam int unsigned LW = $clog2(Ipb + 1);
   localparam int unsigned BW = (Beats > 1) ? $clog2(Beats) : 1;
   localparam int unsigned KW = $clog2(FETCH_BURST + 1);
 
@@ -70,9 +78,27 @@ module pulsar_fetch #(
   logic ar_fire, r_fire, insn_done;
   assign ar_valid_o = run_q && !end_q && !out_q && 32'(pf_cnt) + FETCH_BURST <= PF_DEPTH;
   assign ar_fire = ar_valid_o && ar_ready_i;
-  assign r_ready_o = out_q;
-  assign r_fire = r_valid_i && out_q;
-  assign insn_done = r_fire && 32'(beat_q) == Beats - 1;
+  // Wide port: unpack register (Ipb > 1 only; left_q stays 0 otherwise).
+  logic [LW-1:0] left_q;
+  logic [pulsar_isa_pkg::InsnW-1:0] pf_data;
+  assign r_ready_o = out_q && left_q == '0;
+  assign r_fire = r_valid_i && r_ready_o;
+  if (Ipb > 1) begin : g_wide
+    logic [AXI_DATA_W-1:0] wide_q;
+    always_ff @(posedge clk_i) begin
+      if (rst_i) left_q <= '0;
+      else if (r_fire) left_q <= LW'(Ipb - 1);
+      else if (left_q != '0) left_q <= left_q - 1'b1;
+      if (r_fire) wide_q <= r_data_i;
+    end
+    assign insn_done = r_fire || left_q != '0;
+    assign pf_data = r_fire ? r_data_i[pulsar_isa_pkg::InsnW-1:0] :
+        wide_q[pulsar_isa_pkg::InsnW*(Ipb-32'(left_q))+:pulsar_isa_pkg::InsnW];
+  end else begin : g_narrow
+    assign insn_done = r_fire && 32'(beat_q) == Beats - 1;
+    assign pf_data = pulsar_isa_pkg::InsnW'({r_data_i, word_q} >> AXI_DATA_W);
+    assign left_q = '0;
+  end
   assign pf_push = insn_done && !end_q;
 
   pulsar_fifo #(
@@ -83,7 +109,7 @@ module pulsar_fetch #(
       .rst_i,
       .flush_i(pf_flush),
       .push_i (pf_push),
-      .data_i (pulsar_isa_pkg::InsnW'({r_data_i, word_q} >> AXI_DATA_W)),
+      .data_i (pf_data),
       .full_o (pf_full),
       .pop_i  (pf_pop),
       .data_o (head),
@@ -140,10 +166,10 @@ module pulsar_fetch #(
       if (r_fire) begin
         word_q <= pulsar_isa_pkg::InsnW'({r_data_i, word_q} >> AXI_DATA_W);
         beat_q <= (32'(beat_q) == Beats - 1) ? '0 : beat_q + 1'b1;
-        if (insn_done) begin
-          got_q <= got_q + 1'b1;
-          if (got_q + 1'b1 == k_q) out_q <= 1'b0;
-        end
+      end
+      if (insn_done) begin
+        got_q <= got_q + 1'b1;
+        if (got_q + 1'b1 == k_q) out_q <= 1'b0;
       end
       if (finish) run_q <= 1'b0;
     end
@@ -154,7 +180,7 @@ module pulsar_fetch #(
   assign error_o = finish && err_q;
   assign insn_o = dispatch;
   assign ar_addr_o = AXI_ADDR_W'(pc_q);
-  assign ar_len_o = 8'(32'(k_next) * Beats - 1);
+  assign ar_len_o = 8'(32'(k_next) * Beats / Ipb - 1);
   assign insn_data_o = head;
   assign dma_push_o = dispatch && to_dma;
   assign cmp_push_o = dispatch && to_cmp;

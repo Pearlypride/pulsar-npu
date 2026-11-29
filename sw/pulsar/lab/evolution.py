@@ -145,7 +145,8 @@ class Evolution:
                "pulsar_systolic_array" if "pulsar_systolic_array.sv" in names else "pulsar_pe")
         stat = src / "stat.json"
         t0 = time.time()
-        r = subprocess.run(["nice", "-n", "15", os.environ.get("YOSYS", "yosys"), "-q", "-p",
+        from .live import yosys_path
+        r = subprocess.run(["nice", "-n", "15", yosys_path(), "-q", "-p",
                             f"read_verilog -sv {' '.join(files)}; hierarchy -top {top}; "
                             f"synth_xilinx -family xc7 -flatten -noiopad; tee -q -o {stat} stat -json"],
                            capture_output=True, text=True, timeout=7200)

@@ -48,6 +48,7 @@ board = [
 [project.scripts]
 pulsar-board = "pulsar.board.cli:main"
 pulsar-lab = "pulsar.lab.server:main"
+pulsar-f2 = "pulsar.f2.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["sw"]

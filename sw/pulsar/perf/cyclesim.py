@@ -68,19 +68,23 @@ class Probe:
 
 
 def simulate(words: list[int], cfg: PulsarConfig,
-             timing: MemTiming | LiteDramState | LiteDramAxi,
+             timing,
              prog_addr: int = 0, max_cycles: int = 100_000_000,
              probe: Probe | None = None) -> SimResult:
     """Run a program (list of 128-bit instruction words, at ``prog_addr``). ``timing``:
-    a MemTiming (pulsar.perf.axi_mem), or the initial state of the LiteDRAM controller
-    of the phase-B board (pulsar.perf.litedram; a LiteDramAxi is copied, not changed)."""
+    a MemTiming (pulsar.perf.axi_mem), the initial state of the LiteDRAM controller
+    of the phase-B board (pulsar.perf.litedram), or a memory model with outputs() /
+    edge() / copy() such as pulsar.perf.f2.F2Path (models are copied, not changed)."""
     n, bb = cfg.n, cfg.beat_bytes
-    beats_per_insn = 128 // cfg.axi_w
+    beats_per_insn = max(1, 128 // cfg.axi_w)  # AXI beats per instruction (port <= 128 bit)
+    ipb = max(1, cfg.axi_w // 128)            # instructions per beat (wider port)
     p_beats = cfg.p_row_beats
     if isinstance(timing, LiteDramAxi):
         mem = timing.copy()
     elif isinstance(timing, LiteDramState):
         mem = LiteDramAxi(timing, bb)
+    elif hasattr(timing, "edge"):            # another memory model (e.g. perf.f2.F2Path)
+        mem = timing.copy()
     else:
         mem = DetAxiMem(timing, bb)
     cnt = {k: 0 for k in COUNTERS}
@@ -94,6 +98,7 @@ def simulate(words: list[int], cfg: PulsarConfig,
     run, end, out = True, False, False
     arb_lock, arb_sel = False, False         # pulsar_axi_rd_arb
     pc, beat, k_burst, got, burst_addr = prog_addr, 0, 0, 0, prog_addr
+    left = 0                                 # instructions still in the unpack register
     pf: deque = deque()                      # (word, index)
     # queues and semaphores
     dmaq: deque = deque()
@@ -135,8 +140,8 @@ def simulate(words: list[int], cfg: PulsarConfig,
         # fetch
         k_next = min(FETCH_BURST, (4096 - pc % 4096) >> 4)
         f_arvalid = run and not end and not out and len(pf) + FETCH_BURST <= PF_DEPTH
-        f_rfire = mo.rvalid and mo.rid == 1 and out
-        insn_done = f_rfire and beat == beats_per_insn - 1
+        f_rfire = mo.rvalid and mo.rid == 1 and out and left == 0
+        insn_done = (f_rfire or left > 0) if ipb > 1 else (f_rfire and beat == beats_per_insn - 1)
         pf_push = insn_done and not end
         head = pf[0] if pf else None
         head_ok = run and not end and head is not None
@@ -269,7 +274,7 @@ def simulate(words: list[int], cfg: PulsarConfig,
                 "acc_rmw": wb1 is not None and wb1_acc, "pool_rd": pl_iss,
                 "ob_re": ob_re, "dma_r": r_fire, "dma_buf": d_buf, "dma_w": w_fire,
                 "fetch_r": f_rfire, "ar": f_ar_fire or d_ar_fire,
-                "ar_id": 1 if f_ar_fire else 0, "ar_len": ((k_next * beats_per_insn) if f_ar_fire
+                "ar_id": 1 if f_ar_fire else 0, "ar_len": ((k_next * beats_per_insn // ipb) if f_ar_fire
                                                           else blen_next),
                 "aw": d_aw_fire, "aw_len": blen_next, "b": b_fire, "r_valid": mo.rvalid,
                 "r_id": mo.rid, "dma_busy": dma_busy, "out": d_out, "insn": dispatch,
@@ -281,8 +286,8 @@ def simulate(words: list[int], cfg: PulsarConfig,
         mem.edge(AxiMasterSignals(
             arvalid=m_arvalid, arid=1 if a_sel else 0,
             araddr=pc if a_sel else d_cur,
-            arlen=(k_next * beats_per_insn - 1) if a_sel else (blen_next - 1),
-            rready=out if mo.rid == 1 else (ds == "RUN" and not d_store),
+            arlen=(k_next * beats_per_insn // ipb - 1) if a_sel else (blen_next - 1),
+            rready=(out and left == 0) if mo.rid == 1 else (ds == "RUN" and not d_store),
             awvalid=d_awvalid, awaddr=d_cur, awlen=blen_next - 1,
             wvalid=w_valid, wlast=w_last, bready=ds == "RUN" and d_store))
         if m_arvalid and mo.arready:
@@ -314,12 +319,14 @@ def simulate(words: list[int], cfg: PulsarConfig,
         if f_ar_fire:
             out, k_burst, got, beat, burst_addr = True, k_next, 0, 0, pc
             pc += 16 * k_next
-        if f_rfire:
+        if ipb > 1:
+            left = ipb - 1 if f_rfire else max(0, left - 1)
+        elif f_rfire:
             beat = 0 if beat == beats_per_insn - 1 else beat + 1
-            if insn_done:
-                got += 1
-                if got == k_burst:
-                    out = False
+        if insn_done:
+            got += 1
+            if got == k_burst:
+                out = False
         if finish:
             run = False
 

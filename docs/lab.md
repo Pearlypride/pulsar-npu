@@ -97,3 +97,31 @@ antenna), and the progress of the running step: global-placement overflow per Ne
 iteration, detailed-routing violations per optimisation iteration. The Silicon mode of
 Chip 3D lists runs in progress, shows each new step's DEF as it appears, and loads the
 GDS layers and metrics by itself when the run finishes.
+
+## Vivado builds (AWS F2)
+
+`scripts/f2_build.sh` writes `build/f2/<config>/build.log` (the HDK's Vivado log),
+`build_record.json` and the HDK's reports; the Lab lists such a build next to the FPGA
+builds (live while it runs, also when the log is mirrored from the build instance):
+Vivado stages with elapsed time and peak memory, the running stage, WNS / TNS / WHS / THS
+as placement, physical optimisation and routing report them, routing overlaps per
+iteration, the AWS progress messages, utilization (report_utilization) and the worst path
+(report_timing_summary) with its PULSAR blocks (`pulsar.lab.parsers.parse_vivado_*`).
+
+## Chip 3D: Live
+
+The "Live" mode shows the development itself on the 3D chip, with almost no text
+(`pulsar.lab.live`, files on disk only):
+
+- an edit of a file (Claude Code hook) makes its block flash and draws particles into it;
+  a new RTL module grows out of the die; the pop-up says how many lines changed (git diff
+  against HEAD, measured for edits seen while the Lab runs);
+- a test result sends a wave of light across the die; the blocks of passing tests turn
+  green, the block of a failing test red and pulsing (blocks from each test case's file);
+- on every change of `rtl/`, a coarse Yosys synthesis (word-level, seconds, one at a time,
+  niced, cached) gives each block's cells and size in bits; blocks resize smoothly;
+- the timeline at the bottom replays the whole session (idle stretches skipped; ×60 …
+  ×36,000), "● сейчас" follows new events; `#chip/live/play` starts the replay at once.
+
+The file → block map is `FILE_BLOCKS` in `pulsar/lab/live.py`; events are kept in
+`.lab/live_events.jsonl`.

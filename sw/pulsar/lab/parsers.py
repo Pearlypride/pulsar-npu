@@ -149,13 +149,14 @@ def tile_class(prefix: str) -> str | None:
 
 
 # PULSAR blocks (the Chip 3D tab's) by RTL instance name (pulsar_top, pulsar_compute,
-# board tops); the first matching token wins.
+# board tops, the F2 CL); the first matching token wins. Hierarchy separators: '.' (Yosys,
+# nextpnr), '/' (Vivado), '\\' (escaped names).
 BLOCK_TOKENS = [("array", ("u_array",)), ("postproc", ("u_post",)), ("acc", ("u_acc",)),
                 ("wbuf", ("u_wbuf",)), ("abuf", ("u_abuf",)), ("pbuf", ("u_pbuf",)),
                 ("obuf", ("u_obuf",)), ("dma", ("u_dma", "u_dmaq", "u_rd_arb", "u_wb_bridge")),
                 ("control", ("u_fetch", "u_csr", "u_sem", "u_cmpq", "u_compute", "u_tags")),
-                ("memory", ("u_mem", "u_core")), ("io", ("u_loader", "u_uart", "u_rx", "u_tx"))]
-_BLOCK_RE = [(b, re.compile(r"(?:^|[.\\\\/$])(" + "|".join(t) + r")(?:[.\\[\\\\]|$)")) for b, t in BLOCK_TOKENS]
+                ("memory", ("u_mem", "u_core", "u_path", "u_upsizer", "u_mux", "SH_DDR")), ("io", ("u_loader", "u_uart", "u_rx", "u_tx"))]
+_BLOCK_RE = [(b, re.compile(r"(?:^|[.\\\\/$])(" + "|".join(t) + r")(?:[./\\[\\\\]|$)")) for b, t in BLOCK_TOKENS]
 # Fallback: the RTL source file of a placed cell (attribute "src").
 SRC_BLOCK = [("rtl/array/", "array"), ("rtl/pe/", "array"), ("rtl/post/", "postproc"),
              ("rtl/dma/", "dma"), ("rtl/ctrl/", "control"), ("fpga/common/pulsar_uart", "io"),
@@ -272,3 +273,130 @@ def parse_ci_log(text: str) -> dict:
     fail = _MAKE_FAIL.findall(text)
     summaries = re.findall(r"^=+ (.*(?:passed|failed|error).*?) =+$", text, re.M)
     return {"failed_step": fail[-1] if fail else None, "pytest": summaries[-4:]}
+
+
+# ---------------------------------------------------------------- Vivado (AWS F2 HDK)
+# The HDK build (aws_build_dcp_from_cl.py, scripts/f2_build.sh) logs Vivado's own lines and
+# its "AWS FPGA: (hh:mm:ss) - <message>" progress lines.
+_V_CMD = re.compile(r"^Command: (\w+)")
+_V_DONE = re.compile(r"^(\w+) completed successfully")
+_V_TIME = re.compile(r"^(\w+): Time \(s\): cpu = ([\d:]+) ; elapsed = ([\d:]+) \. "
+                     r"Memory \(MB\): peak = ([\d.]+)")
+_V_AWS = re.compile(r"^AWS FPGA: \((\d\d:\d\d:\d\d)\) - (.*)$")
+_V_TS = re.compile(r"(Estimated|Intermediate|Post Routing|Post Placement|Post Physical "
+                   r"Optimization|Initial)[\w ]*Timing Summary\s*\|?\s*WNS=\s*(-?\d+(?:\.\d+)?)"
+                   r"(?:\s*\|\s*TNS=\s*(-?\d+(?:\.\d+)?))?(?:\s*\|\s*WHS=\s*(-?\d+(?:\.\d+)?))?"
+                   r"(?:\s*\|\s*THS=\s*(-?\d+(?:\.\d+)?))?")
+_V_OVL = re.compile(r"Number of Nodes with overlaps = (\d+)")
+VIVADO_STAGES = {"synth_design": "синтез", "opt_design": "оптимизация", "place_design": "размещение",
+                 "phys_opt_design": "физ. оптимизация", "route_design": "трассировка",
+                 "write_checkpoint": "чекпоинт", "report_timing_summary": "отчёт по таймингу",
+                 "write_bitstream": "битстрим"}
+
+
+def _hms(s: str) -> int:
+    parts = [int(x) for x in s.split(":")]
+    out = 0
+    for p in parts:
+        out = out * 60 + p
+    return out
+
+
+def parse_vivado_log(text: str) -> dict:
+    """Stages (Vivado commands with elapsed time and peak memory), the running one, WNS /
+    TNS / WHS / THS as the placer and router report them, routing overlaps per iteration,
+    AWS progress messages, errors and critical warnings. Works on a partial log."""
+    text = clean(text)
+    stages, timing, overlaps, aws, errors = [], [], [], [], []
+    crit = warn = 0
+    open_cmd = None
+    for line in text.splitlines():
+        m = _V_CMD.match(line)
+        if m:
+            open_cmd = {"cmd": m.group(1), "label": VIVADO_STAGES.get(m.group(1), m.group(1)),
+                        "done": False, "elapsed_s": None, "peak_mb": None}
+            stages.append(open_cmd)
+            continue
+        m = _V_TIME.match(line)
+        if m:
+            for st in reversed(stages):
+                if st["cmd"] == m.group(1) and st["elapsed_s"] is None:
+                    st["elapsed_s"], st["peak_mb"], st["done"] = _hms(m.group(3)), float(m.group(4)), True
+                    break
+            continue
+        m = _V_DONE.match(line)
+        if m:
+            for st in reversed(stages):
+                if st["cmd"] == m.group(1):
+                    st["done"] = True
+                    break
+            continue
+        m = _V_AWS.match(line)
+        if m:
+            aws.append([m.group(1), m.group(2).strip()])
+            continue
+        m = _V_TS.search(line)
+        if m:
+            f = [float(x) if x is not None else None for x in m.groups()[1:]]
+            timing.append({"phase": m.group(1), "wns": f[0], "tns": f[1], "whs": f[2], "ths": f[3],
+                           "stage": stages[-1]["cmd"] if stages else None})
+            continue
+        m = _V_OVL.search(line)
+        if m:
+            overlaps.append(int(m.group(1)))
+            continue
+        if line.startswith("ERROR:"):
+            errors.append(line.strip()[:300])
+        elif line.startswith("CRITICAL WARNING:"):
+            crit += 1
+        elif line.startswith("WARNING:"):
+            warn += 1
+    running = next((s for s in reversed(stages) if not s["done"]), None)
+    final = next((t for t in reversed(timing) if t["phase"] == "Post Routing"), None)
+    return {"stages": stages, "running": running["cmd"] if running else None,
+            "timing": timing, "final_timing": final, "route_overlaps": overlaps,
+            "aws": aws[-30:], "errors": errors[-20:], "critical_warnings": crit,
+            "warnings": warn, "done": "Finished building" in text or "DCP generated" in text
+            or any("Build complete" in a[1] for a in aws)}
+
+
+_V_UROW = re.compile(r"^\|\s*([A-Za-z][\w /()-]*?)\s*\|\s*(\d+(?:\.\d+)?)\s*\|(.*)$")
+
+
+def parse_vivado_utilization(text: str) -> dict:
+    """report_utilization: {site type: (used, available)} for the rows that matter."""
+    keep = ("CLB LUTs", "CLB Registers", "CARRY8", "Block RAM Tile", "URAM", "DSPs", "BUFGCE",
+            "LUT as Logic", "LUT as Memory", "CLB")
+    out = {}
+    for line in clean(text).splitlines():
+        m = _V_UROW.match(line)
+        if not m or m.group(1) not in keep or m.group(1) in out:
+            continue
+        cols = [c.strip() for c in m.group(3).split("|") if c.strip()]
+        nums = [float(c) for c in cols if re.fullmatch(r"\d+(?:\.\d+)?", c)]
+        if len(nums) >= 2:          # ... | Available | Util% |
+            used = float(m.group(2))
+            avail = nums[-2]
+            out[m.group(1)] = (int(used) if used.is_integer() else used, int(avail))
+    return out
+
+
+def parse_vivado_timing(text: str) -> dict:
+    """report_timing_summary: design WNS / TNS / WHS / THS and the worst setup path."""
+    text = clean(text)
+    out: dict = {}
+    m = re.search(r"WNS\(ns\)\s+TNS\(ns\).*?\n\s*-+.*?\n\s*([-\d.]+)\s+([-\d.]+)\s+\d+\s+\d+\s+"
+                  r"([-\d.]+)\s+([-\d.]+)", text, re.S)
+    if m:
+        out.update(wns=float(m.group(1)), tns=float(m.group(2)), whs=float(m.group(3)),
+                   ths=float(m.group(4)))
+    p = re.search(r"Slack \((MET|VIOLATED)\)\s*:\s*([-\d.]+)ns.*?Source:\s+(\S+).*?"
+                  r"Destination:\s+(\S+).*?Data Path Delay:\s+([\d.]+)ns\s+\(logic ([\d.]+)ns.*?"
+                  r"route ([\d.]+)ns.*?Logic Levels:\s+(\d+)", text, re.S)
+    if p:
+        out["critical_path"] = {"met": p.group(1) == "MET", "slack_ns": float(p.group(2)),
+                                "from": p.group(3), "to": p.group(4),
+                                "delay_ns": float(p.group(5)), "logic_ns": float(p.group(6)),
+                                "route_ns": float(p.group(7)), "levels": int(p.group(8)),
+                                "from_block": block_of(p.group(3)), "to_block": block_of(p.group(4))}
+    return out

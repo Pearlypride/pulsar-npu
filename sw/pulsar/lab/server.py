@@ -29,7 +29,7 @@ from .collect import Collector
 STATIC = Path(__file__).parent / "static"
 _GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 SECTIONS = ("machine", "jobs", "pipelines", "logs", "builds", "tests", "model_vs_rtl", "ci",
-            "metrics", "actions", "timeline", "evolution", "openlane")
+            "metrics", "actions", "timeline", "evolution", "openlane", "live")
 
 
 class Hub:
@@ -312,7 +312,9 @@ def make_handler(hub: Hub):
 
 def serve(root: Path, host: str = "127.0.0.1", port: int = 8770, period: float = 1.0,
           synth: bool = True):
-    hub = Hub(Collector(root), period)
+    col = Collector(root)
+    col.live_synth = synth          # Live mode: background Yosys on RTL changes
+    hub = Hub(col, period)
     threading.Thread(target=hub.run, daemon=True).start()
     if synth:      # Evolution: Yosys resources of every commit, in the background
         from .evolution import Evolution
@@ -330,7 +332,7 @@ def main(argv=None) -> int:
     ap.add_argument("--port", type=int, default=8770)
     ap.add_argument("--host", default="127.0.0.1", help="bind address (default localhost only)")
     ap.add_argument("--no-synth", action="store_true",
-                    help="do not synthesise past commits with Yosys (Evolution resources)")
+                    help="no background Yosys (Evolution resources, Live block sizes)")
     a = ap.parse_args(argv)
     httpd, _ = serve(Path(a.root), a.host, a.port, synth=not a.no_synth)
     print(f"PULSAR Lab: http://{a.host}:{httpd.server_address[1]}/  (Ctrl+C to stop)", flush=True)

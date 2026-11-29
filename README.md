@@ -79,7 +79,7 @@ Details: [docs/architecture.md](docs/architecture.md) · ISA draft: [docs/isa.md
 | 5     | Cycle-accurate report (cycles, array utilization, memory traffic), power estimate | done |
 | 6     | Board port: QMTECH XC7A100T with openXC7, UART loader, on-chip memory (phase A); DDR3 plan (phase B) | done (board not run yet) |
 | 7     | Whole ResNet-18 on PULSAR (POOL, residual Add, DAG compiler); phase B: DDR3 via LiteDRAM in simulation, cycle-exact memory model; latency-jitter benchmark vs CPU / GPU | done in simulation (QMTECH frozen) |
-| 8     | AWS EC2 F2 (VU47P): PULSAR behind the AWS shell, DDR4 / HBM, Vivado build, first run on hardware | waiting for quota |
+| 8     | AWS EC2 F2 (VU47P): PULSAR behind the AWS shell, DDR4 / HBM, Vivado build, first run on hardware | part A done (CL, whole-CL simulation, host software, build scripts; ADR-0021, [docs/f2-bringup.md](docs/f2-bringup.md)); part B waits for the F2 quota |
 | 9     | `benchmarks/REPORT.md`: TOPS/W vs Jetson Orin Nano and Coral Edge TPU (measured on F2 / KV260) | —      |
 
 Each stage ends with green tests and a commit; the next stage does not start
@@ -102,7 +102,8 @@ until the current one is covered by tests.
 ├── syn/            Yosys synthesis + resource report
 ├── fpga/           board wrappers: common/ (UART loader, AXI BRAM, Wishbone bridge),
 │                   xilinx/, sim/, qmtech_xc7a100t/ (tops, XDC, filelists),
-│                   litedram/ (LiteDRAM DDR3 core generator, phase B)
+│                   litedram/ (LiteDRAM DDR3 core generator, phase B),
+│                   aws_f2/ (AWS F2 Custom Logic, floorplan, HDK build scripts)
 ├── benchmarks/     models, scripts, results/ (MNIST, ResNet-18, jitter), REPORT.md
 ├── asic/           OpenLane 2 configs (sky130), asic/run.sh (docs/asic.md)
 ├── docs/           architecture, ISA, ADRs (EN + RU)
@@ -113,7 +114,8 @@ until the current one is covered by tests.
 ## Lab (live view)
 
 `make lab` → http://127.0.0.1:8770: builds (nextpnr / Yosys, die map), tests, model vs RTL,
-local CI, metrics with history, Claude Code actions, commits and ADRs, live from files on
+local CI, metrics with history, Claude Code actions, commits and ADRs, Vivado builds (F2),
+OpenLane runs, and the "Chip 3D" tab (incl. Live: development on the 3D chip), live from files on
 disk. [docs/lab.md](docs/lab.md).
 
 ## Getting started

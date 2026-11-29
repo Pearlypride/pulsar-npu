@@ -133,7 +133,7 @@ class Collector:
         return res
 
     def log_files(self) -> list[Path]:
-        pats = ["build/*.log", "build/fpga/*.log", "build/fpga/*/nextpnr.log",
+        pats = ["build/*.log", "build/fpga/*.log", "build/fpga/*/nextpnr.log", "build/f2/*/build.log",
                 "build/fpga/*/yosys.log", "build/sim/*/*/sim.log",
                 *os.environ.get("PULSAR_LAB_LOGS", "").split(":")]
         files = {Path(p) for pat in pats if pat for p in glob.glob(str(self.root / pat))}
@@ -160,6 +160,7 @@ class Collector:
     def build_dirs(self) -> list[Path]:
         dirs = {p.parent for p in self.root.glob("build/fpga/*/nextpnr.log")}
         dirs |= {p.parent for p in self.root.glob("build/fpga/*/yosys.log")}
+        dirs |= {p.parent for p in self.root.glob("build/f2/*/build.log")}   # Vivado (F2)
         return sorted(dirs, key=lambda d: max(x.stat().st_mtime for x in d.iterdir()),
                       reverse=True)
 
@@ -169,7 +170,8 @@ class Collector:
         for d in self.build_dirs()[:12]:
             files = {p.name: p for p in d.iterdir()}
             sig = tuple((n, p.stat().st_mtime, p.stat().st_size) for n, p in sorted(files.items())
-                        if n in ("nextpnr.log", "yosys.log", "stat.txt", "report.json"))
+                        if n in ("nextpnr.log", "yosys.log", "stat.txt", "report.json",
+                                 "build.log", "build_record.json"))
             out.append(self._cached(f"build:{d}", sig, lambda d=d, files=files: self._build(d, files)))
             out[-1]["running"] = _rel(self.root, d) in running
         return out
@@ -188,9 +190,28 @@ class Collector:
                 b["report"] = P.parse_report(json.loads(_read(files["report.json"])))
             except ValueError:
                 pass
+        if "build.log" in files:
+            b["vivado"] = self._vivado(d, files)
         b["bitstream"] = any(n.endswith(".bit") for n in files)
         b["frames"] = self.frame_names(d)
         return b
+
+    def _vivado(self, d: Path, files: dict) -> dict:
+        """F2 build (scripts/f2_build.sh): the Vivado log, the HDK's reports, the record."""
+        v = P.parse_vivado_log(_read(files["build.log"], 20_000_000))
+        rep = d / "cl_pulsar" / "build" / "reports"
+        newest = lambda pat: max(rep.glob(pat), key=lambda f: f.stat().st_mtime, default=None)  # noqa: E731
+        u, t = newest("*utilization*.rpt"), newest("*timing_summary*.rpt")
+        if u:
+            v["utilization"] = P.parse_vivado_utilization(_read(u))
+        if t:
+            v["timing_report"] = P.parse_vivado_timing(_read(t))
+        if "build_record.json" in files:
+            try:
+                v["record"] = json.loads(_read(files["build_record.json"]))
+            except ValueError:
+                pass
+        return v
 
     def frame_names(self, d: Path) -> list[str]:
         """Placement snapshots of a build: snapshots/*.json (nextpnr --write after
@@ -221,7 +242,8 @@ class Collector:
     # -------------------------------------------------------------- tests, model vs RTL, CI
     def tests(self) -> list[dict]:
         files = [self.root / "build" / "junit.xml",
-                 *self.root.glob("build/sim/*/*/results.xml"), *self.root.glob("build/*/results.xml")]
+                 *self.root.glob("build/sim/*/*/results.xml"), *self.root.glob("build/sim/*/*/*.result.xml"),
+                 *self.root.glob("build/*/results.xml")]
         files = sorted((f for f in files if f.exists()), key=os.path.getmtime, reverse=True)[:30]
         out = []
         for f in files:
@@ -394,6 +416,15 @@ class Collector:
             self._evo = Evolution(self.root)
         return self._evo.snapshot()
 
+    live_synth = True
+
+    def live(self) -> dict:
+        if not hasattr(self, "_live"):
+            from .live import Live
+            self._live = Live(self.root, synth=self.live_synth)
+        self._live.poll()
+        return self._live.snapshot()
+
     def openlane(self) -> dict:
         from .openlane import snapshot
         return snapshot(self.root)
@@ -404,4 +435,5 @@ class Collector:
                 "jobs": self.jobs_cache, "pipelines": self.pipelines(), "logs": self.logs(),
                 "builds": self.builds(), "tests": self.tests(), "model_vs_rtl": self.model_vs_rtl(),
                 "ci": self.ci(), "metrics": self.metrics(), "actions": self.actions(),
-                "timeline": self.timeline(), "evolution": self.evolution(), "openlane": self.openlane()}
+                "timeline": self.timeline(), "evolution": self.evolution(), "openlane": self.openlane(),
+                "live": self.live()}
