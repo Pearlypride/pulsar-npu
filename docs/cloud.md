@@ -1,0 +1,141 @@
+# Cloud worker for the heavy runs
+
+**English** · [Русский](cloud.ru.md)
+
+Stage 8d, [ADR-0023](decisions/0023-cloud-worker.md). The heavy runs go to one disposable
+AWS instance so the PC stays free. Light work stays local: editing, `make test-sw`, lint, the
+Lab.
+
+```bash
+make ci                                   # on the worker: sync, run, stream the log, pull results
+make test-random-init RANDOM_INIT_N=32    # variables are passed through
+make asic ASIC_DESIGN=top4                # OpenLane 2 + sky130 in Docker on the worker
+make ci CLOUD=0                           # here, as before
+scripts/cloud.sh run pytest sim/top/test_top.py -k N8 -n 8   # any command
+scripts/cloud.sh status                   # worker, idle counter, month spend
+scripts/cloud.sh down                     # terminate now (otherwise: 20 idle minutes)
+```
+
+## What runs where
+
+| on the worker by default | always here |
+|---|---|
+| `ci`, `test-rtl`, `test-random-init`, `latency`, `bench`, `asic` | `test-sw`, `lint`, `fmt`, `fmt-check`, `synth`, `reset-audit`, `lab`, `models`, the F2 scripts |
+
+Each heavy target calls `scripts/cloud.sh make <target>-local`. It runs here instead when:
+- `CLOUD=0` is given;
+- it runs in GitHub CI;
+- it runs on the worker itself;
+- the checkout has no AWS profile `pulsar` (a fresh clone works without AWS).
+
+On the worker, `JOBS=8` and `PULSAR_BUILD_JOBS=2`.
+
+## The machine
+
+- **Instance:** `c7a.4xlarge` (16 cores, 32 GiB, x86), Ubuntu 24.04, us-east-1, tagged
+  `project=pulsar`.
+  - Spot is the default. When spot has no capacity, `cloud.sh` launches on-demand and says
+    so.
+  - `PULSAR_CLOUD_MARKET=on-demand` forces on-demand.
+  - `PULSAR_CLOUD_TYPE=c7i.4xlarge` picks the other allowed type.
+- **The instance is disposable.** `down`, and every guard, terminate it.
+- **Data volume** `pulsar-worker-data` (80 GB gp3, $6.40/month) stays and holds:
+  - the checkout, `~/pulsar`, with its own `build/`, `.venv` and OpenLane runs;
+  - OSS CAD Suite and Verible;
+  - Docker, with the OpenLane image and the PDK;
+  - the apt package cache;
+  - the job logs and the run ledger.
+- **First `up` on a new volume:** a few minutes to install the toolchain. After that, about a
+  minute: boot, plus the packages from the volume's cache.
+- **Sync:** `rsync` of the working tree, uncommitted edits included. `build/`, `.venv` and
+  `asic/*/runs` are the worker's own.
+- **`pull`** brings back what the Lab and the docs read: logs, reports, JSON, junit, figures,
+  `benchmarks/results/`, OpenLane runs (without `.odb` / `.spef` / `.sdf`). `pull --all`
+  brings back all of `build/`. `run` pulls on its own when the job ends.
+
+## Jobs and the Lab
+
+`scripts/cloud.sh run <command>` starts the command detached from SSH and streams its log
+here and into `build/cloud/jobs/<id>.log`.
+- Ctrl-C detaches; the job keeps running.
+- `scripts/cloud.sh attach <id>` follows it again.
+- `kill <id>` stops it; `jobs` lists them.
+
+In the Lab's engineer view, the **Cloud worker** card shows:
+- state, type, market and price;
+- minutes up and the session's estimated cost;
+- the watchdog's idle counter;
+- the month's spend;
+- the worker's jobs, under Jobs.
+
+The job logs are in the Logs list, as a live tail.
+
+## Guards
+
+| guard | where | what |
+|---|---|---|
+| idle stop | worker, systemd timer every minute | power off (= terminate) after `PULSAR_CLOUD_IDLE_MIN` = 20 min without a job and without a sync / run |
+| time cap | same | power off after `PULSAR_CLOUD_MAX_HOURS` = 8 h of uptime, whatever runs |
+| CloudWatch alarm | AWS, per instance | terminate after 60 min below 3 % CPU (if the watchdog itself fails) |
+| month limit | `cloud.sh up` | no new worker once this month's spend reaches `PULSAR_CLOUD_MONTH_LIMIT` = $50 |
+
+The month's spend is the larger of two figures:
+- **AWS Budgets** (`pulsar-50`);
+- **the worker's own ledger.** The watchdog writes boot time, last-alive time and price every
+  minute. `cloud.sh` copies the ledger to `build/cloud/ledger/` and adds the data volume pro
+  rata.
+
+The budgets currently net out credits (they showed $0.00 while stage 8 B spent about
+$1.1), so the ledger is the figure that counts.
+
+A spot interruption gives two minutes' notice. The watchdog writes it into the running job's
+log, and the job ends without an exit code: run it again. `cloud.sh` tries spot first and
+falls back to on-demand.
+
+## Cost (estimate)
+
+`scripts/cloud.sh cost <hours/day>` computes it from current prices. As of 2026-11-30:
+c7a.4xlarge costs $0.3811/h on spot and $0.82112/h on-demand, plus IPv4, the root volume
+and the $6.40 data volume.
+
+| use (30 days) | spot | on-demand |
+|---|---|---|
+| 2 h/day | ≈ $30 | ≈ $56 |
+| 3 h/day | ≈ $41 | ≈ $81 |
+| 4 h/day | ≈ $53 | ≈ $106 |
+
+## One-time setup
+
+1. **Update the IAM policy** (administrator, AWS CloudShell). The new version allows:
+   - the types `c7a.4xlarge` and `c7i.4xlarge`;
+   - Canonical's Ubuntu images;
+   - spot requests;
+   - creating and attaching a tagged data volume;
+   - `pulsar-*` CloudWatch alarms;
+   - spot price lookups.
+
+   ```bash
+   curl -fsSLO https://raw.githubusercontent.com/Pearlypride/pulsar-npu/main/fpga/aws_f2/iam/pulsar-f2-builder.json
+   ARN="arn:aws:iam::$(aws sts get-caller-identity --query Account --output text):policy/pulsar-f2-builder"
+   aws iam list-policy-versions --policy-arn "$ARN" --query 'Versions[].[VersionId,IsDefaultVersion]' --output text
+   # at most 5 versions: if there are 5, delete the oldest non-default one first:
+   #   aws iam delete-policy-version --policy-arn "$ARN" --version-id v1
+   aws iam create-policy-version --policy-arn "$ARN" --policy-document file://pulsar-f2-builder.json --set-as-default
+   aws iam create-service-linked-role --aws-service-name spot.amazonaws.com   # once; "has been taken" = already there
+   ```
+2. `scripts/cloud.sh up` creates, on first use:
+   - the key `~/.ssh/pulsar_worker`;
+   - the security group `pulsar-worker-ssh` (SSH from your current address only;
+     `allow-my-ip` after it changes);
+   - the data volume, in the availability zone with the cheapest spot price.
+3. `scripts/cloud.sh destroy` deletes the volume, the group and the key too. It asks first.
+
+## Files
+
+| file | what |
+|---|---|
+| `scripts/cloud.sh` | the controller (runs here) |
+| `scripts/cloud_worker/init.sh` | user data: mounts the volume, installs packages, the watchdog |
+| `scripts/cloud_worker/watchdog.sh` | idle stop, time cap, ledger, spot notice |
+| `scripts/cloud_worker/bootstrap.sh` | toolchain on the volume (idempotent, pinned versions) |
+| `build/cloud/` | local state: `state.env`, `status.json`, `jobs/`, `ledger/` |

@@ -58,13 +58,27 @@ SYNTH_TARGETS  ?= xilinx xcup ecp5
 SYNTH_JOBS     ?= 3
 SYNTH_FILELIST ?= $(ROOT)/rtl/pulsar.f
 
+# ---------------------------------------------------------------------------
+# Heavy targets run on the cloud worker (scripts/cloud.sh, ADR-0023, docs/cloud.md):
+# `make ci` here syncs the tree, runs `make ci-local` on the worker, streams the log
+# (also into the Lab) and pulls the results. CLOUD=0 runs them here; GitHub CI, the
+# worker itself and a checkout without the AWS profile `pulsar` always run here.
+# Heavy: ci, test-rtl, test-random-init, latency, bench, asic. Light, always here:
+# test-sw, lint, fmt, synth, lab and the rest.
+# ---------------------------------------------------------------------------
+CLOUD ?= auto
+export CLOUD
+cloud = @$(ROOT)/scripts/cloud.sh make $(1) $(filter-out CLOUD=%,$(MAKEOVERRIDES))
+ASIC_DESIGN ?= array4
+
 SV_SRCS := $(sort $(shell find $(ROOT)/rtl $(ROOT)/fpga -type f \( -name '*.sv' -o -name '*.svh' \) 2>/dev/null))
 BOARD_DIR := $(ROOT)/fpga/qmtech_xc7a100t
 
 
-.PHONY: models bench latency
+.PHONY: models bench bench-local latency latency-local asic asic-local
 .PHONY: lab lab-vendor lab-pdf help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
-        test test-sw test-rtl test-random-init test-random-init-ci reset-audit synth ci clean distclean
+        test test-sw test-rtl test-rtl-local test-random-init test-random-init-local test-random-init-ci \
+        reset-audit synth ci ci-local clean distclean
 
 help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -130,7 +144,9 @@ test-sw: ## Run pure-Python tests (golden models, ISA, compiler)
 	$(PYTEST) $(ROOT)/sw/tests $(PYTEST_ARGS)
 
 # pytest exit code 5 = "no tests collected"; allowed while sim/ is still empty.
-test-rtl: ## Run cocotb + Verilator RTL tests (sim/)
+test-rtl: ## Run cocotb + Verilator RTL tests (sim/; on the cloud worker, CLOUD=0 here)
+	$(call cloud,test-rtl-local)
+test-rtl-local:
 	@rc=0; $(PYTEST) $(ROOT)/sim -n $(JOBS) $(PYTEST_ARGS) || rc=$$?; \
 	if [ $$rc -eq 5 ]; then echo "test-rtl: no RTL tests collected yet"; rc=0; fi; \
 	exit $$rc
@@ -145,7 +161,9 @@ RANDOM_INIT_N     ?= 8
 RANDOM_INIT_TESTS ?= sim/top/test_top.py sim/board/test_board.py
 RANDOM_INIT_CI_TESTS := sim/board/test_board.py sim/top/test_top.py::test_top[N4] \
                         sim/top/test_top.py::test_top[N8]
-test-random-init: ## RTL tests over many random initial states (RANDOM_INIT_N fresh seeds + RANDOM_INIT_SEEDS)
+test-random-init: ## RTL tests over many random initial states (RANDOM_INIT_N fresh seeds + RANDOM_INIT_SEEDS; cloud worker)
+	$(call cloud,test-random-init-local)
+test-random-init-local:
 	$(PYTHON) $(ROOT)/scripts/random_init.py --jobs $(JOBS) --seeds "$(RANDOM_INIT_SEEDS)" \
 	  --random $(RANDOM_INIT_N) $(RANDOM_INIT_TESTS)
 
@@ -177,20 +195,31 @@ lab-pdf: ## The PULSAR presentation as PDF, RU and EN (needs a running `make lab
 lab: ## Lab tab: live view of builds, tests, CI, metrics, Claude Code actions (http://127.0.0.1:8770)
 	$(PYTHON) -m pulsar.lab.server --root $(ROOT)
 
-ci: spdx-check lint fmt-check reset-audit test test-random-init-ci synth ## Everything CI runs, locally
+ci: ## Everything CI runs (on the cloud worker; CLOUD=0 here)
+	$(call cloud,ci-local)
+ci-local: spdx-check lint fmt-check reset-audit test test-random-init-ci synth
 
 models: ## Build MNIST-CNN and ResNet-18 INT8 models (downloads data/weights; needs torch)
 	$(PYTHON) $(ROOT)/benchmarks/models/mnist_cnn.py
 	$(PYTHON) $(ROOT)/benchmarks/models/resnet18.py
 
-bench: ## Stage-4 benchmark reports (benchmarks/results/*.md); needs `make models`
+bench: ## Stage-4 benchmark reports (benchmarks/results/*.md); needs `make models` (cloud worker)
+	$(call cloud,bench-local)
+bench-local:
 	$(PYTHON) $(ROOT)/benchmarks/mnist_eval.py
 	$(PYTHON) $(ROOT)/benchmarks/resnet18_eval.py
 	$(PYTHON) $(ROOT)/benchmarks/efficiency.py
 
-latency: ## MNIST latency histogram: 1000 RTL runs on the DDR model (~30 min)
+latency: ## MNIST latency histogram: 1000 RTL runs on the DDR model (~30 min here; cloud worker)
+	$(call cloud,latency-local)
+latency-local:
 	MNIST_LATENCY_IMAGES=1000 $(PYTEST) $(ROOT)/sim/top/test_top.py::test_mnist_latency -q
 	$(PYTHON) $(ROOT)/benchmarks/mnist_latency.py
+
+asic: ## OpenLane 2 + sky130 run of asic/$(ASIC_DESIGN) (array4, top4, pe1; Docker; cloud worker)
+	$(call cloud,asic-local)
+asic-local:
+	$(ROOT)/asic/run.sh $(ASIC_DESIGN)
 
 clean: ## Remove build outputs
 	rm -rf $(BUILD_DIR) $(ROOT)/.pytest_cache

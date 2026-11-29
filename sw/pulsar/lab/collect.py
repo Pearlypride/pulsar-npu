@@ -134,7 +134,7 @@ class Collector:
 
     def log_files(self) -> list[Path]:
         pats = ["build/*.log", "build/fpga/*.log", "build/fpga/*/nextpnr.log", "build/f2/*/build.log",
-                "build/f2/*/xsim.log",
+                "build/f2/*/xsim.log", "build/cloud/jobs/*.log",
                 "build/fpga/*/yosys.log", "build/sim/*/*/sim.log",
                 *os.environ.get("PULSAR_LAB_LOGS", "").split(":")]
         files = {Path(p) for pat in pats if pat for p in glob.glob(str(self.root / pat))}
@@ -501,6 +501,40 @@ class Collector:
             out["silicon"] = {"runs": n, "drc": drc, "lvs": lvs, "kind": "measured"}
         return out
 
+    def cloud(self) -> dict:
+        """Cloud worker (scripts/cloud.sh, ADR-0023): build/cloud/status.json, written by
+        cloud.sh on up / down / status and every minute while it streams a job, and the job
+        records build/cloud/jobs/*.json. The session cost is the launch price times the
+        hours since launch: an estimate (spot prices move; AWS bills per second)."""
+        d = self.root / "build" / "cloud"
+        try:
+            st = json.loads(_read(d / "status.json"))
+        except (OSError, ValueError):
+            return {}
+        now = time.time()
+        out = {k: st.get(k) for k in ("state", "instance", "type", "market", "price", "az", "volume",
+                                       "data_gb", "idle_min_limit", "max_hours", "watchdog", "month")}
+        out["age_s"] = int(now - st.get("time", now))
+        if st.get("state") == "running" and st.get("launched"):
+            up = now - st["launched"]
+            out["up_s"] = int(up)
+            out["session_cost"] = round(up / 3600 * (st.get("price") or 0), 2)
+        jobs = []
+        for f in sorted(d.glob("jobs/*.json"), key=os.path.getmtime, reverse=True)[:8]:
+            try:
+                j = json.loads(_read(f))
+            except (OSError, ValueError):
+                continue
+            log = self.root / (j.get("log") or "")
+            # no end: still running while the worker is up; lost if the worker went away
+            j["running"] = j.get("end") is None and st.get("state") == "running"
+            j["lost"] = j.get("end") is None and st.get("state") != "running"
+            j["log_exists"] = log.is_file()
+            j["elapsed_s"] = int((j.get("end") or now) - j["start"])
+            jobs.append(j)
+        out["jobs"] = jobs
+        return out
+
     def openlane(self) -> dict:
         from .openlane import snapshot
         return snapshot(self.root)
@@ -512,4 +546,4 @@ class Collector:
                 "builds": self.builds(), "tests": self.tests(), "model_vs_rtl": self.model_vs_rtl(),
                 "ci": self.ci(), "metrics": self.metrics(), "actions": self.actions(),
                 "timeline": self.timeline(), "evolution": self.evolution(), "openlane": self.openlane(),
-                "live": self.live(), "showcase": self.showcase()}
+                "cloud": self.cloud(), "live": self.live(), "showcase": self.showcase()}

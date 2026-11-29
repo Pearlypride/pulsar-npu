@@ -21,14 +21,20 @@
         "pricing:GetProducts",
         "servicequotas:GetServiceQuota",
         "servicequotas:ListRequestedServiceQuotaChangeHistory",
-        "servicequotas:ListRequestedServiceQuotaChangeHistoryByQuota"
+        "servicequotas:ListRequestedServiceQuotaChangeHistoryByQuota",
+        "ec2:DescribeSpotPriceHistory",
+        "ec2:DescribeSpotInstanceRequests",
+        "cloudwatch:DescribeAlarms"
       ],
       "Resource": "*"
     },
     {
       "Sid": "BudgetsPulsarOnly",
       "Effect": "Allow",
-      "Action": ["budgets:ViewBudget", "budgets:ModifyBudget"],
+      "Action": [
+        "budgets:ViewBudget",
+        "budgets:ModifyBudget"
+      ],
       "Resource": "arn:aws:budgets::*:budget/pulsar-*"
     },
     {
@@ -39,7 +45,12 @@
       "Condition": {
         "StringEquals": {
           "aws:RequestTag/project": "pulsar",
-          "ec2:InstanceType": ["r6i.2xlarge", "r6i.4xlarge"]
+          "ec2:InstanceType": [
+            "r6i.2xlarge",
+            "r6i.4xlarge",
+            "c7a.4xlarge",
+            "c7i.4xlarge"
+          ]
         }
       }
     },
@@ -49,8 +60,12 @@
       "Action": "ec2:RunInstances",
       "Resource": "arn:aws:ec2:us-east-1:*:volume/*",
       "Condition": {
-        "StringEquals": {"aws:RequestTag/project": "pulsar"},
-        "NumericLessThanEquals": {"ec2:VolumeSize": "300"}
+        "StringEquals": {
+          "aws:RequestTag/project": "pulsar"
+        },
+        "NumericLessThanEquals": {
+          "ec2:VolumeSize": "300"
+        }
       }
     },
     {
@@ -58,7 +73,15 @@
       "Effect": "Allow",
       "Action": "ec2:RunInstances",
       "Resource": "arn:aws:ec2:us-east-1::image/*",
-      "Condition": {"StringEquals": {"ec2:Owner": ["amazon", "aws-marketplace"]}}
+      "Condition": {
+        "StringEquals": {
+          "ec2:Owner": [
+            "amazon",
+            "aws-marketplace",
+            "099720109477"
+          ]
+        }
+      }
     },
     {
       "Sid": "LaunchSupportingResources",
@@ -68,7 +91,8 @@
         "arn:aws:ec2:us-east-1:*:network-interface/*",
         "arn:aws:ec2:us-east-1:*:subnet/*",
         "arn:aws:ec2:us-east-1:*:security-group/*",
-        "arn:aws:ec2:us-east-1:*:key-pair/*"
+        "arn:aws:ec2:us-east-1:*:key-pair/*",
+        "arn:aws:ec2:us-east-1:*:spot-instances-request/*"
       ]
     },
     {
@@ -79,10 +103,18 @@
         "arn:aws:ec2:us-east-1:*:instance/*",
         "arn:aws:ec2:us-east-1:*:volume/*",
         "arn:aws:ec2:us-east-1:*:security-group/*",
-        "arn:aws:ec2:us-east-1:*:key-pair/*"
+        "arn:aws:ec2:us-east-1:*:key-pair/*",
+        "arn:aws:ec2:us-east-1:*:spot-instances-request/*"
       ],
       "Condition": {
-        "StringEquals": {"ec2:CreateAction": ["RunInstances", "CreateSecurityGroup", "ImportKeyPair"]}
+        "StringEquals": {
+          "ec2:CreateAction": [
+            "RunInstances",
+            "CreateSecurityGroup",
+            "ImportKeyPair",
+            "CreateVolume"
+          ]
+        }
       }
     },
     {
@@ -100,17 +132,68 @@
         "arn:aws:ec2:us-east-1:*:instance/*",
         "arn:aws:ec2:us-east-1:*:volume/*"
       ],
-      "Condition": {"StringEquals": {"aws:ResourceTag/project": "pulsar"}}
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/project": "pulsar"
+        }
+      }
+    },
+    {
+      "Sid": "CreateOnlyTaggedBoundedDataVolume",
+      "Effect": "Allow",
+      "Action": "ec2:CreateVolume",
+      "Resource": "arn:aws:ec2:us-east-1:*:volume/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/project": "pulsar"
+        },
+        "NumericLessThanEquals": {
+          "ec2:VolumeSize": "300"
+        }
+      }
+    },
+    {
+      "Sid": "AttachOnlyPulsarVolumes",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:AttachVolume",
+        "ec2:DetachVolume"
+      ],
+      "Resource": [
+        "arn:aws:ec2:us-east-1:*:instance/*",
+        "arn:aws:ec2:us-east-1:*:volume/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/project": "pulsar"
+        }
+      }
+    },
+    {
+      "Sid": "WorkerIdleAlarmsOnly",
+      "Effect": "Allow",
+      "Action": [
+        "cloudwatch:PutMetricAlarm",
+        "cloudwatch:DeleteAlarms"
+      ],
+      "Resource": "arn:aws:cloudwatch:us-east-1:*:alarm:pulsar-*"
     },
     {
       "Sid": "CreateTaggedSecurityGroupAndKey",
       "Effect": "Allow",
-      "Action": ["ec2:CreateSecurityGroup", "ec2:ImportKeyPair"],
+      "Action": [
+        "ec2:CreateSecurityGroup",
+        "ec2:ImportKeyPair"
+      ],
       "Resource": [
         "arn:aws:ec2:us-east-1:*:security-group/*",
         "arn:aws:ec2:us-east-1:*:key-pair/*"
       ],
-      "Condition": {"StringEquals": {"aws:RequestTag/project": "pulsar"}}
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/project": "pulsar"
+        }
+      }
     },
     {
       "Sid": "CreateSecurityGroupInVpc",
@@ -131,24 +214,39 @@
         "arn:aws:ec2:us-east-1:*:security-group/*",
         "arn:aws:ec2:us-east-1:*:key-pair/*"
       ],
-      "Condition": {"StringEquals": {"aws:ResourceTag/project": "pulsar"}}
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/project": "pulsar"
+        }
+      }
     },
     {
       "Sid": "AfiCreation",
       "Effect": "Allow",
-      "Action": ["ec2:CreateFpgaImage", "ec2:DeleteFpgaImage"],
+      "Action": [
+        "ec2:CreateFpgaImage",
+        "ec2:DeleteFpgaImage"
+      ],
       "Resource": "*"
     },
     {
       "Sid": "PulsarBucketOnly",
       "Effect": "Allow",
-      "Action": ["s3:CreateBucket", "s3:ListBucket", "s3:GetBucketLocation"],
+      "Action": [
+        "s3:CreateBucket",
+        "s3:ListBucket",
+        "s3:GetBucketLocation"
+      ],
       "Resource": "arn:aws:s3:::pulsar-f2-*"
     },
     {
       "Sid": "PulsarBucketObjects",
       "Effect": "Allow",
-      "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
+      "Action": [
+        "s3:PutObject",
+        "s3:GetObject",
+        "s3:DeleteObject"
+      ],
       "Resource": "arn:aws:s3:::pulsar-f2-*/*"
     }
   ]

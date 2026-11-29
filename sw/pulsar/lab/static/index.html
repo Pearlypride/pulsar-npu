@@ -516,7 +516,20 @@ function renderTiles() {
     <div class="bar"><i style="width:${(100 * memUsed).toFixed(0)}%;background:${memUsed > .85 ? "var(--crit)" : "var(--accent)"}"></i></div>
     <div class="sub">${t("lab.tile.load", {load: (m.load || []).map((x) => fmt(x, 2)).join(" / "), cpus: fmt(m.cpus), swap: fmt(m.swap_free)})}</div></div>
   <div class="card eng"><h3>${t("lab.tile.jobs")}</h3><div class="big">${fmt(j.filter((x) => !x.child).length)}</div>
-    <div class="sub">${Object.entries(kinds).map(([k, v]) => `${tk("lab.kinds." + k, k)}: ${fmt(v)}`).join(" · ") || t("lab.tile.nothing_running")}</div></div>`;
+    <div class="sub">${Object.entries(kinds).map(([k, v]) => `${tk("lab.kinds." + k, k)}: ${fmt(v)}`).join(" · ") || t("lab.tile.nothing_running")}</div></div>${cloudTile()}`;
+}
+
+// Cloud worker (scripts/cloud.sh, ADR-0023): state, session and month cost (estimates).
+function cloudTile() {
+  const c = S.cloud || {};
+  if (!c.state) return "";
+  const on = c.state === "running", w = c.watchdog || {}, mo = c.month || {};
+  const month = Math.max(mo.worker_estimate || 0, mo.budget_actual || 0);
+  return `<div class="card eng"><h3>${t("lab.tile.cloud")}</h3>
+    <div style="margin:6px 0 4px">${on ? chip("run", "●", t("lab.cloud.running")) : chip("good", "○", t("lab.cloud.off"))}</div>
+    <div class="sub">${on ? t("lab.cloud.session", {type: esc(c.type), market: esc(c.market || ""), price: fmt(c.price, 3), min: fmt((c.up_s || 0) / 60), cost: fmt(c.session_cost, 2)})
+      + (w.idle_limit_min != null ? " · " + t("lab.cloud.idle", {idle: fmt(w.idle_min), limit: fmt(w.idle_limit_min)}) : "") + "<br>" : ""}
+      ${t("lab.cloud.month", {est: fmt(month, 2), limit: fmt(mo.limit)})} · ${ago(Date.now() / 1000 - c.age_s)}</div></div>`;
 }
 
 function xsimState(x) {
@@ -699,6 +712,9 @@ function renderJobs() {
   const j = S.jobs || [];
   $("jobs").innerHTML = j.length ? `<table><tr><th>${t("lab.jobs.what")}</th><th class="num">${t("lab.jobs.cpu")}</th><th class="num">${t("lab.jobs.ram")}</th><th class="num">${t("lab.jobs.elapsed")}</th><th>${t("lab.jobs.cmd")}</th></tr>${
     j.map((x) => `<tr><td>${x.child ? "↳ " : ""}${esc(tk("lab.kind." + x.kind, x.kind))}</td><td class="num">${x.cpu == null ? "…" : fmt(x.cpu, 1)}</td><td class="num">${fmt(x.rss_mb)}</td><td class="num">${dur(x.elapsed_s)}</td><td class="mono" style="word-break:break-all">${esc(x.cmd)}</td></tr>`).join("")}</table>` : `<div class="sub">${t("lab.tile.nothing_running")}</div>`;
+  const cj = (S.cloud || {}).jobs || [];
+  if (cj.length) $("jobs").innerHTML += `<table style="margin-top:10px"><tr><th>${t("lab.cloud.job")}</th><th class="num">${t("lab.jobs.elapsed")}</th><th>${t("lab.cloud.result")}</th><th>${t("lab.jobs.cmd")}</th></tr>${
+    cj.map((x) => `<tr><td>☁ ${esc(x.type || "")}</td><td class="num">${dur(x.elapsed_s)}</td><td>${x.running ? chip("run", "●", t("lab.cloud.running")) : x.lost ? chip("warn", "?", t("lab.cloud.lost")) : x.rc === 0 ? chip("good", "✓", "0") : chip("crit", "✕", String(x.rc))}</td><td class="mono" style="word-break:break-all">${esc(x.cmd)}</td></tr>`).join("")}</table>`;
   const p = S.pipelines || [];
   $("pipelines").innerHTML = p.map((x) => `<div class="card"><h3>${esc(x.name)} <span class="muted">· ${ago(x.mtime)}</span></h3><pre class="log" style="max-height:160px">${esc(x.lines.join("\n"))}</pre></div>`).join("") || `<div class="sub">${t("lab.pipelines.none")}</div>`;
 }
@@ -803,7 +819,7 @@ const R = {machine: renderTiles, jobs: () => { renderTiles(); renderJobs(); }, p
   builds: renderBuilds, tests: () => { renderTests(); renderTiles(); }, model_vs_rtl: () => { renderTests(); renderTiles(); },
   ci: () => { renderTests(); renderTiles(); }, metrics: renderMetrics, actions: renderFeed, timeline: renderTimeline, showcase: () => {},
   evolution: () => window.__chipEvolution && window.__chipEvolution(S.evolution),
-  openlane: renderOpenlane,
+  openlane: renderOpenlane, cloud: () => { renderTiles(); renderJobs(); },
   live: () => window.__chipLive && window.__chipLive(S.live),
   builds_chip: null};
 

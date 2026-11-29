@@ -43,8 +43,11 @@ pulsar-f2 bounds resnet18                 # идеал / выборка множ
 [`fpga/aws_f2/iam/pulsar-f2-builder.json`](../fpga/aws_f2/iam/pulsar-f2-builder.json). Она
 разрешает только в us-east-1:
 - запуск инстансов только с тегом `project=pulsar`, только перечисленных типов
-  (`r6i.2xlarge`, `r6i.4xlarge`; `f2.6xlarge` добавим, когда одобрят квоту), только из образов
-  Amazon или Marketplace, с дисками не больше 300 ГБ;
+  (`r6i.2xlarge`, `r6i.4xlarge`; с этапа 8d ещё `c7a.4xlarge` / `c7i.4xlarge` для облачного
+  воркера, [cloud.ru.md](cloud.ru.md); `f2.6xlarge` добавим, когда одобрят квоту), только из
+  образов Amazon, Marketplace или Canonical (Ubuntu), с дисками не больше 300 ГБ;
+- (этап 8d) spot-запросы, создание и подключение диска данных с тегом, сигналы CloudWatch
+  `pulsar-*`, просмотр цен spot;
 - запуск, остановку и удаление только инстансов с тегом `project=pulsar`;
 - группу безопасности и ключ SSH с тем же тегом;
 - S3 только в бакетах `pulsar-f2-*` и создание AFI;

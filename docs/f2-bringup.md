@@ -44,8 +44,11 @@ The work runs as a dedicated IAM user `pulsar-f2` with the managed policy
 [`fpga/aws_f2/iam/pulsar-f2-builder.json`](../fpga/aws_f2/iam/pulsar-f2-builder.json). It
 allows, in us-east-1 only:
 - launching instances only with the tag `project=pulsar`, only of the listed types
-  (`r6i.2xlarge`, `r6i.4xlarge`; `f2.6xlarge` is added when the quota arrives), only from
-  Amazon or Marketplace images, with volumes of at most 300 GB;
+  (`r6i.2xlarge`, `r6i.4xlarge`; since stage 8d also `c7a.4xlarge` / `c7i.4xlarge` for the
+  cloud worker, [cloud.md](cloud.md); `f2.6xlarge` is added when the quota arrives), only from
+  Amazon, Marketplace or Canonical (Ubuntu) images, with volumes of at most 300 GB;
+- (stage 8d) spot requests, a tagged data volume created and attached, `pulsar-*`
+  CloudWatch alarms, spot price lookups;
 - starting, stopping and terminating only instances tagged `project=pulsar`;
 - a tagged security group and key pair;
 - S3 only in buckets `pulsar-f2-*`, AFI creation;

@@ -143,3 +143,26 @@ def test_server_pushes_changes(tmp_path):
 def test_collector_on_repo():
     s = Collector(ROOT).snapshot()
     assert s["timeline"]["adrs"] and s["metrics"]["current"]["resnet_cycles"]["value"] > 0
+
+
+def test_collector_cloud(tmp_path):
+    """Cloud worker card (stage 8d): status.json + job records from scripts/cloud.sh."""
+    assert Collector(tmp_path).cloud() == {}
+    d = tmp_path / "build" / "cloud"
+    (d / "jobs").mkdir(parents=True)
+    now = time.time()
+    (d / "status.json").write_text(json.dumps({
+        "time": now - 30, "state": "running", "instance": "i-0abc", "type": "c7a.4xlarge",
+        "market": "spot", "price": 0.4, "launched": now - 1800, "watchdog": {"idle_min": 3},
+        "month": {"worker_estimate": 1.5, "budget_actual": 0, "limit": 50}}))
+    for jid, end, rc in (("a", now - 60, 0), ("b", None, None)):
+        (d / "jobs" / f"{jid}.json").write_text(json.dumps({
+            "id": jid, "cmd": "make ci-local", "start": now - 600, "end": end, "rc": rc,
+            "log": f"build/cloud/jobs/{jid}.log"}))
+    (d / "jobs" / "b.log").write_text("collected 37 items\n")
+    c = Collector(tmp_path).cloud()
+    assert c["state"] == "running" and 25 <= c["age_s"] <= 40
+    assert 0.19 <= c["session_cost"] <= 0.21            # 0.5 h x $0.4/h
+    jobs = {j["id"]: j for j in c["jobs"]}
+    assert jobs["b"]["running"] and not jobs["a"]["running"] and jobs["a"]["rc"] == 0
+    assert "build/cloud/jobs/b.log" in [str(p.relative_to(tmp_path)) for p in Collector(tmp_path).log_files()]

@@ -119,6 +119,13 @@ OpenLane runs, and the "Chip 3D" tab (incl. Live: development on the 3D chip), l
 disk. A showcase layout with an engineer mode, a deep zoom into the GDS down to single wires,
 and a one-button fullscreen presentation (`?present=1`). [docs/lab.md](docs/lab.md).
 
+## Cloud worker
+
+The heavy runs (`make ci`, `test-rtl`, `test-random-init`, `latency`, `bench`, `asic`) go to a
+disposable AWS spot instance (`scripts/cloud.sh`, c7a.4xlarge) when the AWS profile `pulsar`
+exists; `CLOUD=0` runs them here. It stops itself after 20 idle minutes. ADR-0023,
+[docs/cloud.md](docs/cloud.md).
+
 ## Getting started
 
 Requirements: Python ≥ 3.10, Verilator ≥ 5.036, Yosys, Verible, GNU Make.

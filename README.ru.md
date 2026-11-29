@@ -95,6 +95,13 @@ RTL, симулятор, компилятор и бенчмарки в одно�
 3D-чипе) — вживую из файлов на диске. Витринный вид с режимом инженера, глубокий зум GDS до
 отдельных проводов и презентация в одну кнопку (`?present=1`). [docs/lab.ru.md](docs/lab.ru.md).
 
+## Облачный воркер
+
+Тяжёлые прогоны (`make ci`, `test-rtl`, `test-random-init`, `latency`, `bench`, `asic`) уходят на
+одноразовую spot-машину AWS (`scripts/cloud.sh`, c7a.4xlarge), если есть AWS-профиль `pulsar`;
+`CLOUD=0` запускает их здесь. Через 20 минут простоя машина выключается сама. ADR-0023,
+[docs/cloud.ru.md](docs/cloud.ru.md).
+
 ## Быстрый старт
 
 Нужны: Python ≥ 3.10, Verilator ≥ 5.036, Yosys, Verible, GNU Make.

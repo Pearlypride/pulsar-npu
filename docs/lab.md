@@ -16,6 +16,7 @@ and pushes the sections that changed over a WebSocket; the log viewer is a live 
 | FPGA builds | `build/fpga/*/`: `nextpnr.log` (stage, HeAP and SA iterations, router overuse per iteration, Fmax before / after routing, utilization, slack histogram, critical path), `report.json`, Yosys `stat.txt` / `yosys.log` |
 | die map and animation | the routed design's FASM (used logic / DSP / BRAM / IO tiles, interconnect PIPs per tile = routing density); placement snapshots `snapshots/placed_seed*.json` written by `SNAPSHOTS=1 scripts/build_qmtech.sh …` (an extra place-only run per seed: this nextpnr cannot dump intermediate placer iterations) |
 | pipelines, logs | `build/*.status`, `build/**/*.log` (+ `PULSAR_LAB_LOGS=glob:glob`) |
+| cloud worker (engineer view) | `build/cloud/status.json` (state, type, spot / on-demand price, session and month cost estimates, idle counter), `build/cloud/jobs/*.json` + `*.log` (the worker's jobs; the log is streamed live by `scripts/cloud.sh run`, [cloud.md](cloud.md)) |
 | tests | JUnit XML: `build/junit.xml`, `build/sim/*/*/results.xml` |
 | model vs RTL | RTL runs that recorded the model's prediction (`sim/board_ddr3` JSON), model phase sets |
 | local CI | `build/ci.log` (`make ci > build/ci.log`): failed make step, pytest summaries |

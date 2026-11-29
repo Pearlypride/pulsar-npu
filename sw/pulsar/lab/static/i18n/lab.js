@@ -70,6 +70,12 @@ window.PULSAR_I18N.register({
     "lab.tile.load": "нагрузка {load} на {cpus} потоков · swap свободно {swap} МБ",
     "lab.tile.jobs": "Задачи проекта",
     "lab.tile.nothing_running": "ничего не запущено",
+    "lab.tile.cloud": "Облачный воркер",
+    "lab.cloud.running": "работает", "lab.cloud.off": "выключен", "lab.cloud.lost": "потеряна",
+    "lab.cloud.session": "{type} · {market} ${price}/ч · {min} мин · ≈ ${cost}",
+    "lab.cloud.idle": "простой {idle} из {limit} мин",
+    "lab.cloud.month": "за месяц ≈ ${est} из ${limit}",
+    "lab.cloud.job": "облако", "lab.cloud.result": "итог",
     "lab.kinds.build": "сборки", "lab.kinds.test": "тесты", "lab.kinds.bench": "бенчмарки", "lab.kinds.other": "прочее",
 
     // FPGA build list
@@ -250,6 +256,12 @@ window.PULSAR_I18N.register({
     "lab.tile.load": "load {load} on {cpus} threads · swap free {swap} MB",
     "lab.tile.jobs": "Project jobs",
     "lab.tile.nothing_running": "nothing running",
+    "lab.tile.cloud": "Cloud worker",
+    "lab.cloud.running": "running", "lab.cloud.off": "off", "lab.cloud.lost": "lost",
+    "lab.cloud.session": "{type} · {market} ${price}/h · {min} min · ≈ ${cost}",
+    "lab.cloud.idle": "idle {idle} of {limit} min",
+    "lab.cloud.month": "this month ≈ ${est} of ${limit}",
+    "lab.cloud.job": "cloud", "lab.cloud.result": "result",
     "lab.kinds.build": "builds", "lab.kinds.test": "tests", "lab.kinds.bench": "benchmarks", "lab.kinds.other": "other",
 
     "lab.stage.start": "start", "lab.stage.pack": "packing", "lab.stage.place": "placement",
