@@ -169,6 +169,15 @@ is bit-exact and equal to the model, so a difference under XSIM comes from the c
   2 URAM, 37 DSP (34 DSP48E2 + 3 DSP48E1 cells). Vivado maps the 8-bit PE multipliers to
   LUTs; the Yosys estimate above
   (323 DSP) assumed DSPs.
+- Implementation (place, phys_opt, route; about 38 min in all on r6i.2xlarge): **timing met
+  at 250 MHz.** Post-route WNS +0.127 ns (inside the DDR4 controller, 266.5 MHz domain),
+  WHS +0.010 ns, TNS 0. On `clk_main_a0` (PULSAR, 4 ns) the worst slack is +0.218 ns: the
+  PCIS register stage that crosses SLR1 → SLR2 (`u_pcis_pipe/u_b`), then the ABUF URAM read.
+- The HDK writes the build tag into the manifest's `date` field, which must be
+  `YY_MM_DD-HHMMSS`; a tag like `pulsar_n16` was rewritten in the manifest (DCP hash unchanged)
+  and `scripts/f2_build.sh` now refuses other tags.
+- AFI: `afi-0c44310a9e83242ab` / `agfi-05118635f2cb232e9` (us-east-1), from
+  `26_11_29-162647.Developer_CL.tar`. Not yet loaded on hardware: the F2 quota is pending.
 
 ## Latency on F2
 

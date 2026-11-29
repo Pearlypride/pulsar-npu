@@ -28,6 +28,9 @@ while [ $# -gt 0 ]; do
     --flow) FLOW=$2; shift 2 ;;
     --prepare-only) PREPARE_ONLY=1; shift ;;
     --no-prepare) PREPARE_ONLY=-1; shift ;;
+    -t|--tag)   # the tag becomes the manifest's date field, which AWS requires as YY_MM_DD-HHMMSS
+      [[ $2 =~ ^[0-9]{2}_[0-9]{2}_[0-9]{2}-[0-9]{6}$ ]] || { echo "--tag must be YY_MM_DD-HHMMSS (AFI manifest date)"; exit 1; }
+      EXTRA+=("$1" "$2"); shift 2 ;;
     *) EXTRA+=("$1"); shift ;;
   esac
 done
