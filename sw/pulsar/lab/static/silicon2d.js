@@ -72,16 +72,19 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 const lerp = (a, b, t) => a + (b - a) * t;
+// UI text and numbers follow the Lab language (/static/i18n.js, dictionary /static/i18n/chip.js)
+const i18n = window.PULSAR_I18N;
+const roleName = (r) => { const k = "chip.role." + r, s = i18n.t(k); return s === k ? r : s; };
 
 function fmtCount(n) {
-  if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + "M";
-  if (n >= 1e3) return (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + "k";
+  if (n >= 1e6) return i18n.fmtFixed(n / 1e6, n >= 1e7 ? 0 : 1) + "M";
+  if (n >= 1e3) return i18n.fmtFixed(n / 1e3, n >= 1e4 ? 0 : 1) + "k";
   return String(n);
 }
 function fmtLen(um) {
-  if (um >= 1000) return `${+(um / 1000).toPrecision(3)} mm`;
-  if (um >= 1) return `${+um.toPrecision(3)} µm`;
-  return `${+(um * 1000).toPrecision(3)} nm`;
+  if (um >= 1000) return i18n.t("chip.sv.mm", {n: i18n.fmt(+(um / 1000).toPrecision(3), 3)});
+  if (um >= 1) return i18n.t("chip.sv.um", {n: i18n.fmt(+um.toPrecision(3), 3)});
+  return i18n.t("chip.sv.nm", {n: i18n.fmt(+(um * 1000).toPrecision(3), 3)});
 }
 
 export function mountSiliconViewer(container, opts = {}) {
@@ -98,7 +101,7 @@ export function mountSiliconViewer(container, opts = {}) {
   const root = document.createElement("div");
   root.className = "sv2d";
   root.tabIndex = 0;
-  root.setAttribute("aria-label", "GDS viewer");
+  root.setAttribute("aria-label", i18n.t("chip.sv.aria"));
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d", { alpha: false });
   const legend = el("div", "sv-panel sv-legend");
@@ -423,16 +426,16 @@ export function mountSiliconViewer(container, opts = {}) {
     if (!hover || !geom) { xy.textContent = ""; return; }
     const [wx, wy] = screenToWorld(hover[0], hover[1]);
     const d = view.s > 200 ? 3 : view.s > 20 ? 2 : 1;
-    xy.textContent = `x ${wx.toFixed(d)}  y ${wy.toFixed(d)} µm`;
+    xy.textContent = i18n.t("chip.sv.xy", {x: i18n.fmtFixed(wx, d), y: i18n.fmtFixed(wy, d)});
   }
 
   function buildLegend() {
     legend.innerHTML = "";
     const head = el("div", "sv-head");
-    head.innerHTML = "<span>Layers</span><span>▾</span>";
+    head.innerHTML = `<span>${i18n.t("chip.sv.layers")}</span><span>▾</span>`;
     head.onclick = () => { legend.classList.toggle("collapsed"); head.lastChild.textContent = legend.classList.contains("collapsed") ? "▸" : "▾"; };
     const seg = el("div", "sv-seg");
-    for (const [g, label] of [["all", "All"], ["metal", "Metal"], ["feol", "FEOL"]]) {
+    for (const [g, label] of [["all", i18n.t("chip.sv.all")], ["metal", i18n.t("chip.sv.metal")], ["feol", i18n.t("chip.sv.feol")]]) {
       const b = el("button", "");
       b.textContent = label;
       b.dataset.g = g;
@@ -443,7 +446,7 @@ export function mountSiliconViewer(container, opts = {}) {
     for (const L of [...layers].reverse()) {             // top of the stack first
       const r = el("div", "sv-row");
       r.dataset.name = L.name;
-      r.title = `${L.name}: ${L.role}, GDS ${L.gds.join("/")}, ${L.count.toLocaleString()} shapes`;
+      r.title = i18n.t("chip.sv.row_title", {name: L.name, role: roleName(L.role), gds: L.gds.join("/"), n: i18n.fmt(L.count)});
       const sw = el("span", "sv-sw");
       sw.style.background = theme === "dark" ? L.color : L.color_light;
       const nm = el("span", "");
@@ -488,11 +491,11 @@ export function mountSiliconViewer(container, opts = {}) {
       tools.appendChild(b);
       return b;
     };
-    mk("minus", "Zoom out (−)", () => zoomAt(W / 2, H / 2, 1 / 2));
-    mk("plus", "Zoom in (+)", () => zoomAt(W / 2, H / 2, 2));
-    mk("fit", "Whole die (0)", () => fit());
-    explodeBtn = mk("explode", "Exploded layers (E)", () => setExplode(explodeTarget > 0.5 ? 0 : 1));
-    mk("full", "Fullscreen (F)", () => fullscreen());
+    mk("minus", i18n.t("chip.sv.zout"), () => zoomAt(W / 2, H / 2, 1 / 2));
+    mk("plus", i18n.t("chip.sv.zin"), () => zoomAt(W / 2, H / 2, 2));
+    mk("fit", i18n.t("chip.sv.fit"), () => fit());
+    explodeBtn = mk("explode", i18n.t("chip.sv.explode"), () => setExplode(explodeTarget > 0.5 ? 0 : 1));
+    mk("full", i18n.t("chip.sv.full"), () => fullscreen());
   }
   let explodeBtn = null;
 
@@ -733,11 +736,11 @@ export function mountSiliconViewer(container, opts = {}) {
       if (g.error && !g.progress) { showStatus(`GDS: ${g.error}`); return; }
       if (!g.ready) {
         const p = g.progress || {};
-        if (p.state === "error") { showStatus(`Preprocessing failed: ${p.error}`); return; }
+        if (p.state === "error") { showStatus(i18n.t("chip.sv.prep_failed", {e: p.error})); return; }
         const frac = p.total ? (p.done || 0) / p.total : 0;
-        showStatus(`Preparing the GDS geometry${p.layer ? ` · ${p.layer}` : ""}` +
-                   `<br><span style="color:var(--muted,#8e877b)">${p.done || 0} / ${p.total || 16} layers` +
-                   `${p.elapsed_s != null ? ` · ${p.elapsed_s} s` : ""}</span>`, frac);
+        showStatus(`${i18n.t("chip.sv.preparing")}${p.layer ? ` · ${p.layer}` : ""}` +
+                   `<br><span style="color:var(--muted,#8e877b)">${i18n.t("chip.sv.layers_done", {done: p.done || 0, total: p.total || 16})}` +
+                   `${p.elapsed_s != null ? ` · ${i18n.t("chip.u.sec", {n: i18n.fmt(p.elapsed_s, 1)})}` : ""}</span>`, frac);
         pollTimer = setTimeout(loadGeom, 1000);
         return;
       }
@@ -757,7 +760,7 @@ export function mountSiliconViewer(container, opts = {}) {
       dirty = true;
       readyResolve();
     } catch (err) {
-      if (!destroyed) { showStatus("GDS viewer: server not reachable, retrying…"); pollTimer = setTimeout(loadGeom, 2000); }
+      if (!destroyed) { showStatus(i18n.t("chip.sv.unreachable")); pollTimer = setTimeout(loadGeom, 2000); }
     }
   }
   let readyResolve;
@@ -899,7 +902,7 @@ export function mountSiliconViewer(container, opts = {}) {
   }
 
   buildTools();
-  showStatus("Loading GDS…");
+  showStatus(i18n.t("chip.sv.loading"));
   resize();
   raf = requestAnimationFrame(frame);
   loadGeom();

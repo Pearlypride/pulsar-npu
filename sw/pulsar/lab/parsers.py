@@ -413,15 +413,16 @@ def parse_xsim_log(text: str) -> dict:
     simulated time, cycles per PULSAR run, errors. Works on a partial log."""
     text = clean(text)
     phase, marks, errors, runs = "старт", [], [], {}
+    key = "start"                   # language-neutral phase id (the client translates it)
     for line in text.splitlines():
         if "compile_cl_ips" in line:
-            phase = "компиляция IP оболочки"
+            phase, key = "компиляция IP оболочки", "ip"
         elif line.startswith("cd ") and " xvlog " in line:
-            phase = "xvlog (разбор исходников)"
+            phase, key = "xvlog (разбор исходников)", "xvlog"
         elif line.startswith("cd ") and " xelab " in line:
-            phase = "xelab (элаборация)"
+            phase, key = "xelab (элаборация)", "xelab"
         elif line.startswith("cd ") and " xsim " in line:
-            phase = "симуляция"
+            phase, key = "симуляция", "sim"
         m = _X_MARK.search(line)
         if m:
             marks.append({"t_us": float(m.group(1)) / 1e6, "text": m.group(2).strip()})
@@ -435,6 +436,6 @@ def parse_xsim_log(text: str) -> dict:
     e = _X_ERRS.findall(text)
     result = ("PASS" if "*** TEST PASSED ***" in text else
               "FAIL" if "*** TEST FAILED ***" in text else None)
-    return {"phase": "готово" if result else phase, "marks": marks[-40:],
+    return {"phase": "готово" if result else phase, "phase_key": "done" if result else key, "marks": marks[-40:],
             "cycles": [runs[k] for k in sorted(runs)], "errors": errors[-20:],
             "tb_errors": int(e[-1]) if e else None, "result": result}

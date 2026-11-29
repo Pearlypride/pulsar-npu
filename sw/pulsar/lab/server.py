@@ -116,7 +116,7 @@ def bench_api(hub: Hub, what: str, q: dict):
         return hub.runner.status()
     vcd = B.latest_vcd(root)
     if vcd is None:
-        return {"error": "нет VCD: запустите тест стенда (RTL N=4 + VCD)"}
+        return {"error": "нет VCD: запустите тест стенда (RTL N=4 + VCD)", "error_key": "no_vcd"}
     v = B.parse_vcd(vcd)
     if what == "info":
         sigs = [{"name": k, "width": x["width"]} for k, x in sorted(v["signals"].items())

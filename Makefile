@@ -63,7 +63,7 @@ BOARD_DIR := $(ROOT)/fpga/qmtech_xc7a100t
 
 
 .PHONY: models bench latency
-.PHONY: lab lab-vendor help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
+.PHONY: lab lab-vendor lab-pdf help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
         test test-sw test-rtl synth ci clean distclean
 
 help: ## Show this help
@@ -149,6 +149,9 @@ lab-vendor: ## Download Three.js (MIT) and the Lab's fonts (OFL), pinned, so the
 	for fw in $(LAB_FONTS); do f=$${fw%%:*}; w=$${fw##*:}; for sub in latin cyrillic; do \
 	  curl -fsSL -o $(ROOT)/sw/pulsar/lab/static/vendor/fonts/$$f-$$sub-$$w.woff2 \
 	    https://cdn.jsdelivr.net/npm/@fontsource/$$f@5.1.0/files/$$f-$$sub-$$w-normal.woff2 || exit 1; done; done
+
+lab-pdf: ## The PULSAR presentation as PDF, RU and EN (needs a running `make lab`; build/pulsar_presentation_*.pdf)
+	node $(ROOT)/scripts/lab_pdf.mjs --out $(ROOT)/build
 
 lab: ## Lab tab: live view of builds, tests, CI, metrics, Claude Code actions (http://127.0.0.1:8770)
 	$(PYTHON) -m pulsar.lab.server --root $(ROOT)

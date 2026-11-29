@@ -458,17 +458,21 @@ class Collector:
         try:
             d = json.loads(jf.read_text())["mnist"]
             short = {"CPU (": "CPU", "GPU (": "GPU", "CPU tuned": "CPU, настроенный", "PULSAR": "PULSAR"}
+            # language-neutral id of each series for the client's dictionary (label kept as is)
+            ids = {"CPU (": "cpu", "GPU (": "gpu", "CPU tuned": "cpu_tuned", "PULSAR": "pulsar"}
             for name, ser in d.get("series", {}).items():
                 st = ser.get("stats") or {}
                 if not st.get("p50"):
                     continue
                 lab = next((v for k, v in short.items() if name.startswith(k)), name)
-                out["jitter"].append({"label": lab, "J": (st["p99_9"] - st["p50"]) / st["p50"],
+                sid = next((v for k, v in ids.items() if name.startswith(k)), None)
+                out["jitter"].append({"label": lab, "key": sid, "J": (st["p99_9"] - st["p50"]) / st["p50"],
                                       "kind": "simulated" if "simulated" in name else "measured", "source": name})
             kv = d.get("kv260") or {}
             if kv.get("bound"):
                 out["wcet"] = {"cycles": kv["bound"], "us": kv["bound"] / kv["mhz"], "kind": "prediction",
-                               "label": f"MNIST, N = {kv['n']}, {kv['mhz']:g} МГц (предполагаемые)"}
+                               "label": f"MNIST, N = {kv['n']}, {kv['mhz']:g} МГц (предполагаемые)",
+                               "net": "mnist", "n": kv["n"], "mhz": kv["mhz"], "mhz_assumed": True}
         except (OSError, ValueError, KeyError, TypeError):
             pass
         try:
@@ -477,7 +481,8 @@ class Collector:
             from pulsar.f2 import spec as F2S
             b = F2.bounds(F2S.N32, F2.compile_for(F2S.N32, board_network("resnet18", self.root)), cached_only=True)
             if b:
-                out["f2"] = {"label": "ResNet-18 на F2, N = 32, 250 МГц", "set": b["set"], "bound": b["bound"],
+                out["f2"] = {"label": "ResNet-18 на F2, N = 32, 250 МГц", "net": "resnet18", "n": 32,
+                             "mhz": b["clock_mhz"], "set": b["set"], "bound": b["bound"],
                              "ms": [c / b["clock_mhz"] / 1000 for c in b["set"]], "bound_ms": b["bound"] / b["clock_mhz"] / 1000,
                              "kind": "prediction"}
         except Exception:                # noqa: BLE001 - a missing model must not break the Lab

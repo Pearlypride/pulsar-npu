@@ -5,7 +5,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PULSAR Lab</title>
+<title data-i18n="lab.page_title">PULSAR Lab</title>
+<script src="/static/i18n.js"></script>
+<script src="/static/i18n/lab.js"></script>
+<script src="/static/i18n/chip.js"></script>
+<script src="/static/i18n/project.js"></script>
+<script src="/static/i18n/present.js"></script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='7' fill='%23bf5530'/%3E%3Cpath d='M7 17h5l2.2-6 3.6 11 2.4-7.5L21.4 17H25' stroke='%23fff' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
 /* ---------------------------------------------------------------- PULSAR Lab design system
@@ -209,6 +214,10 @@ canvas { width: 100%; background: var(--surface); border: 1px solid var(--ring);
   .hero h1 { font-size: 28px; }
 }
 
+.langs { display: inline-flex; border: 1px solid var(--ring2); border-radius: 999px; overflow: hidden; }
+.langs .btn { border: 0; border-radius: 0; padding: 6px 10px; background: transparent; }
+.langs .btn[aria-pressed="true"] { background: var(--ink); color: var(--page); }
+
 /* honesty marks: estimate / simulation / prediction, as small (i) badges with a tooltip */
 .ii { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px;
   margin-left: 4px; border-radius: 50%; font: 600 10.5px/1 var(--serif); font-style: italic; color: var(--muted);
@@ -287,66 +296,69 @@ body.present.pm-bench #b-scope { height: calc(100% - 30px) !important; }
       <path d="M7 17h5l2.2-6 3.6 11 2.4-7.5L21.4 17H25" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <b>PULSAR</b><span>Lab</span></a>
   <div class="tabs" role="tablist" id="top-tabs">
-    <button role="tab" aria-selected="true" data-tab="lab">Лаборатория</button>
-    <button role="tab" aria-selected="false" data-tab="chip">Чип</button>
+    <button role="tab" aria-selected="false" data-tab="project" data-i18n="lab.tab.project">Проект</button>
+    <button role="tab" aria-selected="true" data-tab="lab" data-i18n="lab.tab.lab">Лаборатория</button>
+    <button role="tab" aria-selected="false" data-tab="chip" data-i18n="lab.tab.chip">Чип</button>
   </div>
-  <div class="conn"><span id="conn"><span class="dot" style="background:var(--muted)"></span>подключение…</span>
+  <div class="conn"><span id="conn"><span class="dot" style="background:var(--muted)"></span><span data-i18n="lab.conn.connecting">подключение…</span></span>
     <span id="age" class="muted eng"></span><span id="git" class="muted eng"></span>
-    <button id="eng" class="btn" aria-pressed="false" title="Пути, идентификаторы, логи и технические подписи">
-      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5"/></svg>Инженер</button>
-    <button id="present" class="btn primary" title="Полный экран и автотур (Esc — выход)">
-      <svg viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 3.2v9.6L12.6 8z"/></svg>Презентация</button>
-    <button id="theme" class="btn" title="Светлая / тёмная тема" aria-label="тема">
+    <button id="eng" class="btn" aria-pressed="false" title="Пути, идентификаторы, логи и технические подписи" data-i18n-title="lab.eng.title">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5"/></svg><span data-i18n="lab.eng">Инженер</span></button>
+    <button id="present" class="btn primary" title="Полный экран и автотур (Esc — выход)" data-i18n-title="lab.present.title">
+      <svg viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 3.2v9.6L12.6 8z"/></svg><span data-i18n="lab.present">Презентация</span></button>
+    <div class="langs" role="group" data-i18n-aria="lang.switch"><button class="btn" data-lang="ru">RU</button><button class="btn" data-lang="en">EN</button></div>
+    <button id="theme" class="btn" title="Светлая / тёмная тема" aria-label="тема" data-i18n-title="lab.theme.title" data-i18n-aria="lab.theme.aria">
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11a5.5 5.5 0 0 0 0-11z" fill="currentColor"/></svg></button></div>
 </header>
 <main>
 <div id="tab-lab">
   <section class="hero">
-    <div class="hero-text"><div class="tag">Нейроускоритель INT8 · детерминированная латентность</div>
-      <h1>Лаборатория PULSAR</h1>
-      <p class="sub">Живой вид разработки: сборки FPGA и ASIC, тесты, совпадение модели с RTL, метрики. Всё — из локальных данных проекта.</p></div>
+    <div class="hero-text"><div class="tag" data-i18n="lab.hero.tag">Нейроускоритель INT8 · детерминированная латентность</div>
+      <h1 data-i18n="lab.hero.title">Лаборатория PULSAR</h1>
+      <p class="sub" data-i18n="lab.hero.lead">Живой вид разработки: сборки FPGA и ASIC, тесты, совпадение модели с RTL, метрики. Всё — из локальных данных проекта.</p></div>
     <div class="grid" id="tiles"></div>
   </section>
 
   <section>
-    <h2>Сборки FPGA <span class="ii" tabindex="0" data-tip="Yosys + nextpnr для Xilinx 7-series и Vivado для AWS F2 (VU47P). Частоты — из отчётов трассировщика.">i</span></h2>
+    <h2><span data-i18n="lab.fpga.title">Сборки FPGA</span> <span class="ii" tabindex="0" data-i18n-tip="lab.fpga.tip" data-tip="Yosys + nextpnr для Xilinx 7-series и Vivado для AWS F2 (VU47P). Частоты — из отчётов трассировщика.">i</span></h2>
     <div class="builds" id="builds"></div>
     <div id="build"></div>
   </section>
 
   <section>
-    <h2>Кремний: OpenLane, sky130 <span class="ii" tabindex="0" data-tip="Открытый ASIC-маршрут OpenLane 2 на техпроцессе SkyWater 130 нм. Мощность — оценка OpenROAD, не измерение.">i</span></h2>
-    <div id="ol" class="grid" style="grid-template-columns:repeat(auto-fill,minmax(420px,1fr))"></div>
+    <h2><span data-i18n="lab.ol.title">Кремний: OpenLane, sky130</span> <span class="ii" tabindex="0" data-i18n-tip="lab.ol.tip" data-tip="Открытый ASIC-маршрут OpenLane 2 на техпроцессе SkyWater 130 нм. Мощность — оценка OpenROAD, не измерение.">i</span></h2>
+    <div id="ol" class="grid" style="grid-template-columns:repeat(auto-fill,minmax(min(420px,100%),1fr))"></div>
   </section>
 
   <section class="two">
-    <div><h2>Тесты</h2><div class="card scroll" id="tests"></div></div>
-    <div><h2>Модель = RTL <span class="ii" tabindex="0" data-tip="Каждый прогон RTL сравнивается с потактовой моделью на Python: такты должны совпасть точно.">i</span></h2><div class="card scroll" id="mvr"></div>
-      <h2 style="margin-top:18px">Непрерывная проверка</h2><div class="card" id="ci"></div></div>
+    <div><h2 data-i18n="lab.tests.title">Тесты</h2><div class="card scroll" id="tests"></div></div>
+    <div><h2><span data-i18n="lab.mvr.title">Модель = RTL</span> <span class="ii" tabindex="0" data-i18n-tip="lab.mvr.tip" data-tip="Каждый прогон RTL сравнивается с потактовой моделью на Python: такты должны совпасть точно.">i</span></h2><div class="card scroll" id="mvr"></div>
+      <h2 style="margin-top:18px" data-i18n="lab.ci.title">Непрерывная проверка</h2><div class="card" id="ci"></div></div>
   </section>
 
   <section>
-    <h2>Метрики PULSAR <span class="muted eng">benchmarks/results, история по коммитам</span></h2>
+    <h2><span data-i18n="lab.metrics.title">Метрики PULSAR</span> <span class="muted eng" data-i18n="lab.metrics.sub">benchmarks/results, история по коммитам</span></h2>
     <div class="grid" id="metrics"></div>
   </section>
 
   <section class="two">
-    <div><h2>Разработка в реальном времени</h2><div class="card feed" id="feed"></div></div>
-    <div><h2>Коммиты и решения (ADR)</h2><div class="card"><div class="tl" id="timeline"></div></div></div>
+    <div><h2 data-i18n="lab.feed.title">Разработка в реальном времени</h2><div class="card feed" id="feed"></div></div>
+    <div><h2 data-i18n="lab.timeline.title">Коммиты и решения (ADR)</h2><div class="card"><div class="tl" id="timeline"></div></div></div>
   </section>
 
   <section class="two eng">
-    <div><h2>Задачи</h2><div class="card scroll" id="jobs"></div></div>
-    <div><h2>Конвейеры</h2><div class="grid" id="pipelines" style="grid-template-columns:1fr"></div></div>
+    <div><h2 data-i18n="lab.jobs.title">Задачи</h2><div class="card scroll" id="jobs"></div></div>
+    <div><h2 data-i18n="lab.pipelines.title">Конвейеры</h2><div class="grid" id="pipelines" style="grid-template-columns:1fr"></div></div>
   </section>
 
   <section class="eng">
-    <h2>Логи <span class="muted">живой хвост</span></h2>
+    <h2><span data-i18n="lab.logs.title">Логи</span> <span class="muted" data-i18n="lab.logs.sub">живой хвост</span></h2>
     <div style="margin-bottom:8px"><select id="logsel"></select></div>
     <pre class="log" id="log">—</pre>
   </section>
 </div>
 <div id="tab-chip" hidden><div id="chip-root"></div></div>
+<div id="tab-project" hidden><div id="project-root"></div></div>
 </main>
 
 <script>
@@ -355,27 +367,44 @@ const S = {};                  // latest sections
 let lastUpdate = 0, selBuild = null, frames = {}, frameIdx = 0, playing = null, ws = null;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const fmt = (n, d = 0) => n == null ? "—" : Number(n).toLocaleString("ru-RU", {maximumFractionDigits: d});
-const ago = (t) => { if (!t) return "—"; const s = Math.max(0, Date.now() / 1000 - t);
-  return s < 90 ? `${Math.round(s)} с назад` : s < 5400 ? `${Math.round(s / 60)} мин назад` :
-    s < 172800 ? `${(s / 3600).toFixed(1)} ч назад` : new Date(t * 1000).toLocaleDateString("ru-RU"); };
-const dur = (s) => s < 120 ? `${s} с` : s < 7200 ? `${Math.round(s / 60)} мин` : `${(s / 3600).toFixed(1)} ч`;
+// i18n (see /static/i18n.js): every visible string goes through t() / tp(); numbers, dates
+// and durations follow the language
+const I = PULSAR_I18N, t = I.t, tp = I.tp, fmt = I.fmt, ago = I.ago, dur = I.dur;
+// t() for ids that come from data (Vivado commands, nextpnr stages, ...): ids the dictionary
+// knows are translated, any other one is shown as the server sent it
+const KNOWN = new Set(Object.entries({
+  "lab.viv.st.": ["synth_design", "opt_design", "place_design", "phys_opt_design", "route_design", "write_checkpoint",
+    "report_timing_summary", "write_bitstream"],
+  "lab.stage.": ["start", "pack", "place", "refine", "route", "routed", "done", "error"],
+  "lab.kinds.": ["build", "test", "bench", "other"], "lab.kind.": ["build", "test", "bench", "other"],
+  "lab.xsim.ph.": ["start", "ip", "xvlog", "xelab", "sim", "done"],
+  "lab.ol.ph.": ["synthesis", "floorplan", "place", "cts", "route", "signoff"],
+  "lab.olp.": ["overflow", "violations"],
+}).flatMap(([p, ids]) => ids.map((x) => p + x)));
+const tk = (key, fallback) => KNOWN.has(key) ? t(key) : fallback;
+const pct = (u, a, d) => I.fmtFixed(100 * u / a, d);
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const chip = (cls, icon, label) => `<span class="chip ${cls}"><b>${icon}</b>${esc(label)}</span>`;
 const STATUS = {
-  passed: ["good", "✓", "прошло"], failed: ["crit", "✕", "упало"], running: ["run", "●", "идёт"],
-  none: ["", "–", "нет данных"], done: ["good", "✓", "готово"], error: ["crit", "✕", "ошибка"],
-  interrupted: ["serious", "!", "прервана"],
+  passed: ["good", "✓"], failed: ["crit", "✕"], running: ["run", "●"], none: ["", "–"],
+  done: ["good", "✓"], error: ["crit", "✕"], interrupted: ["serious", "!"],
 };
-const st = (k, label) => { const [c, i, l] = STATUS[k] || ["", "?", k]; return chip(c, i, label || l); };
-// honesty mark: estimate / simulation / prediction, as an (i) badge with the full wording on hover
+const st = (k, label) => { const [c, i] = STATUS[k] || ["", "?"]; return chip(c, i, label || (STATUS[k] ? t("lab.st." + k) : k)); };
+// honesty mark: estimate / simulation / prediction / measurement, as an (i) badge with the full wording on hover
 const ii = (tip) => `<span class="ii" tabindex="0" data-tip="${esc(tip)}">i</span>`;
+// notes of the benchmark metric names (benchmarks write them in English) that have a translation
+const NOTES = {"ideal memory": "ideal_memory", "optimistic estimate": "optimistic_estimate"};
 // "name (note)" -> name + (i) badge carrying the note
 function lbl(text) {
   const m = /^(.*?)\s*\(([^()]*)\)\s*$/.exec(String(text ?? ""));
   if (!m) return esc(text);
-  const note = m[2], tip = /оценк|estimate/i.test(note) ? `Оценка, не измерение: ${note}` : /predict|предсказ|model|модел/i.test(note) ? `Предсказание модели: ${note}` : note;
-  return `${esc(m[1])}${ii(tip)}`;
+  const raw = m[2].trim();
+  const kind = /оценк|estimate/i.test(raw) ? "estimate" : /predict|предсказ|model|модел/i.test(raw) ? "prediction"
+    : /simulat|симуляц/i.test(raw) ? "simulation" : /measur|измер/i.test(raw) ? "measurement" : null;
+  // the note alone is the kind ("estimate", "оценка", "simulated", ...): the kind's sentence is enough
+  const bare = /^(оценка|estimate[ds]?|предсказание|predict(ed|ion)|симуляция|simulat(ed|ion)|измерение|measure(d|ment))$/i.test(raw);
+  const note = NOTES[raw.toLowerCase()] ? t("lab.note." + NOTES[raw.toLowerCase()]) : raw;
+  return `${esc(m[1])}${ii(kind ? t(bare ? `lab.ii.${kind}_only` : `lab.ii.${kind}`, {note}) : note)}`;
 }
 // friendly name of a test suite path (engineer mode shows the path)
 function suiteName(path) {
@@ -390,7 +419,7 @@ const base = (p) => String(p ?? "").split("/").pop();
 function lineChart(el, series, o = {}) {
   const W = 560, H = o.h || 200, L = 56, R = 12, T = 10, B = 30;
   const pts = series.flatMap((s) => s.points);
-  if (!pts.length) { el.innerHTML = `<div class="sub">нет данных</div>`; return; }
+  if (!pts.length) { el.innerHTML = `<div class="sub">${t("lab.chart.no_data")}</div>`; return; }
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs) || 1;
   const lg = o.logY && Math.min(...ys) > 0;
@@ -446,7 +475,7 @@ function lineChart(el, series, o = {}) {
 
 function barChart(el, bars, o = {}) {        // bars: [{label, value, color, tip}]
   const W = 560, H = o.h || 160, L = 40, R = 8, T = 8, B = 28;
-  if (!bars.length) { el.innerHTML = `<div class="sub">нет данных</div>`; return; }
+  if (!bars.length) { el.innerHTML = `<div class="sub">${t("lab.chart.no_data")}</div>`; return; }
   const m = Math.max(...bars.map((b) => b.value), 1), bw = (W - L - R) / bars.length;
   let g = `<line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="var(--axis)"/>`;
   for (let k = 0; k <= 2; k++) {
@@ -472,23 +501,22 @@ function barChart(el, bars, o = {}) {        // bars: [{label, value, color, tip
 
 // ------------------------------------------------------------------ renderers
 function renderTiles() {
-  const m = S.machine || {}, j = S.jobs || [], ci = S.ci || {}, t = (S.tests || [])[0], mv = S.model_vs_rtl || [];
+  const m = S.machine || {}, j = S.jobs || [], ci = S.ci || {}, ts = (S.tests || [])[0], mv = S.model_vs_rtl || [];
   const memUsed = m.mem_total ? 1 - m.mem_avail / m.mem_total : 0;
   const kinds = {}; j.filter((x) => !x.child).forEach((x) => kinds[x.kind] = (kinds[x.kind] || 0) + 1);
-  const KN = {build: "сборки", test: "тесты", bench: "бенчмарки", other: "прочее"};
   const eq = mv.reduce((a, r) => a + (r.equal || 0), 0), wm = mv.reduce((a, r) => a + (r.with_model || 0), 0);
   $("tiles").innerHTML = `
-  <div class="card"><h3>Модель = RTL</h3><div class="big">${eq}<span class="muted">/${wm}</span></div>
-    <div class="sub">прогонов RTL совпали с моделью до такта</div></div>
-  <div class="card"><h3>Тесты</h3>${t ? `<div class="big">${t.passed}<span class="muted">/${t.tests}</span></div>
-    <div class="sub">${t.failed + t.errors ? chip("crit", "✕", `${t.failed + t.errors} упало`) : chip("good", "✓", "без ошибок")} · ${ago(t.mtime)}</div>` : `<div class="sub">ещё не запускались</div>`}</div>
-  <div class="card"><h3>Проверка проекта</h3><div style="margin:6px 0 4px">${st(ci.state || "none")}</div>
-    <div class="sub">${ci.failed_step ? "упал шаг <b>" + esc(ci.failed_step) + "</b> · " : ""}${ago(ci.mtime)}</div></div>
-  <div class="card eng"><h3>Машина</h3><div class="big">${fmt(m.mem_avail)} <span class="sub">МБ свободно из ${fmt(m.mem_total)}</span></div>
+  <div class="card"><h3>${t("lab.mvr.title")}</h3><div class="big">${fmt(eq)}<span class="muted">/${fmt(wm)}</span></div>
+    <div class="sub">${t("lab.tile.mvr_sub")}</div></div>
+  <div class="card"><h3>${t("lab.tests.title")}</h3>${ts ? `<div class="big">${fmt(ts.passed)}<span class="muted">/${fmt(ts.tests)}</span></div>
+    <div class="sub">${ts.failed + ts.errors ? chip("crit", "✕", t("lab.tile.n_failed", {n: fmt(ts.failed + ts.errors)})) : chip("good", "✓", t("lab.tile.no_failures"))} · ${ago(ts.mtime)}</div>` : `<div class="sub">${t("lab.tile.not_run")}</div>`}</div>
+  <div class="card"><h3>${t("lab.tile.ci")}</h3><div style="margin:6px 0 4px">${st(ci.state || "none")}</div>
+    <div class="sub">${ci.failed_step ? t("lab.tile.failed_step") + " <b>" + esc(ci.failed_step) + "</b> · " : ""}${ago(ci.mtime)}</div></div>
+  <div class="card eng"><h3>${t("lab.tile.machine")}</h3><div class="big">${fmt(m.mem_avail)} <span class="sub">${t("lab.tile.mem", {total: fmt(m.mem_total)})}</span></div>
     <div class="bar"><i style="width:${(100 * memUsed).toFixed(0)}%;background:${memUsed > .85 ? "var(--crit)" : "var(--accent)"}"></i></div>
-    <div class="sub">нагрузка ${(m.load || []).join(" / ")} на ${m.cpus} потоков · swap свободно ${fmt(m.swap_free)} МБ</div></div>
-  <div class="card eng"><h3>Задачи проекта</h3><div class="big">${j.filter((x) => !x.child).length}</div>
-    <div class="sub">${Object.entries(kinds).map(([k, v]) => `${KN[k] || k}: ${v}`).join(" · ") || "ничего не запущено"}</div></div>`;
+    <div class="sub">${t("lab.tile.load", {load: (m.load || []).map((x) => fmt(x, 2)).join(" / "), cpus: fmt(m.cpus), swap: fmt(m.swap_free)})}</div></div>
+  <div class="card eng"><h3>${t("lab.tile.jobs")}</h3><div class="big">${fmt(j.filter((x) => !x.child).length)}</div>
+    <div class="sub">${Object.entries(kinds).map(([k, v]) => `${tk("lab.kinds." + k, k)}: ${fmt(v)}`).join(" · ") || t("lab.tile.nothing_running")}</div></div>`;
 }
 
 function xsimState(x) {
@@ -510,7 +538,6 @@ function buildState(b) {
   if (n?.stage === "done") return "done";
   return "interrupted";
 }
-const STAGES = {start: "старт", pack: "упаковка", place: "размещение", refine: "доводка SA", route: "трассировка", routed: "разведено", done: "готово", error: "ошибка"};
 
 function renderBuilds() {
   const bs = S.builds || [];
@@ -520,54 +547,59 @@ function renderBuilds() {
     const worst = fm.length ? fm.reduce((a, c) => c.mhz / c.target < a.mhz / a.target ? c : a) : null;
     const stale = s === "interrupted" && Date.now() / 1000 - b.mtime > 6 * 3600;   // old aborted runs: engineer mode only
     return `<button class="${stale ? "eng" : ""}" aria-pressed="${b.dir === selBuild}" data-dir="${esc(b.dir)}"><div><b>${esc(b.name)}</b> ${st(s)}</div>
-      <div class="sub">${b.xsim && !b.vivado ? "XSIM · " + esc(b.xsim.phase) : b.vivado ? "Vivado · " + esc(vivStage(b.vivado)) + vivWns(b.vivado) : esc(STAGES[b.nextpnr?.stage] || (b.yosys ? "синтез" : "—"))}${worst ? ` · ${fmt(worst.mhz, 1)}/${fmt(worst.target)} МГц` : ""} · ${ago(b.mtime)}</div></button>`;
-  }).join("") || `<div class="sub">нет сборок в build/fpga</div>`;
+      <div class="sub">${b.xsim && !b.vivado ? "XSIM · " + esc(xsimPhase(b.xsim)) : b.vivado ? "Vivado · " + esc(vivStage(b.vivado)) + vivWns(b.vivado) : esc(b.nextpnr?.stage ? tk("lab.stage." + b.nextpnr.stage, b.nextpnr.stage) : b.yosys ? t("lab.stage.synth") : "—")}${worst ? ` · ${fmt(worst.mhz, 1)}/${t("lab.u.mhz", {n: fmt(worst.target)})}` : ""} · ${ago(b.mtime)}</div></button>`;
+  }).join("") || `<div class="sub">${t("lab.builds.none")}</div>`;
   $("builds").querySelectorAll("button").forEach((x) => x.onclick = () => { selBuild = x.dataset.dir; frames = {}; renderBuilds(); });
   renderBuild(bs.find((b) => b.dir === selBuild));
 }
 
+// stage label by its Vivado command (language-neutral), else the server's label
+const vivLabel = (x) => tk("lab.viv.st." + x.cmd, x.label);
+// XSIM phase by its language-neutral key, else the server's text
+const xsimPhase = (x) => x.phase_key ? tk("lab.xsim.ph." + x.phase_key, x.phase) : x.phase;
 function vivStage(v) {
   const r = v.stages?.find((x) => x.cmd === v.running) || v.stages?.[v.stages.length - 1];
-  return r ? r.label + (v.running ? " (идёт)" : "") : "старт";
+  return r ? vivLabel(r) + (v.running ? ` (${t("lab.st.running")})` : "") : t("lab.stage.start");
 }
 function vivWns(v) {
-  const t = v.timing_report?.wns != null ? v.timing_report : v.timing?.[v.timing.length - 1];
-  return t ? ` · WNS ${fmt(t.wns, 3)} нс` : "";
+  const tm = v.timing_report?.wns != null ? v.timing_report : v.timing?.[v.timing.length - 1];
+  return tm ? ` · WNS ${t("lab.u.ns", {n: fmt(tm.wns, 3)})}` : "";
 }
 function renderVivado(b, el) {
   const v = b.vivado, util = Object.entries(v.utilization || {}), tr = v.timing_report || {}, cp = tr.critical_path;
-  const rec = v.record || {}, t0 = rec.start, dur = (rec.end || (rec.state === "running" ? Date.now() / 1000 : null)) - t0;
+  const rec = v.record || {}, t0 = rec.start, elapsed = (rec.end || (rec.state === "running" ? Date.now() / 1000 : null)) - t0;
   el.innerHTML = `<div class="two">
-    <div class="card"><h3>Сборка для AWS F2 · Vivado <span class="eng">(${esc(rec.config || b.name)})</span></h3>
+    <div class="card"><h3>${t("lab.viv.title")} <span class="eng">(${esc(rec.config || b.name)})</span></h3>
       ${(v.stages || []).map((x) => `<div class="sub" style="display:flex;justify-content:space-between;gap:8px">
-        <span>${esc(x.label)} <span class="mono eng">${esc(x.cmd)}</span></span>
-        <span>${x.done ? chip("good", "✓", x.elapsed_s != null ? dur_(x.elapsed_s) : "готово") : (x.cmd === v.running ? chip("warn", "●", "идёт") : "—")}${x.peak_mb ? ` · ${fmt(x.peak_mb / 1024, 1)} ГБ` : ""}</span></div>`).join("") || `<div class="sub">ещё не началось</div>`}
-      ${t0 ? `<div class="sub" style="margin-top:6px">сборка идёт ${dur_(dur)} · критических предупреждений ${fmt(v.critical_warnings)}</div>` : ""}
+        <span>${esc(vivLabel(x))} <span class="mono eng">${esc(x.cmd)}</span></span>
+        <span>${x.done ? chip("good", "✓", x.elapsed_s != null ? dur_(x.elapsed_s) : t("lab.st.done")) : (x.cmd === v.running ? chip("warn", "●", t("lab.st.running")) : "—")}${x.peak_mb ? ` · ${t("lab.u.gb", {n: fmt(x.peak_mb / 1024, 1)})}` : ""}</span></div>`).join("") || `<div class="sub">${t("lab.viv.not_started")}</div>`}
+      ${t0 ? `<div class="sub" style="margin-top:6px">${t("lab.viv.elapsed", {dur: dur_(elapsed), n: fmt(v.critical_warnings)})}</div>` : ""}
       ${(v.errors || []).map((e) => `<div class="err mono">${esc(e)}</div>`).join("")}
-      <h3 style="margin-top:10px">Ресурсы (report_utilization)</h3>
-      ${util.map(([k, [u, a]]) => `<div class="sub" style="display:flex;justify-content:space-between"><span>${esc(k)}</span><span>${fmt(u)} / ${fmt(a)} (${(100 * u / a).toFixed(1)} %)</span></div>
-        <div class="bar"><i style="width:${Math.min(100, 100 * u / a)}%"></i></div>`).join("") || `<div class="sub">после размещения</div>`}</div>
-    <div class="card"><h3>Тайминг по ходу сборки: WNS / WHS, нс (250 МГц = 4 нс)</h3><div id="ch-viv-wns"></div>
-      <h3 style="margin-top:8px">Трассировка: узлов с перекрытиями по итерациям</h3><div id="ch-viv-ovl"></div>
-      <h3 style="margin-top:8px">Критический путь</h3><pre class="log" style="max-height:200px">${cp ? esc(`slack ${fmt(cp.slack_ns, 3)} нс (${cp.met ? "MET" : "VIOLATED"}), ${cp.levels} уровней логики\n${cp.from} → ${cp.to}\nблоки: ${cp.from_block || "?"} → ${cp.to_block || "?"}\nзадержка ${fmt(cp.delay_ns, 3)} нс: логика ${fmt(cp.logic_ns, 3)} + трассы ${fmt(cp.route_ns, 3)}`) : "после отчёта по таймингу"}</pre>
-      ${tr.wns != null ? `<div class="sub">итог: WNS ${fmt(tr.wns, 3)} · TNS ${fmt(tr.tns, 3)} · WHS ${fmt(tr.whs, 3)} · THS ${fmt(tr.ths, 3)} нс</div>` : ""}
+      <h3 style="margin-top:10px">${t("lab.viv.util")}</h3>
+      ${util.map(([k, [u, a]]) => `<div class="sub" style="display:flex;justify-content:space-between"><span>${esc(k)}</span><span>${fmt(u)} / ${fmt(a)} (${pct(u, a, 1)} %)</span></div>
+        <div class="bar"><i style="width:${Math.min(100, 100 * u / a)}%"></i></div>`).join("") || `<div class="sub">${t("lab.viv.after_place")}</div>`}</div>
+    <div class="card"><h3>${t("lab.viv.timing")}</h3><div id="ch-viv-wns"></div>
+      <h3 style="margin-top:8px">${t("lab.viv.overlaps")}</h3><div id="ch-viv-ovl"></div>
+      <h3 style="margin-top:8px">${t("lab.viv.crit")}</h3><pre class="log" style="max-height:200px">${cp ? esc(t("lab.viv.crit_text", {slack: fmt(cp.slack_ns, 3), met: cp.met ? "MET" : "VIOLATED", levels: fmt(cp.levels),
+        from: cp.from, to: cp.to, fb: cp.from_block || "?", tb: cp.to_block || "?", delay: fmt(cp.delay_ns, 3), logic: fmt(cp.logic_ns, 3), route: fmt(cp.route_ns, 3)})) : t("lab.viv.after_timing")}</pre>
+      ${tr.wns != null ? `<div class="sub">${t("lab.viv.final", {wns: fmt(tr.wns, 3), tns: fmt(tr.tns, 3), whs: fmt(tr.whs, 3), ths: fmt(tr.ths, 3)})}</div>` : ""}
       <h3 style="margin-top:8px" class="eng">AWS</h3><pre class="log eng" style="max-height:120px">${esc((v.aws || []).slice(-8).map((a) => a[0] + "  " + a[1]).join("\n") || "—")}</pre></div>
   </div>`;
   const tm = v.timing || [];
   lineChart($("ch-viv-wns"), [
-    {name: "WNS (setup)", color: css("--s1"), points: tm.map((x, i) => [i, x.wns, esc(x.phase)])},
-    {name: "WHS (hold)", color: css("--s2"), points: tm.filter((x) => x.whs != null).map((x) => [tm.indexOf(x), x.whs, esc(x.phase)])}],
-    {xLabel: "отчёт по порядку", h: 170, xticks: Math.min(5, Math.max(1, tm.length - 1))});
-  lineChart($("ch-viv-ovl"), [{name: "узлов с перекрытиями", color: css("--s2"), points: (v.route_overlaps || []).map((n, i) => [i + 1, Math.max(1, n)])}],
-    {logY: true, xLabel: "итерация", h: 150, xticks: Math.min(5, Math.max(1, (v.route_overlaps || []).length - 1))});
+    {name: t("lab.viv.wns_setup"), color: css("--s1"), points: tm.map((x, i) => [i, x.wns, esc(x.phase)])},
+    {name: t("lab.viv.whs_hold"), color: css("--s2"), points: tm.filter((x) => x.whs != null).map((x) => [tm.indexOf(x), x.whs, esc(x.phase)])}],
+    {xLabel: t("lab.viv.report_n"), h: 170, xticks: Math.min(5, Math.max(1, tm.length - 1))});
+  lineChart($("ch-viv-ovl"), [{name: t("lab.viv.ovl_nodes"), color: css("--s2"), points: (v.route_overlaps || []).map((n, i) => [i + 1, Math.max(1, n)])}],
+    {logY: true, xLabel: t("lab.chart.iteration"), h: 150, xticks: Math.min(5, Math.max(1, (v.route_overlaps || []).length - 1))});
 }
 
 function xsimCard(b) {
-  const x = b.xsim, r = x.record || {}, dur = (r.end || (r.state === "running" ? Date.now() / 1000 : null)) - r.start;
+  const x = b.xsim, r = x.record || {}, elapsed = (r.end || (r.state === "running" ? Date.now() / 1000 : null)) - r.start;
   const last = x.marks[x.marks.length - 1];
-  return `<div class="card" style="margin-bottom:14px"><h3 style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">Симуляция с настоящим контроллером DDR4 AWS ${ii("XSIM: вся CL в тестбенче AWS HDK с зашифрованным контроллером sh_ddr и моделью модуля RDIMM 64 ГБ. Это симуляция, не железо.")} ${st(xsimState(x))}</h3>
-    <div class="sub">${esc(x.phase)}${r.start ? ` · ${dur_(dur)}` : ""}${last ? ` · ${esc(last.text)} <span class="eng">(${fmt(last.t_us, 1)} мкс модельного времени)</span>` : ""}</div>
-    ${x.cycles.length ? `<div style="margin-top:8px"><span class="big">${x.cycles.map((c) => fmt(c)).join(" · ")}</span> <span class="sub">тактов на прогон</span></div>` : ""}
+  return `<div class="card" style="margin-bottom:14px"><h3 style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${t("lab.xsim.title")} ${ii(t("lab.xsim.tip"))} ${st(xsimState(x))}</h3>
+    <div class="sub">${esc(xsimPhase(x))}${r.start ? ` · ${dur_(elapsed)}` : ""}${last ? ` · ${esc(last.text)} <span class="eng">${esc(t("lab.xsim.sim_time", {t: t("lab.u.us", {n: fmt(last.t_us, 1)})}))}</span>` : ""}</div>
+    ${x.cycles.length ? `<div style="margin-top:8px"><span class="big">${x.cycles.map((c) => fmt(c)).join(" · ")}</span> <span class="sub">${t("lab.xsim.cycles_per_run")}</span></div>` : ""}
     <div class="eng">${(r.summary || []).map((l) => `<div class="sub mono">${esc(l)}</div>`).join("")}</div>
     ${x.errors.map((e) => `<div class="err mono">${esc(e)}</div>`).join("")}</div>`;
 }
@@ -581,50 +613,50 @@ function renderBuild(b) {
   const util = Object.entries(b.report?.utilization || n.utilization || {}).filter(([k]) => /LUT|FF|CARRY|RAMB|DSP|SERDES|IDELAY|BUFG|PLL/.test(k));
   const fm = n.fmax_post?.length ? n.fmax_post : n.fmax_pre || [];
   el.innerHTML = `<div class="two">
-    <div class="card"><h3>Частоты ${n.fmax_post?.length ? ii("После трассировки (nextpnr)") : ii("Оценка до трассировки, не итог")}</h3>
-      ${fm.map((c) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0"><span><span class="noeng">${esc(c.clock.replace(/[$\\].*$/, "").replace(/_/g, " ").replace(/\bi\b$/, "").trim() || "такт")}</span><span class="mono eng">${esc(c.clock)}</span></span>
-        <span>${fmt(c.mhz, 1)} / ${fmt(c.target)} МГц ${c.pass ? chip("good", "✓", "PASS") : chip("crit", "✕", "FAIL")}</span></div>`).join("") || `<div class="sub">ещё нет</div>`}
-      <h3 style="margin-top:10px">Ресурсы</h3>
-      ${util.map(([k, [u, a]]) => `<div class="sub" style="display:flex;justify-content:space-between"><span>${esc(resName(k))}</span><span>${fmt(u)} / ${fmt(a)} (${(100 * u / a).toFixed(0)} %)</span></div>
-        <div class="bar"><i style="width:${Math.min(100, 100 * u / a)}%"></i></div>`).join("") || `<div class="sub">ещё нет</div>`}
-      ${b.stat ? `<div class="sub" style="margin-top:6px">Yosys: ${fmt(b.stat.cells)} ячеек · предупреждений ${fmt(b.yosys?.warnings)}</div>` : ""}
+    <div class="card"><h3>${t("lab.np.fmax")} ${n.fmax_post?.length ? ii(t("lab.np.fmax_post")) : ii(t("lab.np.fmax_pre"))}</h3>
+      ${fm.map((c) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0"><span><span class="noeng">${esc(c.clock.replace(/[$\\].*$/, "").replace(/_/g, " ").replace(/\bi\b$/, "").trim() || t("lab.np.clock"))}</span><span class="mono eng">${esc(c.clock)}</span></span>
+        <span>${fmt(c.mhz, 1)} / ${t("lab.u.mhz", {n: fmt(c.target)})} ${c.pass ? chip("good", "✓", "PASS") : chip("crit", "✕", "FAIL")}</span></div>`).join("") || `<div class="sub">${t("lab.np.none_yet")}</div>`}
+      <h3 style="margin-top:10px">${t("lab.np.util")}</h3>
+      ${util.map(([k, [u, a]]) => `<div class="sub" style="display:flex;justify-content:space-between"><span>${esc(resName(k))}</span><span>${fmt(u)} / ${fmt(a)} (${pct(u, a, 0)} %)</span></div>
+        <div class="bar"><i style="width:${Math.min(100, 100 * u / a)}%"></i></div>`).join("") || `<div class="sub">${t("lab.np.none_yet")}</div>`}
+      ${b.stat ? `<div class="sub" style="margin-top:6px">${tp("lab.np.yosys", b.stat.cells, {w: fmt(b.yosys?.warnings)})}</div>` : ""}
       ${(n.errors || []).map((e) => `<div class="err mono">${esc(e)}</div>`).join("")}</div>
-    <div class="card"><h3>Трассировка: перегруженные провода по итерациям</h3><div id="ch-router"></div>
-      <h3 style="margin-top:8px">Размещение HeAP: длина проводов по итерациям</h3><div id="ch-heap"></div></div>
+    <div class="card"><h3>${t("lab.np.router")}</h3><div id="ch-router"></div>
+      <h3 style="margin-top:8px">${t("lab.np.heap")}</h3><div id="ch-heap"></div></div>
   </div>
   <div class="two" style="margin-top:12px">
-    <div class="card"><h3>Гистограмма slack (пс)</h3><div id="ch-slack"></div>
-      <div class="eng"><h3 style="margin-top:8px">Критический путь</h3><pre class="log" style="max-height:220px">${esc((b.report?.critical_paths?.[0] ? critText(b.report.critical_paths[0]) : (n.critical_path || []).join("\n")) || "—")}</pre></div></div>
-    <div class="card"><h3>Кристалл: размещение и загрузка трассировки</h3><div id="die"></div></div>
+    <div class="card"><h3>${t("lab.np.slack_hist")}</h3><div id="ch-slack"></div>
+      <div class="eng"><h3 style="margin-top:8px">${t("lab.viv.crit")}</h3><pre class="log" style="max-height:220px">${esc((b.report?.critical_paths?.[0] ? critText(b.report.critical_paths[0]) : (n.critical_path || []).join("\n")) || "—")}</pre></div></div>
+    <div class="card"><h3>${t("lab.np.die")}</h3><div id="die"></div></div>
   </div>`;
-  lineChart($("ch-router"), [{name: "перегружено проводов", color: css("--s2"), points: (n.router || []).map((r) => [r[0], r[2], `${fmt(r[1])} проводов`])}],
-    {logY: true, xLabel: "итерация", h: 170, xticks: Math.min(5, Math.max(1, (n.router || []).length - 1))});
+  lineChart($("ch-router"), [{name: t("lab.np.congested"), color: css("--s2"), points: (n.router || []).map((r) => [r[0], r[2], tp("lab.np.wires", r[1])])}],
+    {logY: true, xLabel: t("lab.chart.iteration"), h: 170, xticks: Math.min(5, Math.max(1, (n.router || []).length - 1))});
   lineChart($("ch-heap"), [
-    {name: "решение", color: css("--s1"), points: (n.heap || []).map((r) => [r[0], r[1]])},
-    {name: "после растяжения", color: css("--s2"), points: (n.heap || []).map((r) => [r[0], r[2]])},
-    {name: "легализовано", color: css("--s3"), points: (n.heap || []).map((r) => [r[0], r[3]])}],
-    {xLabel: "итерация", h: 170, xticks: Math.min(5, Math.max(1, (n.heap || []).length - 1))});
+    {name: t("lab.np.heap_solution"), color: css("--s1"), points: (n.heap || []).map((r) => [r[0], r[1]])},
+    {name: t("lab.np.heap_spread"), color: css("--s2"), points: (n.heap || []).map((r) => [r[0], r[2]])},
+    {name: t("lab.np.heap_legal"), color: css("--s3"), points: (n.heap || []).map((r) => [r[0], r[3]])}],
+    {xLabel: t("lab.chart.iteration"), h: 170, xticks: Math.min(5, Math.max(1, (n.heap || []).length - 1))});
   barChart($("ch-slack"), (n.slack_hist || []).map((s) => ({label: fmt(s[0]), value: s[2], color: s[0] < 0 ? css("--crit") : css("--s1"),
-    tip: `slack ${fmt(s[0])} … ${fmt(s[1])} пс: <b>${s[2]}</b> ${s[2] ? "(≥ " + "1 строка" + ")" : ""}`})), {xLabel: "slack, пс (масштаб — длина строки в логе)"});
+    tip: `${esc(t("lab.np.slack_bin", {a: fmt(s[0]), b: fmt(s[1])}))}: <b>${fmt(s[2])}</b> ${s[2] ? esc(t("lab.np.slack_min_line")) : ""}`})), {xLabel: t("lab.np.slack_x")});
   renderDie(b);
 }
 const RES = {SLICE_LUTX: "LUT", SLICE_FFX: "FF", CARRY4: "CARRY4", RAMB36E1_RAMB36E1: "BRAM36",
   RAMB18E1_RAMB18E1: "BRAM18", DSP48E1_DSP48E1: "DSP48E1", BUFGCTRL: "BUFG", PLLE2_ADV_PLLE2_ADV: "PLL"};
 const resName = (k) => RES[k] || k.replace(/^(\w+?)_\1$/, "$1");
 function critText(p) {
-  return `${p.from || ""} → ${p.to || ""}: ${fmt(p.delay_ns, 3)} нс\n` +
-    p.steps.map((s) => `${(s.type || "").padEnd(8)} ${String(fmt(s.delay, 3)).padStart(7)} нс  ${s.net || ""}${s.to ? "  → " + s.to : ""}`).join("\n");
+  return `${p.from || ""} → ${p.to || ""}: ${t("lab.u.ns", {n: fmt(p.delay_ns, 3)})}\n` +
+    p.steps.map((s) => `${(s.type || "").padEnd(8)} ${t("lab.u.ns", {n: String(fmt(s.delay, 3)).padStart(7)})}  ${s.net || ""}${s.to ? "  → " + s.to : ""}`).join("\n");
 }
 
 async function renderDie(b) {
   const el = $("die");
   const names = b.frames || [];
-  if (!names.length) { el.innerHTML = `<div class="sub">нет снимков: FASM появляется после трассировки; снимки размещения — сборка с SNAPSHOTS=1</div>`; return; }
+  if (!names.length) { el.innerHTML = `<div class="sub">${t("lab.die.no_frames")}</div>`; return; }
   el.innerHTML = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
-    <button class="chip" id="play">▶ анимация</button><input type="range" id="fslider" min="0" max="${names.length - 1}" value="${Math.min(frameIdx, names.length - 1)}" style="flex:1;min-width:120px">
+    <button class="chip" id="play">${t("lab.die.play")}</button><input type="range" id="fslider" min="0" max="${names.length - 1}" value="${Math.min(frameIdx, names.length - 1)}" style="flex:1;min-width:120px">
     <span class="sub eng" id="fname"></span></div>
-    <div class="legend"><span><i style="background:var(--s1)"></i>логика</span><span><i style="background:var(--s2)"></i>DSP</span><span><i style="background:var(--s3)"></i>BRAM</span><span><i style="background:var(--s4)"></i>ввод-вывод</span><span><i style="background:var(--seq3)"></i>трассировка (чем темнее, тем плотнее)</span></div>
-    <canvas id="diec" width="900" height="900" aria-label="карта кристалла"></canvas><div class="sub eng" id="dieinfo"></div>`;
+    <div class="legend"><span><i style="background:var(--s1)"></i>${t("lab.die.logic")}</span><span><i style="background:var(--s2)"></i>DSP</span><span><i style="background:var(--s3)"></i>BRAM</span><span><i style="background:var(--s4)"></i>${t("lab.die.io")}</span><span><i style="background:var(--seq3)"></i>${t("lab.die.route")}</span></div>
+    <canvas id="diec" width="900" height="900" aria-label="${esc(t("lab.die.aria"))}"></canvas><div class="sub eng" id="dieinfo"></div>`;
   const show = async (i) => {
     frameIdx = i; $("fslider").value = i; $("fname").textContent = names[i];
     const key = b.dir + "|" + names[i];
@@ -633,8 +665,8 @@ async function renderDie(b) {
   };
   $("fslider").oninput = (e) => show(+e.target.value);
   $("play").onclick = () => {
-    if (playing) { clearInterval(playing); playing = null; $("play").textContent = "▶ анимация"; return; }
-    $("play").textContent = "■ стоп";
+    if (playing) { clearInterval(playing); playing = null; $("play").textContent = t("lab.die.play"); return; }
+    $("play").textContent = t("lab.die.stop");
     playing = setInterval(() => show((frameIdx + 1) % names.length), 1200);
   };
   show(Math.min(frameIdx, names.length - 1));
@@ -657,44 +689,44 @@ function drawDie(f) {
     for (const [x, y] of hl) ctx.fillRect(x * sx - sx * .1, H - (y + 1) * sy - sy * .1, sx * 1.2, sy * 1.2);
   }
   const cnt = (a) => (a || []).length;
-  $("dieinfo").innerHTML = esc(`${f.grid === "tile" ? "плитки (FASM, после трассировки)" : "сайты (снимок nextpnr)"}: логика ${cnt(f.logic)}, DSP ${cnt(f.dsp)}, BRAM ${cnt(f.bram)}, IO ${cnt(f.io)}, плиток трассировки ${cnt(f.route)} (макс. ${rmax} PIP)`) +
-    (highlightBlock ? `<br><b>подсвечено: ${esc(highlightBlock)}</b> — ${hl ? `${hl.length} ${f.grid === "tile" ? "плиток (трассировка цепей с именем блока; цепи, переименованные синтезом, не учтены)" : "сайтов (размещённые ячейки блока)"}` : "в этом кадре блок не найден"} <a href="#" id="hl-off">снять</a>` : "");
+  $("dieinfo").innerHTML = esc(t("lab.die.info", {grid: t(f.grid === "tile" ? "lab.die.grid_tile" : "lab.die.grid_site"), logic: fmt(cnt(f.logic)),
+    dsp: fmt(cnt(f.dsp)), bram: fmt(cnt(f.bram)), io: fmt(cnt(f.io)), route: fmt(cnt(f.route)), max: fmt(rmax)})) +
+    (highlightBlock ? `<br><b>${esc(t("lab.die.hl", {block: highlightBlock}))}</b> — ${esc(hl ? t(f.grid === "tile" ? "lab.die.hl_tiles" : "lab.die.hl_sites", {n: fmt(hl.length)}) : t("lab.die.hl_none"))} <a href="#" id="hl-off">${t("lab.die.hl_off")}</a>` : "");
   const off = $("hl-off"); if (off) off.onclick = (ev) => { ev.preventDefault(); highlightBlock = null; drawDie(f); };
 }
 
 function renderJobs() {
   const j = S.jobs || [];
-  const KN = {build: "сборка", test: "тест", bench: "бенчмарк", other: "прочее"};
-  $("jobs").innerHTML = j.length ? `<table><tr><th>что</th><th class="num">CPU %</th><th class="num">RAM МБ</th><th class="num">идёт</th><th>команда</th></tr>${
-    j.map((x) => `<tr><td>${x.child ? "↳ " : ""}${KN[x.kind]}</td><td class="num">${x.cpu ?? "…"}</td><td class="num">${fmt(x.rss_mb)}</td><td class="num">${dur(x.elapsed_s)}</td><td class="mono" style="word-break:break-all">${esc(x.cmd)}</td></tr>`).join("")}</table>` : `<div class="sub">ничего не запущено</div>`;
+  $("jobs").innerHTML = j.length ? `<table><tr><th>${t("lab.jobs.what")}</th><th class="num">${t("lab.jobs.cpu")}</th><th class="num">${t("lab.jobs.ram")}</th><th class="num">${t("lab.jobs.elapsed")}</th><th>${t("lab.jobs.cmd")}</th></tr>${
+    j.map((x) => `<tr><td>${x.child ? "↳ " : ""}${esc(tk("lab.kind." + x.kind, x.kind))}</td><td class="num">${x.cpu == null ? "…" : fmt(x.cpu, 1)}</td><td class="num">${fmt(x.rss_mb)}</td><td class="num">${dur(x.elapsed_s)}</td><td class="mono" style="word-break:break-all">${esc(x.cmd)}</td></tr>`).join("")}</table>` : `<div class="sub">${t("lab.tile.nothing_running")}</div>`;
   const p = S.pipelines || [];
-  $("pipelines").innerHTML = p.map((x) => `<div class="card"><h3>${esc(x.name)} <span class="muted">· ${ago(x.mtime)}</span></h3><pre class="log" style="max-height:160px">${esc(x.lines.join("\n"))}</pre></div>`).join("") || `<div class="sub">нет build/*.status</div>`;
+  $("pipelines").innerHTML = p.map((x) => `<div class="card"><h3>${esc(x.name)} <span class="muted">· ${ago(x.mtime)}</span></h3><pre class="log" style="max-height:160px">${esc(x.lines.join("\n"))}</pre></div>`).join("") || `<div class="sub">${t("lab.pipelines.none")}</div>`;
 }
 
 let curLog = null;
 function renderLogs() {
   const sel = $("logsel"), logs = S.logs || [];
   const keep = curLog || logs[0]?.path;
-  sel.innerHTML = logs.map((l) => `<option value="${esc(l.path)}" ${l.path === keep ? "selected" : ""}>${esc(l.path)} · ${ago(l.mtime)} · ${fmt(l.size / 1024)} КБ</option>`).join("");
+  sel.innerHTML = logs.map((l) => `<option value="${esc(l.path)}" ${l.path === keep ? "selected" : ""}>${esc(l.path)} · ${ago(l.mtime)} · ${t("lab.u.kb", {n: fmt(l.size / 1024)})}</option>`).join("");
   if (!curLog && keep) subscribeLog(keep);
 }
 function subscribeLog(p) { curLog = p; if (ws?.readyState === 1) ws.send(JSON.stringify({log: p})); }
 $("logsel").onchange = (e) => subscribeLog(e.target.value);
 
 function renderTests() {
-  const t = S.tests || [];
-  $("tests").innerHTML = t.length ? `<table><tr><th>набор</th><th class="num">прошло</th><th class="num">упало</th><th class="num">пропущено</th><th class="num eng">с</th><th>когда</th></tr>${
-    t.map((x) => `<tr><td><span class="noeng">${esc(suiteName(x.path))}</span><span class="eng mono">${esc(x.path.replace(/^build\/sim\//, "").replace(/\/results\.xml$/, "").slice(0, 80))}</span>
+  const ts = S.tests || [];
+  $("tests").innerHTML = ts.length ? `<table><tr><th>${t("lab.tests.suite")}</th><th class="num">${t("lab.tests.passed")}</th><th class="num">${t("lab.tests.failed")}</th><th class="num">${t("lab.tests.skipped")}</th><th class="num eng">${t("lab.tests.sec")}</th><th>${t("lab.tests.when")}</th></tr>${
+    ts.map((x) => `<tr><td><span class="noeng">${esc(suiteName(x.path))}</span><span class="eng mono">${esc(x.path.replace(/^build\/sim\//, "").replace(/\/results\.xml$/, "").slice(0, 80))}</span>
       ${x.failures.map((f) => `<div class="err" style="font-size:12px">${esc(f.name)}: ${esc(f.message)}</div>`).join("")}</td>
-      <td class="num">${x.passed}</td><td class="num">${x.failed + x.errors ? chip("crit", "✕", x.failed + x.errors) : 0}</td><td class="num">${x.skipped}</td><td class="num eng">${fmt(x.time, 1)}</td><td class="sub">${ago(x.mtime)}</td></tr>`).join("")}</table>` : `<div class="sub">тесты ещё не запускались</div>`;
+      <td class="num">${fmt(x.passed)}</td><td class="num">${x.failed + x.errors ? chip("crit", "✕", fmt(x.failed + x.errors)) : fmt(0)}</td><td class="num">${fmt(x.skipped)}</td><td class="num eng">${fmt(x.time, 1)}</td><td class="sub">${ago(x.mtime)}</td></tr>`).join("")}</table>` : `<div class="sub">${t("lab.tests.none")}</div>`;
   const m = S.model_vs_rtl || [];
-  $("mvr").innerHTML = m.length ? `<table><tr><th>источник</th><th class="num">прогонов</th><th>совпало</th><th class="num">мин…макс тактов</th><th class="num">граница</th></tr>${
+  $("mvr").innerHTML = m.length ? `<table><tr><th>${t("lab.mvr.source")}</th><th class="num">${t("lab.mvr.runs")}</th><th>${t("lab.mvr.matched")}</th><th class="num">${t("lab.mvr.minmax")}</th><th class="num">${t("lab.mvr.bound")}</th></tr>${
     m.map((r) => `<tr><td class="mono" title="${esc(r.source)}">${esc(r.net || "")} ${r.kind ? `<span class="sub">${esc(r.kind)}</span>` : `<span class="sub">RTL</span>`}</td><td class="num">${fmt(r.runs)}</td>
-      <td>${r.kind ? "—" : r.with_model ? (r.equal === r.with_model ? chip("good", "✓", `${r.equal}/${r.with_model}`) : chip("crit", "✕", `${r.equal}/${r.with_model}, макс. Δ ${r.max_abs_diff}`)) : "<span class='sub'>нет модели</span>"}</td>
-      <td class="num">${fmt(r.min)}…${fmt(r.max)}</td><td class="num">${fmt(r.bound)}</td></tr>`).join("")}</table>` : `<div class="sub">нет данных</div>`;
+      <td>${r.kind ? "—" : r.with_model ? (r.equal === r.with_model ? chip("good", "✓", `${fmt(r.equal)}/${fmt(r.with_model)}`) : chip("crit", "✕", t("lab.mvr.mismatch", {eq: fmt(r.equal), n: fmt(r.with_model), d: fmt(r.max_abs_diff)}))) : `<span class='sub'>${t("lab.mvr.no_model")}</span>`}</td>
+      <td class="num">${fmt(r.min)}…${fmt(r.max)}</td><td class="num">${fmt(r.bound)}</td></tr>`).join("")}</table>` : `<div class="sub">${t("lab.chart.no_data")}</div>`;
   const ci = S.ci || {};
-  $("ci").innerHTML = `<div>${st(ci.state || "none")} <span class="sub">${ago(ci.mtime)}${ci.failed_step ? " · шаг " + esc(ci.failed_step) : ""}</span></div>
-    <div class="sub noeng" style="margin-top:6px">Линтеры, форматирование, все тесты Python и RTL, синтез — одна команда <b>make ci</b>.</div>
+  $("ci").innerHTML = `<div>${st(ci.state || "none")} <span class="sub">${ago(ci.mtime)}${ci.failed_step ? ` · ${t("lab.ci.step")} ` + esc(ci.failed_step) : ""}</span></div>
+    <div class="sub noeng" style="margin-top:6px">${t("lab.ci.about")}</div>
     <div class="eng">${(ci.pytest || []).map((s) => `<div class="sub mono">${esc(s)}</div>`).join("")}
     <pre class="log" style="max-height:140px;margin-top:6px">${esc((ci.tail || []).join("\n"))}</pre></div>`;
 }
@@ -703,60 +735,70 @@ function renderMetrics() {
   const M = S.metrics || {}, cur = M.current || {}, hist = M.history || {};
   $("metrics").innerHTML = Object.entries(cur).map(([k, m]) => `<div class="card"><h3>${lbl(m.name)}</h3>
     <div class="big">${m.value == null ? "—" : fmt(m.value, m.value < 100 ? 3 : 0)} <span class="sub">${esc(m.unit)}</span></div>
-    <div class="sub eng">${m.value == null ? "нет в рабочей копии" : m.uncommitted ? chip("warn", "●", "не закоммичено") : chip("good", "✓", "как в последнем коммите")}</div>
+    <div class="sub eng">${m.value == null ? t("lab.metrics.not_in_wc") : m.uncommitted ? chip("warn", "●", t("lab.metrics.uncommitted")) : chip("good", "✓", t("lab.metrics.as_committed"))}</div>
     <div id="mh-${k}"></div></div>`).join("");
   for (const [k, h] of Object.entries(hist)) {
     const el = $("mh-" + k); if (!el) continue;
     const pts = h.map((p, i) => [i, p.value, `${p.commit} ${p.subject.slice(0, 48)}`]);
-    if (cur[k]?.value != null && cur[k].uncommitted) pts.push([pts.length, cur[k].value, "рабочая копия"]);
-    if (pts.length < 2) { el.innerHTML = `<div class="sub">${pts.length ? "одна точка истории" : "истории нет"}</div>`; continue; }
-    lineChart(el, [{name: cur[k]?.name || k, color: css("--s1"), points: pts}], {h: 110, xLabel: "коммит №", xticks: Math.min(4, pts.length - 1), xfmt: (v) => String(Math.round(v) + 1)});
+    if (cur[k]?.value != null && cur[k].uncommitted) pts.push([pts.length, cur[k].value, t("lab.metrics.working_copy")]);
+    if (pts.length < 2) { el.innerHTML = `<div class="sub">${pts.length ? t("lab.metrics.one_point") : t("lab.metrics.no_history")}</div>`; continue; }
+    lineChart(el, [{name: cur[k]?.name || k, color: css("--s1"), points: pts}], {h: 110, xLabel: t("lab.metrics.commit_n"), xticks: Math.min(4, pts.length - 1), xfmt: (v) => fmt(Math.round(v) + 1)});
   }
 }
 
 const TOOLICON = {Bash: "⌘", Edit: "✎", Write: "✎", Read: "◎", Agent: "◆", WebSearch: "⌕", WebFetch: "⌕", Skill: "★"};
-const toolName = (t) => { const m = /^mcp__(?:Claude_)?([^_]+(?:_[^_]+)*?)__(.+)$/.exec(t || ""); return m ? `${m[1]}·${m[2].replace(/_tool$/, "")}` : t; };
+const toolName = (tool) => { const m = /^mcp__(?:Claude_)?([^_]+(?:_[^_]+)*?)__(.+)$/.exec(tool || ""); return m ? `${m[1]}·${m[2].replace(/_tool$/, "")}` : tool; };
+// 24-hour log stamps in both languages ("10:19:29 PM" does not fit the feed's time column)
+const feedTime = (sec) => new Date(sec * 1000).toLocaleTimeString(I.locale(), {hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"});
 function renderFeed() {
   const a = S.actions || [];
-  $("feed").innerHTML = a.length ? a.map((x) => `<div><span class="t">${new Date(x.ts * 1000).toLocaleTimeString("ru-RU")}</span>
+  $("feed").innerHTML = a.length ? a.map((x) => `<div><span class="t">${feedTime(x.ts)}</span>
     <span title="${esc(toolName(x.tool))}">${x.ok === false ? `<b style="color:var(--crit)">✕</b>` : `<b style="color:var(--accent)">${TOOLICON[x.tool] || "·"}</b>`}</span>
     <span class="w" title="${esc(x.target || "")}"><span class="noeng">${esc(base(x.target) || "")}</span><span class="eng mono">${esc(x.target || "")}</span></span></div>`).join("")
-    : `<div class="sub">пока тихо<span class="eng">: лента пишется хуком PostToolUse в .lab/claude_actions.jsonl (.claude/settings.json)</span></div>`;
+    : `<div class="sub">${t("lab.feed.quiet")}<span class="eng">${esc(t("lab.feed.quiet_eng"))}</span></div>`;
 }
 
 function renderTimeline() {
-  const t = S.timeline || {};
-  $("git").textContent = t.branch ? `${t.branch} · изменено файлов: ${t.dirty}` : "";
-  const items = [...(t.commits || []).map((c) => ({k: "c", time: c.time, html: `<span class="mono eng">${esc(c.commit)}</span> ${esc(c.subject)} <span class="sub">${new Date(c.time * 1000).toLocaleDateString("ru-RU")}</span>`})),
-    ...(t.adrs || []).map((a) => ({k: "a", time: (a.date ? Date.parse(a.date) / 1000 + 86399 : 0) + parseInt(a.file) / 1000, html: `<b>${esc(a.title)}</b> <span class="sub">${esc(a.status || "")} · этап ${esc(a.stage || "—")}</span> ${a.committed ? "" : chip("warn", "●", "не закоммичен")}`}))]
+  const tl = S.timeline || {};
+  $("git").textContent = tl.branch ? t("lab.git", {branch: tl.branch, n: fmt(tl.dirty)}) : "";
+  const items = [...(tl.commits || []).map((c) => ({k: "c", time: c.time, html: `<span class="mono eng">${esc(c.commit)}</span> ${esc(c.subject)} <span class="sub">${I.fmtDate(c.time)}</span>`})),
+    ...(tl.adrs || []).map((a) => ({k: "a", time: (a.date ? Date.parse(a.date) / 1000 + 86399 : 0) + parseInt(a.file) / 1000, html: `<b>${esc(a.title)}</b> <span class="sub">${esc(a.status || "")} · ${esc(t("lab.tl.stage", {s: a.stage || "—"}))}</span> ${a.committed ? "" : chip("warn", "●", t("lab.tl.uncommitted"))}`}))]
     .sort((x, y) => y.time - x.time);
   $("timeline").innerHTML = items.map((i) => `<div class="${i.k === "a" ? "adr" : ""}">${i.html}</div>`).join("");
 }
 
-const PH = {synthesis: "синтез", floorplan: "floorplan", place: "размещение", cts: "CTS", route: "трассировка", signoff: "приёмка"};
+// OpenLane metric keys -> dictionary names (the server also sends a Russian label, kept as a fallback)
+const OLM = {"design__instance__count__stdcell": "instances", "design__instance__count": "instances",
+  "design__instance__area": "area", "design__instance__utilization": "util",
+  "timing__setup__ws__corner:nom_tt_025C_1v80": "setup_tt", "timing__setup__ws__corner:max_ss_100C_1v60": "setup_ss",
+  "timing__hold__ws__corner:min_ff_n40C_1v95": "hold_ff", "power__total": "power", "route__drc_errors": "route_drc",
+  "magic__drc_error__count": "magic_drc", "klayout__drc_error__count": "klayout_drc",
+  "design__lvs_error__count": "lvs", "antenna__violating__nets": "antenna"};
+const olMetric = (r, i, label) => { const id = (r.metric_ids || [])[i]; return OLM[id] ? t("lab.olm." + OLM[id]) : label; };
+const olProgress = (p) => tk("lab.olp." + p.kind, p.label);
 function renderOpenlane() {
   const runs = (S.openlane || {}).runs || [];
   $("ol").innerHTML = runs.length ? runs.map((r, i) => {
-    const st = {running: ["run", "●", "идёт"], done: ["good", "✓", "готово"], failed: ["crit", "✕", "ошибка"], stopped: ["serious", "!", "остановлен"]}[r.state] || ["", "?", r.state];
+    const st = {running: ["run", "●", t("lab.st.running")], done: ["good", "✓", t("lab.st.done")], failed: ["crit", "✕", t("lab.st.error")], stopped: ["serious", "!", t("lab.st.stopped")]}[r.state] || ["", "?", r.state];
     const pipe = r.phases.map((p, k) => {
       const cls = k < r.phase_index || r.state === "done" ? "good" : k === r.phase_index ? (r.state === "running" ? "run" : r.state === "failed" ? "crit" : "serious") : "";
       const icon = cls === "good" ? "✓" : cls === "run" ? "●" : cls === "crit" ? "✕" : "○";
-      return chip(cls, icon, PH[p] || p);
+      return chip(cls, icon, tk("lab.ol.ph." + p, p));
     }).join(" → ");
-    const cur = r.current, dur = r.finished && r.started ? r.finished - r.started : null;
+    const cur = r.current, flow = r.finished && r.started ? r.finished - r.started : null;
     const slow = [...r.steps].filter((x) => x.end).map((x) => ({...x, d: x.end - x.start})).sort((a, b) => b.d - a.d).slice(0, 5);
     return `<div class="card"><h3 style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${esc(r.design)} <span class="muted eng">${esc(r.run)}</span> ${chip(...st)}</h3>
       <div style="margin:4px 0 8px">${pipe}</div>
-      <div class="sub">${r.state === "running" && cur ? `шаг ${cur.n}: <b>${esc(cur.name)}</b> · идёт ${dur_(r.elapsed_s)}` : `шагов ${r.n_steps}${dur ? ` · весь поток ${dur_(dur)}` : ""}`}</div>
-      <table style="margin-top:6px">${r.metrics.map(([k, v]) => `<tr><td>${lbl(k)}</td><td class="num">${typeof v === "number" ? fmt(v, Math.abs(v) < 10 ? 3 : 0) : esc(v)}</td></tr>`).join("") || "<tr><td class='sub'>метрик ещё нет</td></tr>"}</table>
-      ${r.progress ? `<h3 style="margin-top:8px">${esc(r.progress.label)}</h3><div id="ol-ch-${i}"></div>` : ""}
-      <div class="sub eng" style="margin-top:6px">самые долгие шаги: ${slow.map((x) => `${esc(x.name)} ${dur_(x.d)}${x.peak_rss ? " (" + esc(x.peak_rss) + ")" : ""}`).join(" · ") || "—"}</div></div>`;
-  }).join("") : `<div class="sub">прогонов ещё нет<span class="eng">: asic/run.sh &lt;дизайн&gt; (docs/asic.md)</span></div>`;
-  runs.forEach((r, i) => { if (r.progress && $("ol-ch-" + i)) lineChart($("ol-ch-" + i), [{name: r.progress.label, color: css(r.progress.kind === "violations" ? "--s2" : "--s1"), points: r.progress.points}],
-    {h: 130, xLabel: "итерация", logY: r.progress.kind === "violations" && r.progress.points.every((p) => p[1] > 0), zero: r.progress.kind !== "violations" || r.progress.points.some((p) => p[1] === 0)}); });
+      <div class="sub">${r.state === "running" && cur ? t("lab.ol.running_step", {n: fmt(cur.n), name: esc(cur.name), dur: dur_(r.elapsed_s)}) : `${tp("lab.ol.steps", r.n_steps)}${flow ? t("lab.ol.whole_flow", {dur: dur_(flow)}) : ""}`}</div>
+      <table style="margin-top:6px">${r.metrics.map(([k, v], mi) => `<tr><td>${lbl(olMetric(r, mi, k))}</td><td class="num">${typeof v === "number" ? fmt(v, Math.abs(v) < 10 ? 3 : 0) : esc(v)}</td></tr>`).join("") || `<tr><td class='sub'>${t("lab.ol.no_metrics")}</td></tr>`}</table>
+      ${r.progress ? `<h3 style="margin-top:8px">${esc(olProgress(r.progress))}</h3><div id="ol-ch-${i}"></div>` : ""}
+      <div class="sub eng" style="margin-top:6px">${t("lab.ol.slowest")} ${slow.map((x) => `${esc(x.name)} ${dur_(x.d)}${x.peak_rss ? " (" + esc(x.peak_rss) + ")" : ""}`).join(" · ") || "—"}</div></div>`;
+  }).join("") : `<div class="sub">${t("lab.ol.none")}<span class="eng">${t("lab.ol.none_eng")}</span></div>`;
+  runs.forEach((r, i) => { if (r.progress && $("ol-ch-" + i)) lineChart($("ol-ch-" + i), [{name: olProgress(r.progress), color: css(r.progress.kind === "violations" ? "--s2" : "--s1"), points: r.progress.points}],
+    {h: 130, xLabel: t("lab.chart.iteration"), logY: r.progress.kind === "violations" && r.progress.points.every((p) => p[1] > 0), zero: r.progress.kind !== "violations" || r.progress.points.some((p) => p[1] === 0)}); });
   if (window.__chipOpenlane) window.__chipOpenlane(S.openlane);
 }
-const dur_ = (s) => s == null ? "—" : s < 120 ? `${Math.round(s)} с` : s < 7200 ? `${Math.round(s / 60)} мин` : `${(s / 3600).toFixed(1)} ч`;
+const dur_ = (s) => dur(s);
 const R = {machine: renderTiles, jobs: () => { renderTiles(); renderJobs(); }, pipelines: renderJobs, logs: renderLogs,
   builds: renderBuilds, tests: () => { renderTests(); renderTiles(); }, model_vs_rtl: () => { renderTests(); renderTiles(); },
   ci: () => { renderTests(); renderTiles(); }, metrics: renderMetrics, actions: renderFeed, timeline: renderTimeline, showcase: () => {},
@@ -768,14 +810,14 @@ const R = {machine: renderTiles, jobs: () => { renderTiles(); renderJobs(); }, p
 function connect() {
   ws = new WebSocket(`ws://${location.host}/ws`);
   const setConn = (ok, label) => $("conn").innerHTML = `<span class="dot" style="background:${ok ? "var(--good)" : "var(--crit)"}"></span>${label}`;
-  ws.onopen = () => { setConn(true, "онлайн"); if (curLog) ws.send(JSON.stringify({log: curLog})); };
-  ws.onclose = () => { setConn(false, "нет связи — переподключение"); setTimeout(connect, 2000); };
+  ws.onopen = () => { setConn(true, t("lab.conn.online")); if (curLog) ws.send(JSON.stringify({log: curLog})); };
+  ws.onclose = () => { setConn(false, t("lab.conn.offline")); setTimeout(connect, 2000); };
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     if (m.type && m.type.startsWith("chip_")) { window.__chipMsg && window.__chipMsg(m); return; }
     if (m.type === "log") {
       const pre = $("log"), atEnd = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
-      pre.textContent = (m.lines || []).join("\n") || "(пусто)";
+      pre.textContent = (m.lines || []).join("\n") || t("lab.logs.empty");
       if (atEnd) pre.scrollTop = pre.scrollHeight;
       return;
     }
@@ -784,11 +826,14 @@ function connect() {
     if (m.sections && m.sections.builds && window.__chipBuilds) window.__chipBuilds(S.builds);
   };
 }
-setInterval(() => { $("age").textContent = lastUpdate ? `обновлено ${Math.round((Date.now() - lastUpdate) / 1000)} с назад` : ""; }, 1000);
+setInterval(() => { $("age").textContent = lastUpdate ? t("lab.updated_ago", {n: fmt(Math.round((Date.now() - lastUpdate) / 1000))}) : ""; }, 1000);
 document.querySelectorAll("#top-tabs button").forEach((b) => b.onclick = () => {
   document.querySelectorAll("#top-tabs button").forEach((x) => x.setAttribute("aria-selected", x === b));
   $("tab-lab").hidden = b.dataset.tab !== "lab"; $("tab-chip").hidden = b.dataset.tab !== "chip";
+  $("tab-project").hidden = b.dataset.tab !== "project";
   if (b.dataset.tab === "chip" && window.__mountChip) window.__mountChip();
+  if (b.dataset.tab === "project" && window.__mountProject) window.__mountProject();
+  try { history.replaceState(null, "", b.dataset.tab === "lab" ? location.pathname + location.search : `#${b.dataset.tab}`); } catch (e) { /* ignore */ }
 });
 window.__labSend = (obj) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); };
 // Chip 3D -> die map: highlight a block's tiles (placed cells of a snapshot, else routing of its nets)
@@ -808,7 +853,7 @@ $("theme").onclick = () => {
   try { localStorage.setItem("pulsar-lab-theme", r.dataset.theme); } catch (e) {}
   Object.values(R).forEach((f) => f());
 };
-try { const t = localStorage.getItem("pulsar-lab-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+try { const th = localStorage.getItem("pulsar-lab-theme"); if (th) document.documentElement.dataset.theme = th; } catch (e) {}
 // Engineer mode: raw paths, IDs, logs, long captions (class "eng"); remembered per browser
 function setEng(on) {
   document.body.classList.toggle("eng", on); $("eng").setAttribute("aria-pressed", on);
@@ -820,10 +865,20 @@ $("eng").onclick = () => setEng(!document.body.classList.contains("eng"));
 const engQ = /[?&]eng=([01])/.exec(location.search);
 function setEngNoSave(on) { document.body.classList.toggle("eng", on); $("eng").setAttribute("aria-pressed", on); }
 try { engQ ? setEngNoSave(engQ[1] === "1") : setEng(localStorage.getItem("pulsar-lab-eng") === "1"); } catch (e) { setEngNoSave(false); }
+// language: RU / EN buttons; static markup translated once (data-i18n attributes)
+document.querySelectorAll(".langs [data-lang]").forEach((b) => {
+  b.setAttribute("aria-pressed", b.dataset.lang === PULSAR_I18N.getLang());
+  b.onclick = () => PULSAR_I18N.setLang(b.dataset.lang);
+});
+PULSAR_I18N.apply();
 connect();
 </script>
 <script type="module">
 import {mountChip, onChipMessage} from "/static/chip.js";
+import {mountProject} from "/static/project.js";
+let projectMounted = false;
+window.__mountProject = () => { if (!projectMounted) { projectMounted = true; mountProject(document.getElementById("project-root")); } };
+if (location.hash === "#project") document.querySelector('#top-tabs button[data-tab="project"]').click();
 import {startPresentation, stopPresentation} from "/static/present.js";
 document.getElementById("present").onclick = () => startPresentation();
 if (/[?&]present=1/.test(location.search)) setTimeout(() => startPresentation(), 1200);

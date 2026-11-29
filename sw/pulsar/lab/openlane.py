@@ -123,17 +123,18 @@ def run_status(run: Path) -> dict:
         if "globalplacement" == s["name"].split("-", 1)[-1] or "detailedrouting" in s["name"]:
             prog_dir = run / f"{s['n']:02d}-{s['name']}"
             break
-    key = []
+    key, key_ids = [], []          # key_ids: the OpenLane metric name of each row (language-neutral)
     for k, label in KEY_METRICS:
         if k in metrics and not any(lbl == label for lbl, _ in key):
             key.append((label, metrics[k]))
+            key_ids.append(k)
     out = {"design": run.parent.parent.name, "run": run.name, "state": state,
            "phase": cur["phase"] if cur else "synthesis",
            "phase_index": PHASES.index(cur["phase"]) if cur else 0, "phases": PHASES,
            "current": cur, "elapsed_s": (now - cur["start"]) if cur and state == "running" else None,
            "started": steps[0]["start"] if steps else None,
            "finished": (run / "final" / "metrics.json").stat().st_mtime if done else None,
-           "steps": steps, "n_steps": len(steps), "metrics": key,
+           "steps": steps, "n_steps": len(steps), "metrics": key, "metric_ids": key_ids,
            "progress": _progress(prog_dir) if prog_dir else None,
            "defs": [f"{s['n']:02d}-{s['name']}" for s in steps if s["def"]]}
     _cache[str(run)] = (sig, out)

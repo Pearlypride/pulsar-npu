@@ -17,7 +17,9 @@ async function loadThree() {
 
 const $ = (id) => document.getElementById(id);
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-const fmt = (n, d = 0) => n == null ? "—" : Number(n).toLocaleString("ru-RU", {maximumFractionDigits: d});
+// i18n: every visible string goes through t() / tp() (dictionary: /static/i18n/chip.js)
+const {t, tp, fmt, fmtDateTime, locale} = window.PULSAR_I18N;
+const tk = (key, fallback, p) => { const s = t(key, p); return s === key ? fallback : s; };   // optional key
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 
 // ---------------------------------------------------------------- state
@@ -31,37 +33,36 @@ const C = {
   powerMode: false, energyCase: "optimistic", lastPower: {}, pending: 0, mode: "stream",
   evo: null, evoIdx: -1, evoShown: null,
 };
-const BLOCK_LABEL = {array: "массив PE", wbuf: "WBUF (веса)", abuf: "ABUF (активации)", acc: "ACC (аккумуляторы)",
-  postproc: "постпроцессор", obuf: "OBUF (выход)", pbuf: "PBUF (параметры)", dma: "DMA", control: "контроллер (fetch, очереди, SYNC)",
-  memory: "контроллер памяти", dram: "DRAM (вне кристалла)", axil: "AXI-Lite (хост, CSR)", axi: "AXI4 (память)"};
+const BLOCK_LABEL = Object.fromEntries(["array", "wbuf", "abuf", "acc", "postproc", "obuf", "pbuf", "dma", "control",
+  "memory", "dram", "axil", "axi"].map((b) => [b, t("chip.blk." + b)]));
 const POWER_BLOCK = {array: "array", wbuf: "wbuf", abuf: "abuf", acc: "acc", obuf: "obuf", postproc: "obuf", dma: "spad_dma", memory: "dram", dram: "dram"};
 
 // ---------------------------------------------------------------- UI
-const MODES = [["stream", "Поток"], ["live", "Live"], ["evo", "Эволюция"], ["layers", "Сборка по слоям"], ["bench", "Стенд"], ["silicon", "Кремний"]];
+const MODES = ["stream", "live", "evo", "layers", "bench", "silicon"].map((k) => [k, t("chip.mode." + k)]);
 export function mountChip(root, send) {
   root.innerHTML = `
   <div class="tabs" id="c-modes" style="margin-bottom:10px">${MODES.map(([k, l]) => `<button data-mode="${k}" aria-selected="${k === "stream"}">${l}</button>`).join("")}</div>
   <div class="card" id="c-ctl-evo" style="margin-bottom:12px" hidden>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-      <button class="chip" id="e-play">▶ история</button>
+      <button class="chip" id="e-play">${t("chip.evo.play")}</button>
       <input type="range" id="e-slider" min="0" max="0" value="0" style="flex:1;min-width:200px">
-      <label class="sub"><input type="checkbox" id="e-follow" checked> следовать за новыми коммитами</label>
+      <label class="sub"><input type="checkbox" id="e-follow" checked> ${t("chip.evo.follow")}</label>
     </div><div class="sub" id="e-commit" style="margin-top:6px"></div></div>
   <div id="c-mode-other" class="card placeholder" hidden></div>
   <div class="card" id="c-ctl-stream" style="margin-bottom:12px"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
-    <label>конфигурация<br><select id="c-config"></select></label>
-    <label>сеть<br><select id="c-net"><option value="mnist">MNIST</option><option value="resnet18">ResNet-18</option><option value="selftest">self-test</option></select></label>
-    <label>картинок / с<br><input id="c-rate" type="number" value="2000" min="0.001" step="any" style="width:90px"></label>
-    <label>картинок<br><input id="c-images" type="number" value="10" min="1" max="10000" style="width:70px"></label>
-    <button class="chip" id="c-start">▶ запустить поток</button>
-    <button class="chip" id="c-stop">■ стоп</button>
+    <label>${t("chip.st.config")}<br><select id="c-config"></select></label>
+    <label>${t("chip.st.net")}<br><select id="c-net"><option value="mnist">MNIST</option><option value="resnet18">ResNet-18</option><option value="selftest">self-test</option></select></label>
+    <label>${t("chip.st.rate")}<br><input id="c-rate" type="number" value="2000" min="0.001" step="any" style="width:90px"></label>
+    <label>${t("chip.st.images")}<br><input id="c-images" type="number" value="10" min="1" max="10000" style="width:70px"></label>
+    <button class="chip" id="c-start">${t("chip.st.start")}</button>
+    <button class="chip" id="c-stop">${t("chip.stop")}</button>
     <span style="width:12px"></span>
-    <button class="chip" id="c-pause">❚❚ пауза</button>
-    <button class="chip" id="c-step" title="один такт (одно окно)">⏭ шаг</button>
-    <label>скорость, тактов/с<br><select id="c-speed"></select></label>
-    <label><input type="checkbox" id="c-power"> мощность (оценка)</label>
+    <button class="chip" id="c-pause">${t("chip.st.pause")}</button>
+    <button class="chip" id="c-step" title="${t("chip.st.step_title")}">${t("chip.st.step")}</button>
+    <label>${t("chip.st.speed")}<br><select id="c-speed"></select></label>
+    <label><input type="checkbox" id="c-power"> ${t("chip.st.power")}</label>
   </div>
-  <div class="sub" id="c-status" style="margin-top:6px">не запущено</div></div>
+  <div class="sub" id="c-status" style="margin-top:6px">${t("chip.st.idle")}</div></div>
   <div class="die">
     <div class="card stage" id="c-stage" style="padding:0;position:relative;overflow:hidden">
       <canvas id="c-3d" width="1200" height="760" style="border:0;border-radius:var(--r);display:block;cursor:grab;background:transparent;aspect-ratio:1200/760;height:auto"></canvas>
@@ -70,37 +71,37 @@ export function mountChip(root, send) {
       <div id="c-pick" class="sub stage-pick" style="display:none"></div>
     </div>
     <div style="display:grid;gap:10px;align-content:start" id="c-side-evo" hidden>
-      <div class="card"><h3>Архитектура</h3><div id="e-arch" class="sub"></div></div>
-      <div class="card"><h3>Метрики (benchmarks/results коммита)</h3><div id="e-metrics" class="sub"></div></div>
-      <div class="card"><h3>Ресурсы (Yosys, xc7, параметры по умолчанию)</h3><div id="e-res" class="sub"></div></div>
-      <div class="card"><h3>Сборки FPGA (Fmax)</h3><div id="e-fpga" class="sub"></div></div>
+      <div class="card"><h3>${t("chip.evo.arch")}</h3><div id="e-arch" class="sub"></div></div>
+      <div class="card"><h3>${t("chip.evo.metrics")}</h3><div id="e-metrics" class="sub"></div></div>
+      <div class="card"><h3>${t("chip.evo.res")}</h3><div id="e-res" class="sub"></div></div>
+      <div class="card"><h3>${t("chip.evo.fpga")}</h3><div id="e-fpga" class="sub"></div></div>
     </div>
     <div style="display:grid;gap:10px;align-content:start" id="c-side-stream">
-      <div class="card"><h3>Сейчас</h3><div id="c-now" class="sub">запустите поток, чтобы увидеть работу чипа по тактам</div></div>
-      <div class="card"><h3>Мощность <span class="ii" tabindex="0" data-tip="Оценка по активности блоков (ADR-0014), не измерение и не температура.">i</span></h3><div id="c-power-tab" class="sub"></div></div>
-      <div class="card eng"><h3>Температура кристалла</h3><div class="sub">нет датчика: XADC на плате / сенсор F2 — после этапа 8 (заглушка)</div></div>
+      <div class="card"><h3>${t("chip.now")}</h3><div id="c-now" class="sub">${t("chip.now.hint")}</div></div>
+      <div class="card"><h3>${t("chip.pw")} <span class="ii" tabindex="0" data-tip="${t("chip.pw.tip")}">i</span></h3><div id="c-power-tab" class="sub"></div></div>
+      <div class="card eng"><h3>${t("chip.temp")}</h3><div class="sub">${t("chip.temp.none")}</div></div>
     </div>
   </div>
   <div class="grid" id="c-charts-evo" style="margin-top:12px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))" hidden>
-    <div class="card"><h3>LUT по коммитам</h3><div id="e-ch-LUT"></div></div>
-    <div class="card"><h3>FF по коммитам</h3><div id="e-ch-FF"></div></div>
-    <div class="card"><h3>DSP по коммитам</h3><div id="e-ch-DSP"></div></div>
-    <div class="card"><h3>Строк RTL по коммитам</h3><div id="e-ch-lines"></div></div>
+    <div class="card"><h3>${t("chip.evo.by_commit", {k: "LUT"})}</h3><div id="e-ch-LUT"></div></div>
+    <div class="card"><h3>${t("chip.evo.by_commit", {k: "FF"})}</h3><div id="e-ch-FF"></div></div>
+    <div class="card"><h3>${t("chip.evo.by_commit", {k: "DSP"})}</h3><div id="e-ch-DSP"></div></div>
+    <div class="card"><h3>${t("chip.evo.lines_by_commit")}</h3><div id="e-ch-lines"></div></div>
   </div>
   <div class="grid" id="c-charts-stream" style="margin-top:12px;grid-template-columns:repeat(auto-fill,minmax(360px,1fr))">
-    <div class="card"><h3>Загрузка массива (строк за такт)</h3><div id="c-ch-util"></div></div>
-    <div class="card"><h3>Пропускная способность памяти, ГБ/с</h3><div id="c-ch-bw"></div></div>
-    <div class="card"><h3>Латентность картинок, мкс (линия — граница WCET обслуживания)</h3><div id="c-ch-lat"></div></div>
-    <div class="card"><h3>Задержка чтений памяти (AR → первый бит), тактов</h3><div id="c-ch-rd"></div></div>
+    <div class="card"><h3>${t("chip.ch.util")}</h3><div id="c-ch-util"></div></div>
+    <div class="card"><h3>${t("chip.ch.bw")}</h3><div id="c-ch-bw"></div></div>
+    <div class="card"><h3>${t("chip.ch.lat")}</h3><div id="c-ch-lat"></div></div>
+    <div class="card"><h3>${t("chip.ch.rd")}</h3><div id="c-ch-rd"></div></div>
   </div>`;
   const sp = $("c-speed");
   for (const v of [1, 4, 16, 64, 256, 1000, 4000, 16000, 64000, 256000, 1000000])
     sp.innerHTML += `<option value="${v}" ${v === C.speed ? "selected" : ""}>${fmt(v)}</option>`;
   sp.onchange = () => { C.speed = +sp.value; sendRes(send); };
   $("c-start").onclick = () => start(send);
-  $("c-stop").onclick = () => { send({chip: {cmd: "stop"}}); C.playing = false; status("остановлено"); };
-  $("c-pause").onclick = () => { C.playing = !C.playing; $("c-pause").textContent = C.playing ? "❚❚ пауза" : "▶ дальше"; };
-  $("c-step").onclick = () => { C.playing = false; $("c-pause").textContent = "▶ дальше"; advance(C.info ? resOf() : 1, send, true); };
+  $("c-stop").onclick = () => { send({chip: {cmd: "stop"}}); C.playing = false; status(t("chip.st.stopped")); };
+  $("c-pause").onclick = () => { C.playing = !C.playing; $("c-pause").textContent = C.playing ? t("chip.st.pause") : t("chip.st.resume"); };
+  $("c-step").onclick = () => { C.playing = false; $("c-pause").textContent = t("chip.st.resume"); advance(C.info ? resOf() : 1, send, true); };
   $("c-power").onchange = (e) => { C.powerMode = e.target.checked; legend(); };
   document.querySelectorAll("#c-modes button").forEach((bt) => bt.onclick = () => setMode(bt.dataset.mode));
   $("e-slider").oninput = (e) => showCommit(+e.target.value, true);
@@ -134,27 +135,27 @@ function resOf() {
   let r = 1; while (r < want) r *= 2; return r;
 }
 function sendRes(send) { send({chip: {cmd: "res", res: resOf()}}); }
-function status(t) { $("c-status").innerHTML = t; }
+function status(html) { $("c-status").innerHTML = html; }
 
 function start(send) {
   Object.assign(C, {chunks: [], cursor: null, playing: true, rows: [], wbeats: [], images: [], rdlat: [], pending: 0,
     series: {util: [], bwR: [], bwW: [], power: []}, bucket: null, energy: {optimistic: {}, pessimistic: {}}, idleTo: null});
-  $("c-pause").textContent = "❚❚ пауза";
+  $("c-pause").textContent = t("chip.st.pause");
   send({chip: {cmd: "start", config: $("c-config").value, net: $("c-net").value, rate: +$("c-rate").value,
     images: +$("c-images").value, res: resOf()}});
   C.pending = 48; send({chip: {cmd: "credit", n: 48}});
-  status("компиляция и запуск модели…");
+  status(t("chip.st.compiling"));
 }
 
 export function onChipMessage(m, send) {
   if (m.type === "chip_configs") {
-    $("c-config").innerHTML = m.configs.map((c) => `<option value="${c.key}" ${c.disabled ? "disabled" : ""} title="${esc(c.note || "")}">${esc(c.label)}${c.disabled ? " — позже" : ""}</option>`).join("");
+    $("c-config").innerHTML = m.configs.map((c) => `<option value="${c.key}" ${c.disabled ? "disabled" : ""} title="${esc(c.note || "")}">${esc(c.label)}${c.disabled ? t("chip.st.later") : ""}</option>`).join("");
     const a = window.__chipAutostart;
     if (a) { window.__chipAutostart = null; $("c-config").value = a.config; $("c-net").value = a.net;
       C.speed = a.speed; $("c-speed").value = String(a.speed); start(send); }
   } else if (m.type === "chip_start") {
     C.info = m; buildChip(m.n); legend();
-    status(`${esc(m.label)} · ${esc(m.net)} · ${m.clock_mhz} МГц · ${esc(m.note)} · граница WCET ${fmt(m.bound_cycles)} тактов`);
+    status(t("chip.st.started", {label: esc(m.label), net: esc(m.net), mhz: fmt(m.clock_mhz, 1), note: esc(m.note), bound: fmt(m.bound_cycles)}));
   } else if (m.type === "chip_bound") {
     if (C.info) { C.info.burst_bound = m.burst_bound; C.chartsDirty = true; }
   } else if (m.type === "chip_chunk") {
@@ -183,7 +184,7 @@ function advance(cycles, send, step = false) {
       C.chunks.shift();
       if (ch.mark === "image") C.curImage = ch.image;
       if (ch.mark === "done") { C.images.push(ch); drawImages(); }
-      if (ch.mark === "end") { status($("c-status").innerHTML.replace(/ · поток.*$/, "") + " · поток завершён"); C.playing = false; }
+      if (ch.mark === "end") { const sfx = t("chip.st.ended"); status($("c-status").innerHTML.replace(sfx, "") + sfx); C.playing = false; }
       continue;
     }
     if (ch.idle) {            // no activity between images: skip, keep the timeline
@@ -248,37 +249,37 @@ function drawCharts() {
   if (!C.chartsDirty || !window.lineChart) return;
   C.chartsDirty = false;
   const s1 = css("--s1"), s2 = css("--s2");
-  window.lineChart($("c-ch-util"), [{name: "строк / такт", color: s1, points: C.series.util}], {h: 150, xLabel: "мкс", zero: true});
-  window.lineChart($("c-ch-bw"), [{name: "чтение", color: s1, points: C.series.bwR}, {name: "запись", color: s2, points: C.series.bwW}], {h: 150, xLabel: "мкс", zero: true});
+  window.lineChart($("c-ch-util"), [{name: t("chip.ch.rows_per_cycle"), color: s1, points: C.series.util}], {h: 150, xLabel: t("chip.u.us"), zero: true});
+  window.lineChart($("c-ch-bw"), [{name: t("chip.ch.read"), color: s1, points: C.series.bwR}, {name: t("chip.ch.write"), color: s2, points: C.series.bwW}], {h: 150, xLabel: t("chip.u.us"), zero: true});
   drawRd();
 }
 function histogram(el, vals, line, unit, lineLabel) {
-  if (!vals.length) { el.innerHTML = `<div class="sub">ещё нет данных</div>`; return; }
+  if (!vals.length) { el.innerHTML = `<div class="sub">${t("chip.h.nodata")}</div>`; return; }
   const lo = Math.min(...vals, line ?? Infinity), hi = Math.max(...vals, line ?? -Infinity);
   const nb = Math.min(40, Math.max(8, Math.ceil(Math.sqrt(vals.length))));
   const w = Math.max(1e-9, (hi - lo) / nb), bins = Array(nb).fill(0);
   for (const v of vals) bins[Math.min(nb - 1, Math.floor((v - lo) / w))]++;
   const bars = bins.map((c, k) => ({label: fmt(lo + k * w, 1), value: c, color: css("--s1"),
-    tip: `${fmt(lo + k * w, 1)}…${fmt(lo + (k + 1) * w, 1)} ${unit}: <b>${c}</b>`}));
+    tip: `${fmt(lo + k * w, 1)}…${fmt(lo + (k + 1) * w, 1)} ${unit}: <b>${fmt(c)}</b>`}));
   if (line != null) {
     const k = Math.min(nb - 1, Math.floor((line - lo) / w));
     bars[k] = {...bars[k], color: css("--crit"), tip: bars[k].tip + `<br>${esc(lineLabel)}: ${fmt(line, 1)} ${unit}`};
   }
   window.barChart(el, bars, {h: 150, xLabel: unit});
-  el.insertAdjacentHTML("beforeend", `<div class="sub">${fmt(vals.length)} значений · мин ${fmt(Math.min(...vals), 1)} · макс ${fmt(Math.max(...vals), 1)}${line != null ? ` · <span style="color:var(--crit)">■</span> ${esc(lineLabel)} ${fmt(line, 1)}` : ""}</div>`);
+  el.insertAdjacentHTML("beforeend", `<div class="sub">${t("chip.h.summary", {n: fmt(vals.length), min: fmt(Math.min(...vals), 1), max: fmt(Math.max(...vals), 1)})}${line != null ? ` · <span style="color:var(--crit)">■</span> ${esc(lineLabel)} ${fmt(line, 1)}` : ""}</div>`);
 }
 function drawImages() {
   if (!C.info) return;
   const mhz = C.info.clock_mhz;
   const lat = C.images.map((m) => m.latency / mhz);
-  histogram($("c-ch-lat"), lat, C.info.bound_cycles / mhz, "мкс", "граница WCET (обслуживание, без очереди)");
+  histogram($("c-ch-lat"), lat, C.info.bound_cycles / mhz, t("chip.u.us"), t("chip.h.lat_line"));
   const last = C.images[C.images.length - 1];
-  if (last) $("c-ch-lat").insertAdjacentHTML("beforeend", `<div class="sub">картинка ${last.image}: ожидание ${fmt((last.start - last.arrival) / mhz, 1)} мкс + обработка ${fmt(last.service / mhz, 1)} мкс; события = счётчики модели: строк ${fmt(last.totals.row)} = ${fmt(last.counters.array_rows)}</div>`);
+  if (last) $("c-ch-lat").insertAdjacentHTML("beforeend", `<div class="sub">${t("chip.h.last_image", {i: last.image, wait: fmt((last.start - last.arrival) / mhz, 1), service: fmt(last.service / mhz, 1), rows: fmt(last.totals.row), counter: fmt(last.counters.array_rows)})}</div>`);
 }
 function drawRd() {
   if (!C.info) return;
   if (C.rdlat.length > 20000) C.rdlat.splice(0, C.rdlat.length - 20000);
-  histogram($("c-ch-rd"), C.rdlat, C.info.burst_bound, "тактов", "худшая задержка в прогоне модели границы (с очередью)");
+  histogram($("c-ch-rd"), C.rdlat, C.info.burst_bound, t("chip.u.cycles"), t("chip.h.rd_line"));
 }
 
 // ---------------------------------------------------------------- 3D
@@ -338,6 +339,9 @@ async function initScene() {
     renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
   new ResizeObserver(fit).observe(canvas); fit();
   if (C.mode === "evo" && C.evo) { C.evoShown = null; showCommit(C.evoIdx, false); }
+  // a mode whose data arrived before Three.js did (opened by a direct link) builds its scene now
+  else if (C.mode === "layers" && LY.data) lyBuild();
+  else if (C.mode === "silicon" && SI.meta) siBuild();
   else buildChip(C.mode === "live" ? 16 : C.info?.n || 8);
   requestAnimationFrame(frame);
 }
@@ -491,16 +495,16 @@ function buildChip(n, present = null, grow = null) {
   box("wbuf", n, 1.0, 2, 0, 0, -H - 2.5, col("--s3"), "WBUF");
   box("abuf", 2, 1.0, n, -H - 2.5, 0, 0, col("--s3"), "ABUF");
   box("acc", n, 0.8, 2, 0, 0, H + 2.5, col("--s1"), "ACC");
-  box("postproc", n, 1.2, 2.2, 0, 0, H + 5.8, col("--s2"), "постпроцессор");
+  box("postproc", n, 1.2, 2.2, 0, 0, H + 5.8, col("--s2"), t("chip.b3.postproc"));
   box("pbuf", 3, 0.8, 2.2, H + 2.5, 0, H + 5.8, col("--s3"), "PBUF");
   box("obuf", 3, 1.0, 3, H + 6.5, 0, H + 5.8, col("--s3"), "OBUF");
   box("dma", 4, 1.4, 4, -H - 8, 0, H + 4, col("--s4"), "DMA");
-  box("control", 4, 1.4, 4, -H - 8, 0, -H - 1, col("--muted"), "контроллер");
-  box("memory", 4, 1.6, 6, -H - 15, 0, H + 1, col("--s2"), present && !present.has("ddr3") ? "память платы (BRAM)" : "контроллер памяти");
-  box("axil", 1.2, 0.6, 3, -H - 8, 0, -H - 7, col("--axis"), "AXI-Lite (хост)");
+  box("control", 4, 1.4, 4, -H - 8, 0, -H - 1, col("--muted"), t("chip.b3.control"));
+  box("memory", 4, 1.6, 6, -H - 15, 0, H + 1, col("--s2"), present && !present.has("ddr3") ? t("chip.b3.bram") : t("chip.b3.memory"));
+  box("axil", 1.2, 0.6, 3, -H - 8, 0, -H - 7, col("--axis"), t("chip.b3.axil"));
   box("axi", 1.2, 0.6, 3, -H - 19, 0, H + 1, col("--axis"), "AXI4");
-  if (has("io")) box("io", 3, 0.8, 3, -H - 15, 0, -H - 6, col("--axis"), "UART-загрузчик");
-  if (peMesh) peMesh.userData.label = n === 1 ? "один PE" : `массив ${n}×${n} PE`;
+  if (has("io")) box("io", 3, 0.8, 3, -H - 15, 0, -H - 6, col("--axis"), t("chip.b3.io"));
+  if (peMesh) peMesh.userData.label = n === 1 ? t("chip.b3.pe1") : t("chip.b3.array", {n});
   // off-chip DRAM: two packages on the board
   for (let j = 0; j < 2; j++) {
     const m = box(j ? "dram2" : "dram", 3.2, 0.9, 5.2, DRAM_X(H), -0.85, H - 3 + j * 6, new THREE.Color("#22201e"), "DRAM");
@@ -666,31 +670,31 @@ function maxPe() { return peMax = Math.max(peMax * 0.999, (C.lastPower.array || 
 function nowPanel() {
   if (!C.info) return;
   const s = C.lastSample || {}, mhz = C.info.clock_mhz, sem = C.sem;
-  $("c-now").innerHTML = `такт ${fmt(C.curT)} (${fmt((C.curT || 0) / mhz, 2)} мкс) · окно ${C.res || 1} такт.${C.curImage != null ? ` · картинка ${C.curImage}` : ""}<br>
-    строк в массив: ${s.row ?? 0}, весов: ${s.wbeat ?? 0}, в ACC: ${s.acc ?? 0}, на выход: ${s.ppout ?? 0}<br>
-    DMA: чтений ${s.dmar ?? 0}, записей ${s.dmaw ?? 0}, пакетов в полёте ${C.out}, выборка ${s.fetch ?? 0}<br>
-    кольца (семафоры SYNC): W загружено ${sem[2]}, A загружено ${sem[0]}, O посчитано ${sem[5]}<br>
-    ${C.refresh ? "<b style='color:var(--serious)'>● регенерация DRAM</b>" : "регенерации нет"} · в буфере ${C.chunks.length} порций`;
+  $("c-now").innerHTML = `${t("chip.now.cycle", {t: fmt(C.curT), us: fmt((C.curT || 0) / mhz, 2), res: fmt(C.res || 1)})}${C.curImage != null ? t("chip.now.image", {i: C.curImage}) : ""}<br>
+    ${t("chip.now.flow", {row: fmt(s.row ?? 0), w: fmt(s.wbeat ?? 0), acc: fmt(s.acc ?? 0), out: fmt(s.ppout ?? 0)})}<br>
+    ${t("chip.now.dma", {r: fmt(s.dmar ?? 0), w: fmt(s.dmaw ?? 0), out: fmt(C.out), fetch: fmt(s.fetch ?? 0)})}<br>
+    ${t("chip.now.rings", {w: sem[2], a: sem[0], o: sem[5]})}<br>
+    ${C.refresh ? `<b style='color:var(--serious)'>${t("chip.now.refresh")}</b>` : t("chip.now.no_refresh")} · ${t("chip.now.buffered", {n: fmt(C.chunks.length)})}`;
   const e = C.energy[C.energyCase], tot = Object.values(e).reduce((a, x) => a + x, 0);
   const p = C.lastPower, ptot = Object.values(p).reduce((a, x) => a + x, 0);
-  $("c-power-tab").innerHTML = `<table><tr><th>блок</th><th class="num">мощность, Вт</th><th class="num">энергия, мкДж</th></tr>${
+  $("c-power-tab").innerHTML = `<table><tr><th>${t("chip.pw.block")}</th><th class="num">${t("chip.pw.power")}</th><th class="num">${t("chip.pw.energy")}</th></tr>${
     C.info.blocks.map((b) => `<tr><td>${esc(b)}</td><td class="num">${fmt(p[b] || 0, 3)}</td><td class="num">${fmt((e[b] || 0) / 1e6, 2)}</td></tr>`).join("")}
-    <tr><td><b>всего</b></td><td class="num"><b>${fmt(ptot, 3)}</b></td><td class="num"><b>${fmt(tot / 1e6, 2)}</b></td></tr></table>
-    <label class="sub"><input type="radio" name="ecase" value="optimistic" ${C.energyCase === "optimistic" ? "checked" : ""}> оптимистичная</label>
-    <label class="sub"><input type="radio" name="ecase" value="pessimistic" ${C.energyCase === "pessimistic" ? "checked" : ""}> пессимистичная</label>`;
+    <tr><td><b>${t("chip.pw.total")}</b></td><td class="num"><b>${fmt(ptot, 3)}</b></td><td class="num"><b>${fmt(tot / 1e6, 2)}</b></td></tr></table>
+    <label class="sub"><input type="radio" name="ecase" value="optimistic" ${C.energyCase === "optimistic" ? "checked" : ""}> ${t("chip.pw.optimistic")}</label>
+    <label class="sub"><input type="radio" name="ecase" value="pessimistic" ${C.energyCase === "pessimistic" ? "checked" : ""}> ${t("chip.pw.pessimistic")}</label>`;
   document.querySelectorAll("input[name=ecase]").forEach((r) => r.onchange = () => { C.energyCase = r.value; powerEma = {}; });
 }
 
 function legend() {
   const el = $("c-legend"); if (!el) return;
-  if (C.mode === "evo") { el.innerHTML = "архитектура выбранного коммита: блоки и N из RTL этого коммита; новые блоки вырастают при переходе вперёд"; return; }
+  if (C.mode === "evo") { el.innerHTML = t("chip.lg.evo"); return; }
   if (C.mode === "live" && !C.no3d) { el.innerHTML = ""; el.style.display = "none"; return; }
   el.style.display = "";
   if (C.mode !== "stream" && C.mode !== "live") return;
-  if (C.no3d) { el.innerHTML = `<span class="err">3D недоступно: ${esc(C.no3d)}</span> — нужен WebGL (офлайн-копия Three.js: make lab-vendor). Поток, графики и панели работают.`; return; }
+  if (C.no3d) { el.innerHTML = t("chip.lg.no3d", {e: esc(C.no3d)}); return; }
   el.innerHTML = C.powerMode
-    ? `<b>оценка мощности по активности (ADR-0014), не температура</b> · темнее синий — больше`
-    : `<span style="color:var(--s1)">●</span> строки активаций / работа PE · <span style="color:var(--s3)">●</span> веса и загрузка буферов · <span style="color:var(--s2)">●</span> постпроцессор · <span style="color:var(--s4)">●</span> выгрузка · <span style="color:var(--serious)">■</span> регенерация · клик по блоку — показать на кристалле`;
+    ? t("chip.lg.power")
+    : `<span style="color:var(--s1)">●</span> ${t("chip.lg.rows")} · <span style="color:var(--s3)">●</span> ${t("chip.lg.weights")} · <span style="color:var(--s2)">●</span> ${t("chip.lg.post")} · <span style="color:var(--s4)">●</span> ${t("chip.lg.out")} · <span style="color:var(--serious)">■</span> ${t("chip.lg.refresh")} · ${t("chip.lg.click")}`;
 }
 
 function pick(e) {
@@ -702,7 +706,7 @@ function pick(e) {
   const blk = hit.object.userData.block, p = $("c-pick");
   p.style.display = "block";
   const onDie = !["dram", "axil", "axi"].includes(blk);
-  p.innerHTML = `<b>${esc(BLOCK_LABEL[blk] || blk)}</b><br>${onDie ? `<a href="#" id="c-goto">показать на карте кристалла →</a>` : "вне кристалла / интерфейс"}`;
+  p.innerHTML = `<b>${esc(BLOCK_LABEL[blk] || blk)}</b><br>${onDie ? `<a href="#" id="c-goto">${t("chip.pick.goto")}</a>` : t("chip.pick.offdie")}`;
   if (onDie) $("c-goto").onclick = (ev) => { ev.preventDefault(); window.dispatchEvent(new CustomEvent("pulsar-highlight", {detail: {block: blk}})); };
 }
 
@@ -737,8 +741,8 @@ function onEvolution(evo) {
 }
 let historyTimer = null;
 function playHistory() {
-  if (historyTimer) { clearInterval(historyTimer); historyTimer = null; $("e-play").textContent = "▶ история"; return; }
-  $("e-play").textContent = "■ стоп"; let i = 0; showCommit(0, true);
+  if (historyTimer) { clearInterval(historyTimer); historyTimer = null; $("e-play").textContent = t("chip.evo.play"); return; }
+  $("e-play").textContent = t("chip.stop"); let i = 0; showCommit(0, true);
   historyTimer = setInterval(() => { i++; if (!C.evo || i >= C.evo.points.length) { playHistory(); return; } showCommit(i, true); }, 1800);
 }
 function showCommit(i, user) {
@@ -752,37 +756,40 @@ function showCommit(i, user) {
     const pres = presentSet(p.arch.blocks), before = prev ? presentSet(prev.arch.blocks) : new Set();
     const forward = !prev || prevIdx < i;
     buildChip(p.arch.n || 1, pres, forward ? {blocks: new Set([...pres].filter((b) => !before.has(b))), prevN: prev?.arch.n || 0} : null);
-    if (!p.arch.n) label("RTL ещё нет — только скелет репозитория", 0, 2, 0, 1.4);
+    if (!p.arch.n) label(t("chip.evo.no_rtl_skeleton"), 0, 2, 0, 1.4);
   }
   C.evoShown = i;
-  const d = new Date(p.time * 1000).toLocaleString("ru-RU");
-  $("e-commit").innerHTML = `<b class="eng">${esc(p.short)} · </b>${esc(p.subject)} <span class="muted">· ${d} · ${i + 1} из ${pts.length}</span>`;
+  const d = fmtDateTime(p.time);
+  $("e-commit").innerHTML = `<b class="eng">${esc(evoShort(p))} · </b>${esc(evoSubject(p))} <span class="muted">· ${d} · ${t("chip.evo.pos", {i: i + 1, n: pts.length})}</span>`;
   const a = p.arch, pr = a.params || {};
-  $("e-arch").innerHTML = `<div class="big">${a.n ? `${a.n}×${a.n}` : "—"}</div><div class="sub">${a.n ? `${a.n * a.n} вычислительных ячеек` : "RTL ещё нет"}</div>
-    <div style="margin-top:6px">${fmt(a.counts.rtl_lines)} строк RTL · ${a.counts.tests} тестов · ${a.counts.adrs} решений (ADR)</div>
-    <div class="eng" style="margin-top:6px">блоки: ${a.blocks.map((b) => esc(b)).join(", ") || "—"}<br>
+  $("e-arch").innerHTML = `<div class="big">${a.n ? `${a.n}×${a.n}` : "—"}</div><div class="sub">${a.n ? tp("chip.evo.cells", a.n * a.n) : t("chip.evo.no_rtl")}</div>
+    <div style="margin-top:6px">${t("chip.evo.counts", {lines: fmt(a.counts.rtl_lines), tests: fmt(a.counts.tests), adrs: fmt(a.counts.adrs)})}</div>
+    <div class="eng" style="margin-top:6px">${t("chip.evo.blocks")} ${a.blocks.map((b) => esc(b)).join(", ") || "—"}<br>
     ${Object.keys(pr).length ? Object.entries(pr).filter(([k]) => /N$|AXI|ROWS|LANES|LUT|MAX/.test(k)).map(([k, v]) => `${esc(k)} = ${esc(v)}`).join(", ") + "<br>" : ""}
-    RTL: ${a.counts.rtl_files} файлов</div>`;
+    ${t("chip.evo.rtl_files", {n: fmt(a.counts.rtl_files)})}</div>`;
   const pm = prev?.metrics || {};
   const rows = Object.entries(p.metrics).filter(([, m]) => m.value != null);
   $("e-metrics").innerHTML = rows.length ? `<table>${rows.map(([k, m]) => {
     const pv = pm[k]?.value, dv = pv != null && pv !== m.value ? m.value - pv : null;
-    return `<tr><td>${esc(String(m.name).replace(/\s*\([^()]*\)\s*$/, ""))}${/\(([^()]*)\)\s*$/.test(m.name) ? `<span class="ii" tabindex="0" data-tip="${esc(/\(([^()]*)\)\s*$/.exec(m.name)[1])}">i</span>` : ""}</td><td class="num">${fmt(m.value, m.value < 100 ? 3 : 0)} ${esc(m.unit)}</td><td class="num muted">${dv != null ? (dv > 0 ? "+" : "") + fmt(dv, Math.abs(dv) < 100 ? 3 : 0) : ""}</td></tr>`; }).join("")}</table>` : "метрик ещё нет (benchmarks/results появились на этапе 4)";
+    return `<tr><td>${esc(String(m.name).replace(/\s*\([^()]*\)\s*$/, ""))}${/\(([^()]*)\)\s*$/.test(m.name) ? `<span class="ii" tabindex="0" data-tip="${esc(/\(([^()]*)\)\s*$/.exec(m.name)[1])}">i</span>` : ""}</td><td class="num">${m.unit === "%" ? t("chip.u.pct", {n: fmt(m.value, 3)}) : `${fmt(m.value, m.value < 100 ? 3 : 0)} ${esc(m.unit)}`}</td><td class="num muted">${dv != null ? (dv > 0 ? "+" : "") + fmt(dv, Math.abs(dv) < 100 ? 3 : 0) : ""}</td></tr>`; }).join("")}</table>` : t("chip.evo.no_metrics");
   const r = p.resources;
-  $("e-res").innerHTML = !a.n ? "нечего синтезировать" : r == null ? `в очереди синтеза${C.evo.synth_busy ? ` (сейчас: ${esc(C.evo.synth_busy)})` : ""}` : !r.ok ? `<span class="err">синтез не прошёл</span> <span class="mono">${esc((r.error || "").slice(-160))}</span>` :
-    `<table>${["LUT", "FF", "DSP", "BRAM", "LUTRAM", "CARRY"].filter((k) => r.classes[k]).map((k) => `<tr><td>${k}</td><td class="num">${fmt(r.classes[k])}</td></tr>`).join("")}</table><span class="muted">верх: ${esc(r.top)} · ${r.seconds} с синтеза</span>`;
-  $("e-fpga").innerHTML = (p.fpga || []).length ? p.fpga.map((b) => `${esc(b.build)}: ${Object.entries(b.fmax).map(([c, f]) => `${esc(c)} ${fmt(f.achieved, 1)} МГц (цель ${fmt(f.constraint)})`).join(", ")} <span class="muted">${b.exact ? "коммит записан сборкой" : "коммит по времени сборки"}</span>`).join("<br>") : "сборок этого коммита нет на диске";
+  $("e-res").innerHTML = !a.n ? t("chip.evo.nothing") : r == null ? `${t("chip.evo.queued")}${C.evo.synth_busy ? t("chip.evo.busy", {x: esc(C.evo.synth_busy)}) : ""}` : !r.ok ? `<span class="err">${t("chip.evo.synth_failed")}</span> <span class="mono">${esc((r.error || "").slice(-160))}</span>` :
+    `<table>${["LUT", "FF", "DSP", "BRAM", "LUTRAM", "CARRY"].filter((k) => r.classes[k]).map((k) => `<tr><td>${k}</td><td class="num">${fmt(r.classes[k])}</td></tr>`).join("")}</table><span class="muted">${t("chip.evo.top", {top: esc(r.top), s: fmt(r.seconds, 1)})}</span>`;
+  $("e-fpga").innerHTML = (p.fpga || []).length ? p.fpga.map((b) => `${esc(b.build)}: ${Object.entries(b.fmax).map(([c, f]) => t("chip.evo.fmax", {c: esc(c), f: fmt(f.achieved, 1), g: fmt(f.constraint)})).join(", ")} <span class="muted">${b.exact ? t("chip.evo.exact") : t("chip.evo.by_time")}</span>`).join("<br>") : t("chip.evo.no_builds");
   drawEvoCharts();
 }
+// the uncommitted working tree comes from the server with Russian text: show it by key
+const evoShort = (p) => !p ? "" : p.hash === "worktree" ? t("chip.evo.wt_short") : p.short || "";
+const evoSubject = (p) => p.hash === "worktree" ? t("chip.evo.wt_subject") : p.subject || "";
 function drawEvoCharts() {
   if (!C.evo || C.mode !== "evo" || !window.lineChart) return;
   const pts = C.evo.points, col = css("--s1");
-  const tip = (p) => `${p.short} ${p.subject.slice(0, 40)}`;
+  const tip = (p) => `${evoShort(p)} ${evoSubject(p).slice(0, 40)}`;
   for (const k of ["LUT", "FF", "DSP"]) {
     const series = pts.map((p, i) => [i, p.resources?.classes?.[k], tip(p)]).filter((x) => x[1] != null);
-    window.lineChart($("e-ch-" + k), [{name: k, color: col, points: series}], {h: 120, xLabel: "коммит", zero: true, xticks: Math.min(6, pts.length - 1), xfmt: (v) => pts[Math.round(v)]?.short || ""});
+    window.lineChart($("e-ch-" + k), [{name: k, color: col, points: series}], {h: 120, xLabel: t("chip.evo.commit"), zero: true, xticks: Math.min(6, pts.length - 1), xfmt: (v) => evoShort(pts[Math.round(v)])});
   }
-  window.lineChart($("e-ch-lines"), [{name: "строк RTL", color: col, points: pts.map((p, i) => [i, p.arch.counts.rtl_lines, tip(p)])}], {h: 120, xLabel: "коммит", zero: true, xticks: Math.min(6, pts.length - 1), xfmt: (v) => pts[Math.round(v)]?.short || ""});
+  window.lineChart($("e-ch-lines"), [{name: t("chip.evo.rtl_lines"), color: col, points: pts.map((p, i) => [i, p.arch.counts.rtl_lines, tip(p)])}], {h: 120, xLabel: t("chip.evo.commit"), zero: true, xticks: Math.min(6, pts.length - 1), xfmt: (v) => evoShort(pts[Math.round(v)])});
 }
 
 // ---------------------------------------------------------------- Build by layers (7c.2)
@@ -798,11 +805,11 @@ registerMode("layers", {
     if (!bs.length) window.__chipBuilds = () => { if (C.mode === "layers") { window.__chipBuilds = null; MODE_EXTRA.layers.leave(); MODE_EXTRA.layers.enter(); } };
     if (scene) { for (const o of [...scene.children]) if (o.isMesh || o.isPoints || o.isLine || o.isSprite || o.isInstancedMesh) scene.remove(o); chip = {}; pickables = []; peMesh = null; particles = null; }
     o.innerHTML = `<div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
-      <label>сборка<br><select id="l-build">${bs.map((b) => `<option value="${esc(b.dir)}">${esc(b.name)}${b.running ? " (идёт)" : ""}</option>`).join("")}</select></label>
-      <button class="chip" id="l-play">▶ собрать заново</button>
-      <label>раздвинуть слои<br><input type="range" id="l-gap" min="1" max="16" value="${LY.gap}"></label>
-      <label class="sub"><input type="checkbox" id="l-live" checked> обновлять во время сборки</label></div>
-      <div class="sub" id="l-info" style="margin-top:6px">загрузка…</div>`;
+      <label>${t("chip.ly.build")}<br><select id="l-build">${bs.map((b) => `<option value="${esc(b.dir)}">${esc(b.name)}${b.running ? t("chip.running") : ""}</option>`).join("")}</select></label>
+      <button class="chip" id="l-play">${t("chip.ly.replay")}</button>
+      <label>${t("chip.gap")}<br><input type="range" id="l-gap" min="1" max="16" value="${LY.gap}"></label>
+      <label class="sub"><input type="checkbox" id="l-live" checked> ${t("chip.ly.live")}</label></div>
+      <div class="sub" id="l-info" style="margin-top:6px">${t("chip.loading")}</div>`;
     $("l-build").value = LY.build || (bs.find((b) => b.running) || bs.find((b) => (b.frames || []).some((f) => f.startsWith("snapshots/"))) || bs[0] || {}).dir || "";
     $("l-build").onchange = () => lyLoad(true);
     $("l-play").onclick = () => { LY.t0 = performance.now(); };
@@ -820,12 +827,12 @@ async function lyLoad(restart) {
   LY.data = d;
   if (restart) LY.t0 = performance.now();
   if (restart || changed) lyBuild();
-  const f = d.files || {}, r = d.route || {}, t = d.timing?.paths?.[0];
-  $("l-info").innerHTML = `синтез: ${f.netlist ? `<span class="eng">${esc(f.netlist)} </span>(${fmt(Object.values(d.synth?.totals || {}).reduce((a, x) => a + x, 0))} ячеек)` : "ещё нет"} ·
-    размещение: ${d.place ? `<span class="eng">${esc(d.place.name)}: </span>${fmt(d.place.total)} ячеек${d.place.total > d.place.cells.length ? ` (показано ${fmt(d.place.cells.length)})` : ""}` : "нет снимка (SNAPSHOTS=1)"} ·
-    трассировка: ${r.iters?.length ? `${r.iters.length} итераций, этап ${esc(r.stage)}` : "ещё нет"}${r.tiles?.length ? `, ${fmt(r.tiles.length)} плиток с PIP` : ""} ·
-    тайминг: ${t ? `критический путь ${fmt(t.delay_ns, 3)} нс, ${t.points.length} из ${t.steps} шагов найдены в снимке` : "ещё нет"}<br>
-    <span class="muted eng">Слои снизу вверх: размещение · трассировка · тайминг · синтез. Сетки nextpnr и FASM разные — совмещены по габаритам кристалла. Перегрузки трассировки в логе — только числа по итерациям, без координат: слой мигает целиком.</span>`;
+  const f = d.files || {}, r = d.route || {}, cp = d.timing?.paths?.[0];
+  $("l-info").innerHTML = `${t("chip.ly.i.synth")} ${f.netlist ? `<span class="eng">${esc(f.netlist)} </span>(${t("chip.ly.cells", {n: fmt(Object.values(d.synth?.totals || {}).reduce((a, x) => a + x, 0))})})` : t("chip.not_yet")} ·
+    ${t("chip.ly.i.place")} ${d.place ? `<span class="eng">${esc(d.place.name)}: </span>${t("chip.ly.cells", {n: fmt(d.place.total)})}${d.place.total > d.place.cells.length ? t("chip.ly.shown", {n: fmt(d.place.cells.length)}) : ""}` : t("chip.ly.no_snapshot")} ·
+    ${t("chip.ly.i.route")} ${r.iters?.length ? t("chip.ly.iters", {n: fmt(r.iters.length), stage: esc(r.stage)}) : t("chip.not_yet")}${r.tiles?.length ? t("chip.ly.tiles", {n: fmt(r.tiles.length)}) : ""} ·
+    ${t("chip.ly.i.timing")} ${cp ? t("chip.ly.crit_info", {d: fmt(cp.delay_ns, 3), p: fmt(cp.points.length), s: fmt(cp.steps)}) : t("chip.not_yet")}<br>
+    <span class="muted eng">${t("chip.ly.note")}</span>`;
 }
 function lyBuild() {
   if (!scene || !THREE || !LY.data) return;
@@ -839,7 +846,7 @@ function lyBuild() {
     m.position.set(0, LAYER_Y(k) - 0.1, 0);
     LY.objs.push(label(text, -W / 2 - 2, LAYER_Y(k) + 1, D / 2, 1.3));
   };
-  plane(0, "размещение", "#3a3632"); plane(1, "трассировка", "#3a3632"); plane(2, "тайминг", "#3a3632"); plane(3, "синтез", "#3a3632");
+  plane(0, t("chip.ly.p.place"), "#3a3632"); plane(1, t("chip.ly.p.route"), "#3a3632"); plane(2, t("chip.ly.p.timing"), "#3a3632"); plane(3, t("chip.ly.p.synth"), "#3a3632");
   // placed cells: start in their block's cluster on the synthesis layer, land on their site
   const CLS = {logic: css("--s1"), dsp: css("--s2"), bram: css("--s3"), io: css("--s4")};
   const cells = d.place?.cells || [], n = cells.length;
@@ -859,10 +866,10 @@ function lyBuild() {
     pts.userData = {from, to, kind: "cells"};
     for (const b of blocks) {
       const tot = d.synth?.totals?.[b];
-      LY.objs.push(label(`${b}${tot ? ": " + fmt(tot) + " ячеек" : ""}`, centre[b][0], LAYER_Y(3) + 3.2, centre[b][1], 0.9));
+      LY.objs.push(label(tot ? t("chip.ly.blk_cells", {b, n: fmt(tot)}) : b, centre[b][0], LAYER_Y(3) + 3.2, centre[b][1], 0.9));
     }
   } else if (d.synth) {
-    LY.objs.push(label("синтез: " + Object.entries(d.synth.totals).map(([b, v]) => `${b} ${fmt(v)}`).join(", "), 0, LAYER_Y(3) + 2, 0, 0.9));
+    LY.objs.push(label(t("chip.ly.p.synth") + ": " + Object.entries(d.synth.totals).map(([b, v]) => `${b} ${fmt(v)}`).join(", "), 0, LAYER_Y(3) + 2, 0, 0.9));
   }
   // routing density (FASM) on the routing layer, flashing with the router's overuse per iteration
   const tiles = d.route?.tiles || [];
@@ -880,31 +887,31 @@ function lyBuild() {
     const line = lyAdd(new THREE.Line(new THREE.BufferGeometry().setFromPoints(v), new THREE.LineBasicMaterial({color: css("--crit")})));
     line.userData.kind = "timing"; line.geometry.setDrawRange(0, 0); line.userData.n = v.length;
     for (const p of [v[0], v[v.length - 1]]) { const s = lyAdd(new THREE.Mesh(new THREE.SphereGeometry(0.4), mat(css("--crit")))); s.position.copy(p); }
-    LY.objs.push(label(`критический путь ${fmt(path.delay_ns, 3)} нс`, v[v.length - 1].x, LAYER_Y(2) + 2, v[v.length - 1].z, 0.9));
+    LY.objs.push(label(t("chip.ly.crit", {d: fmt(path.delay_ns, 3)}), v[v.length - 1].x, LAYER_Y(2) + 2, v[v.length - 1].z, 0.9));
   }
   cam.target.set(0, LAYER_Y(1.5), 0); cam.r = 64 + LY.gap * 3; cam.phi = 1.0;
-  $("c-legend").innerHTML = `<span style="color:var(--s1)">●</span> логика · <span style="color:var(--s2)">●</span> DSP · <span style="color:var(--s3)">●</span> BRAM · <span style="color:var(--s4)">●</span> ввод-вывод · трассировка: темнее — больше PIP · <span style="color:var(--crit)">—</span> критический путь`;
+  $("c-legend").innerHTML = `<span style="color:var(--s1)">●</span> ${t("chip.ly.lg.logic")} · <span style="color:var(--s2)">●</span> DSP · <span style="color:var(--s3)">●</span> BRAM · <span style="color:var(--s4)">●</span> ${t("chip.ly.lg.io")} · ${t("chip.ly.lg.route")} · <span style="color:var(--crit)">—</span> ${t("chip.ly.lg.crit")}`;
 }
 // animation of the layers: 0-3 s cells settle, then routing iterations flash, then the critical path draws
 function lyFrame(now) {
   if (C.mode !== "layers" || !LY.data) return;
-  const t = (now - LY.t0) / 1000, iters = LY.data.route?.iters || [];
+  const sec = (now - LY.t0) / 1000, iters = LY.data.route?.iters || [];
   for (const o of LY.objs) {
     const k = o.userData?.kind;
     if (k === "cells") {
-      const u = Math.min(1, Math.max(0, (t - 0.5) / 3)), e = u * u * (3 - 2 * u), {from, to} = o.userData;
+      const u = Math.min(1, Math.max(0, (sec - 0.5) / 3)), e = u * u * (3 - 2 * u), {from, to} = o.userData;
       const pos = o.geometry.attributes.position.array;
       for (let i = 0; i < pos.length; i++) pos[i] = from[i] + (to[i] - from[i]) * e;
       o.geometry.attributes.position.needsUpdate = true;
     } else if (k === "route") {
-      const it = Math.floor(Math.max(0, t - 3.6) / 0.12), mx = Math.max(1, ...iters.map((r) => r[2]));
+      const it = Math.floor(Math.max(0, sec - 3.6) / 0.12), mx = Math.max(1, ...iters.map((r) => r[2]));
       const cur = iters[Math.min(iters.length - 1, it)];
-      o.material.opacity = t < 3.6 ? 0 : (cur && it < iters.length ? 0.25 + 0.75 * cur[2] / mx : 0.9);
+      o.material.opacity = sec < 3.6 ? 0 : (cur && it < iters.length ? 0.25 + 0.75 * cur[2] / mx : 0.9);
       o.material.emissive?.set(it < iters.length && cur ? css("--serious") : "#000").multiplyScalar(cur && it < iters.length ? 0.5 * cur[2] / mx : 0);
-      if (cur && it < iters.length) $("l-info") && ($("c-pick").style.display = "block", $("c-pick").innerHTML = `трассировка: итерация ${cur[0]}, перегружено ${fmt(cur[2])} проводов`);
-      else if (t > 3.6 + iters.length * 0.12 && $("c-pick").innerHTML.startsWith("трассировка")) $("c-pick").style.display = "none";
+      if (cur && it < iters.length) $("l-info") && ($("c-pick").style.display = "block", $("c-pick").innerHTML = t("chip.ly.iter", {i: cur[0], n: fmt(cur[2])}));
+      else if (sec > 3.6 + iters.length * 0.12 && $("c-pick").innerHTML.startsWith(t("chip.ly.p.route"))) $("c-pick").style.display = "none";
     } else if (k === "timing") {
-      const u = Math.min(1, Math.max(0, (t - 4 - iters.length * 0.12) / 2));
+      const u = Math.min(1, Math.max(0, (sec - 4 - iters.length * 0.12) / 2));
       o.geometry.setDrawRange(0, Math.round(u * o.userData.n));
     }
   }
@@ -920,18 +927,18 @@ registerMode("bench", {
     const o = $("c-mode-other"); o.hidden = false; o.className = ""; o.style.marginBottom = "12px";
     o.innerHTML = `
     <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr));margin-bottom:12px">
-      <div class="card"><h3>Частотомер</h3><div id="b-freq" class="sub">—</div></div>
-      <div class="card"><h3>Ваттметр</h3><div id="b-watt" class="sub">—</div></div>
-      <div class="card" style="grid-column:span 2"><h3>Тесты</h3><div id="b-tests" class="sub">—</div></div>
+      <div class="card"><h3>${t("chip.bn.freq")}</h3><div id="b-freq" class="sub">—</div></div>
+      <div class="card"><h3>${t("chip.bn.watt")}</h3><div id="b-watt" class="sub">—</div></div>
+      <div class="card" style="grid-column:span 2"><h3>${t("chip.bn.tests")}</h3><div id="b-tests" class="sub">—</div></div>
     </div>
-    <div class="card" style="margin-bottom:12px" id="b-scope-card"><h3>Осциллограф <span class="muted eng" id="b-vcd"></span></h3>
+    <div class="card" style="margin-bottom:12px" id="b-scope-card"><h3>${t("chip.bn.scope")} <span class="muted eng" id="b-vcd"></span></h3>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px">
         <button class="chip" id="b-zin">＋</button><button class="chip" id="b-zout">－</button>
-        <button class="chip" id="b-left">◀</button><button class="chip" id="b-right">▶</button><button class="chip" id="b-all">всё</button>
-        <select id="b-add" style="max-width:320px"><option value="">+ сигнал…</option></select>
+        <button class="chip" id="b-left">◀</button><button class="chip" id="b-right">▶</button><button class="chip" id="b-all">${t("chip.bn.all")}</button>
+        <select id="b-add" style="max-width:320px"><option value="">${t("chip.bn.add")}</option></select>
         <span class="sub" id="b-cursor"></span></div>
       <canvas id="b-scope" width="1400" height="420" style="width:100%;cursor:crosshair"></canvas></div>
-    <div class="card" id="b-axi-card"><h3>Логический анализатор AXI4 <span class="ii" tabindex="0" data-tip="Транзакции шины декодируются по фронту такта из VCD реального прогона RTL (симуляция).">i</span></h3><div id="b-axi" class="scroll" style="max-height:380px"></div></div>`;
+    <div class="card" id="b-axi-card"><h3>${t("chip.bn.axi")} <span class="ii" tabindex="0" data-tip="${t("chip.bn.axi_tip")}">i</span></h3><div id="b-axi" class="scroll" style="max-height:380px"></div></div>`;
     $("b-zin").onclick = () => bnZoom(0.5); $("b-zout").onclick = () => bnZoom(2);
     $("b-left").onclick = () => bnPan(-0.4); $("b-right").onclick = () => bnPan(0.4);
     $("b-all").onclick = () => { BN.t0 = 0; BN.t1 = BN.info?.end || 0; bnWaves(); };
@@ -947,13 +954,13 @@ async function bnLoad() {
   if (info.error) { $("b-vcd").textContent = info.error; BN.info = null; bnInstruments(); return; }
   const fresh = !BN.info || BN.info.mtime !== info.mtime;
   BN.info = info;
-  $("b-vcd").textContent = `${info.vcd} · ${new Date(info.mtime * 1000).toLocaleTimeString("ru-RU")} · ${info.signals.length} сигналов`;
+  $("b-vcd").textContent = `${info.vcd} · ${new Date(info.mtime * 1000).toLocaleTimeString(locale())} · ${t("chip.bn.signals", {n: fmt(info.signals.length)})}`;
   const names = info.signals.map((x) => x.name);
   if (fresh) {
     BN.sel = BENCH_DEFAULT.map((d) => names.find((n) => n === d || n.endsWith("." + d))).filter(Boolean);
     const per = info.clock?.period || 1; BN.t0 = 0; BN.t1 = Math.min(info.end, per * 120);
   }
-  $("b-add").innerHTML = `<option value="">+ сигнал…</option>` + info.signals.map((x) => `<option value="${esc(x.name)}">${esc(x.name)}${x.width > 1 ? ` [${x.width}]` : ""}</option>`).join("");
+  $("b-add").innerHTML = `<option value="">${t("chip.bn.add")}</option>` + info.signals.map((x) => `<option value="${esc(x.name)}">${esc(x.name)}${x.width > 1 ? ` [${x.width}]` : ""}</option>`).join("");
   BN.axi = await (await fetch("/api/bench/axi")).json();
   bnAxiTable(); bnWaves(); bnInstruments();
 }
@@ -1002,15 +1009,15 @@ function bnCursor(e) {
   if (!BN.waves || !BN.info) return;
   const r = e.target.getBoundingClientRect(), W = e.target.width, L = 260, x = (e.clientX - r.left) * W / r.width;
   if (x < L) return;
-  const t = BN.t0 + (x - L) / (W - L - 10) * (BN.t1 - BN.t0), per = BN.info.clock?.period || 1;
+  const tc = BN.t0 + (x - L) / (W - L - 10) * (BN.t1 - BN.t0), per = BN.info.clock?.period || 1;
   const ps = BN.info.timescale_ps;
-  $("b-cursor").textContent = `t = ${fmt(t * ps / 1000, 1)} нс · такт ${fmt(Math.floor(t / per))}`;
-  bnDraw(t);
+  $("b-cursor").textContent = t("chip.bn.cursor", {ns: fmt(tc * ps / 1000, 1), c: fmt(Math.floor(tc / per))});
+  bnDraw(tc);
 }
 function bnAxiTable() {
-  const a = BN.axi; if (!a || a.error) { $("b-axi").innerHTML = `<div class="sub">${esc(a?.error || "нет данных")}</div>`; return; }
-  $("b-axi").innerHTML = `<div class="sub">${a.reads} чтений, ${a.writes} записей · такт ${esc(a.clock?.name || "")} ${fmt(a.clock?.mhz, 1)} МГц (время симуляции) · клик по строке — показать на осциллографе</div>
-  <table><tr><th>#</th><th>тип</th><th class="num">такт</th><th>адрес</th><th class="num">битов</th><th>ID</th><th class="num">задержка</th><th class="num">конец</th></tr>
+  const a = BN.axi; if (!a || a.error) { $("b-axi").innerHTML = `<div class="sub">${esc(a?.error || t("chip.bn.nodata"))}</div>`; return; }
+  $("b-axi").innerHTML = `<div class="sub">${t("chip.bn.axi_sum", {r: fmt(a.reads), w: fmt(a.writes), clk: esc(a.clock?.name || ""), mhz: fmt(a.clock?.mhz, 1)})}</div>
+  <table><tr><th>#</th><th>${t("chip.bn.th.type")}</th><th class="num">${t("chip.bn.th.cycle")}</th><th>${t("chip.bn.th.addr")}</th><th class="num">${t("chip.bn.th.beats")}</th><th>ID</th><th class="num">${t("chip.bn.th.lat")}</th><th class="num">${t("chip.bn.th.end")}</th></tr>
   ${a.transactions.map((x, i) => `<tr data-t="${x.t}" style="cursor:pointer"><td>${i}</td><td>${x.kind === "read" ? "AR→R" : "AW→W→B"}</td><td class="num">${x.cycle}</td><td class="mono">0x${x.addr.toString(16)}</td><td class="num">${x.beats}</td><td>${x.id ?? ""}</td>
     <td class="num">${x.latency ?? "—"}</td><td class="num">${x.kind === "read" ? (x.last ?? "—") : (x.resp ?? "—")}</td></tr>`).join("")}</table>`;
   $("b-axi").querySelectorAll("tr[data-t]").forEach((tr) => tr.onclick = () => {
@@ -1021,11 +1028,11 @@ function bnAxiTable() {
 async function bnTests() {
   const st = await (await fetch("/api/bench/tests")).json(), el = $("b-tests"); if (!el) return;
   const prevRunning = BN.running; BN.running = Object.values(st).some((x) => x.running);
-  el.innerHTML = Object.entries(st).map(([k, t]) => {
-    const led = t.running ? ["run", "●", "идёт"] : t.failed ? ["crit", "✕", `FAIL ${t.failed}`] : t.passed != null ? (t.passed ? ["good", "✓", `PASS ${t.passed}`] : ["", "–", "пропущен"]) : ["", "○", "не запускался"];
+  el.innerHTML = Object.entries(st).map(([k, job]) => {
+    const led = job.running ? ["run", "●", t("chip.bn.t.running")] : job.failed ? ["crit", "✕", `FAIL ${job.failed}`] : job.passed != null ? (job.passed ? ["good", "✓", `PASS ${job.passed}`] : ["", "–", t("chip.bn.t.skipped")]) : ["", "○", t("chip.bn.t.never")];
     return `<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:3px 0;border-bottom:1px solid var(--grid)">
-      <span>${chipLbl(led[0], led[1], led[2])} ${esc(t.label)}${t.time != null ? ` <span class="muted">${fmt(t.time, 1)} с</span>` : ""}</span>
-      <button class="chip" data-run="${k}" ${t.running ? "disabled" : ""}>▶ запустить</button></div>`;
+      <span>${chipLbl(led[0], led[1], led[2])} ${esc(tk("chip.bn.test." + k, job.label))}${job.time != null ? ` <span class="muted">${t("chip.u.sec", {n: fmt(job.time, 1)})}</span>` : ""}</span>
+      <button class="chip" data-run="${k}" ${job.running ? "disabled" : ""}>${t("chip.bn.run")}</button></div>`;
   }).join("");
   el.querySelectorAll("button[data-run]").forEach((b) => b.onclick = async () => { await fetch(`/api/bench/run?test=${b.dataset.run}`); bnTests(); });
   if (prevRunning && !BN.running) bnLoad();       // a run finished: new VCD / results
@@ -1034,11 +1041,10 @@ function chipLbl(cls, icon, label) { return `<span class="chip ${cls}"><b>${icon
 function bnInstruments() {
   const f = $("b-freq"); if (!f) return;
   const i = BN.info;
-  f.innerHTML = (i ? `по VCD: <b>${fmt(i.clock?.mhz, 1)} МГц</b> <span class="muted">(${esc(i.clock?.name)}, время симуляции)</span><br>` : "") +
-    ((i?.fpga || []).map((b) => `${esc(b.build)}: ${Object.entries(b.fmax || {}).map(([c, v]) => `${esc(c)} Fmax <b>${fmt(v.achieved, 1)}</b> / ${fmt(v.constraint)} МГц`).join(", ")}`).join("<br>") || "нет отчётов nextpnr");
+  f.innerHTML = (i ? `${t("chip.bn.vcd_clock", {mhz: fmt(i.clock?.mhz, 1), name: esc(i.clock?.name)})}<br>` : "") +
+    ((i?.fpga || []).map((b) => `${esc(b.build)}: ${Object.entries(b.fmax || {}).map(([c, v]) => t("chip.bn.fmax", {c: esc(c), a: fmt(v.achieved, 1), g: fmt(v.constraint)})).join(", ")}`).join("<br>") || t("chip.bn.no_nextpnr"));
   const p = C.lastPower, tot = Object.values(p || {}).reduce((a, x) => a + x, 0);
-  $("b-watt").innerHTML = tot ? `<b>${fmt(tot, 3)} Вт</b> — по потоку «Чипа 3D» (${esc(C.info?.label || "")})<br><b>оценка по активности (ADR-0014), не измерение</b>` :
-    `запустите поток во вкладке «Поток» — ваттметр показывает его <b>оценку</b> мощности по активности (ADR-0014), не измерение`;
+  $("b-watt").innerHTML = tot ? t("chip.bn.watt_on", {w: fmt(tot, 3), label: esc(C.info?.label || "")}) : t("chip.bn.watt_off");
 }
 
 // ---------------------------------------------------------------- Silicon (7c.4)
@@ -1048,7 +1054,7 @@ const SI_COLOR = {nwell: "#b8b8b0", diff: "#2f9e44", tap: "#8fd19e", poly: "#e03
   met4: "#f59f00", via4: "#495057", met5: "#d6336c"};
 function siOptions(keep) {
   const sel = $("s-run"); if (!sel) return;
-  sel.innerHTML = SI.runs.runs.map((x) => `<option value="${esc(x.path)}">${esc(x.design)} · ${esc(x.run)}${x.done ? "" : " (идёт)"}</option>`).join("");
+  sel.innerHTML = SI.runs.runs.map((x) => `<option value="${esc(x.path)}">${esc(x.design)} · ${esc(x.run)}${x.done ? "" : t("chip.running")}</option>`).join("");
   sel.value = keep && SI.runs.runs.some((x) => x.path === keep) ? keep : SI.runs.runs[SI.runs.runs.length - 1].path;
 }
 registerMode("silicon", {
@@ -1061,17 +1067,17 @@ registerMode("silicon", {
 });
 async function siEnter() {
     const o = $("c-mode-other"); o.hidden = false; o.className = "card"; o.style.marginBottom = "12px";
-    o.innerHTML = `<div class="sub">загрузка прогонов OpenLane…</div>`;
+    o.innerHTML = `<div class="sub">${t("chip.si.loading_runs")}</div>`;
     const r = await (await fetch("/api/silicon/runs")).json(); SI.runs = r;
     const done = r.runs;               // finished runs and runs in progress (steps only)
-    if (!done.length) { o.innerHTML = `<div class="sub">нет завершённых прогонов: <span class="mono">asic/run.sh array4</span> (OpenLane 2 + sky130, Docker)</div>`; return; }
+    if (!done.length) { o.innerHTML = `<div class="sub">${t("chip.si.no_runs")}</div>`; return; }
     o.innerHTML = `<div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
-      <label>прогон<br><select id="s-run">${done.map((x) => `<option value="${esc(x.path)}">${esc(x.design)} · ${esc(x.run)}${x.done ? "" : " (идёт)"}</option>`).join("")}</select></label>
-      <label>раздвинуть слои<br><input type="range" id="s-gap" min="0.2" max="6" step="0.1" value="${SI.gap}"></label>
-      <label>срез сверху (скрыть слои выше)<br><input type="range" id="s-cut" min="0" max="${LAYER_ORDER.length}" value="${LAYER_ORDER.length}"></label>
-      <button class="chip" id="s-flow">▶ шаги потока</button>
-      <button class="btn primary" id="s-deep" title="Полноэкранный просмотр GDS до отдельных ячеек и проводов">Глубокий зум</button>
-      <span class="sub eng">колесо — ближе / сквозь слои, перетаскивание — вращение</span></div>
+      <label>${t("chip.si.run")}<br><select id="s-run">${done.map((x) => `<option value="${esc(x.path)}">${esc(x.design)} · ${esc(x.run)}${x.done ? "" : t("chip.running")}</option>`).join("")}</select></label>
+      <label>${t("chip.gap")}<br><input type="range" id="s-gap" min="0.2" max="6" step="0.1" value="${SI.gap}"></label>
+      <label>${t("chip.si.cut")}<br><input type="range" id="s-cut" min="0" max="${LAYER_ORDER.length}" value="${LAYER_ORDER.length}"></label>
+      <button class="chip" id="s-flow">${t("chip.si.flow")}</button>
+      <button class="btn primary" id="s-deep" title="${t("chip.si.deep_title")}">${t("chip.si.deep")}</button>
+      <span class="sub eng">${t("chip.si.hint")}</span></div>
       <div id="s-layers" class="sub" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px"></div>
       <div id="s-metrics" class="sub" style="margin-top:8px"></div>`;
     siOptions(SI.run);
@@ -1088,7 +1094,7 @@ async function siDeep() {
   if (siDeepView) return;
   const host = document.createElement("div");
   host.className = "si-deep";
-  host.innerHTML = `<button class="btn si-deep-close" title="Закрыть (Esc)">✕ Закрыть</button><div class="si-deep-view"></div>`;
+  host.innerHTML = `<button class="btn si-deep-close" title="${t("chip.si.close_title")}">${t("chip.si.close")}</button><div class="si-deep-view"></div>`;
   document.body.appendChild(host);
   const close = () => { siDeepView?.destroy?.(); siDeepView = null; host.remove(); document.removeEventListener("keydown", onKey); };
   const onKey = (e) => { if (e.key === "Escape") close(); };
@@ -1108,27 +1114,30 @@ async function siLoad() {
   siClear();
   if (scene) for (const o of [...scene.children]) if (o.isMesh || o.isPoints || o.isLine || o.isSprite || o.isInstancedMesh) scene.remove(o);
   chip = {}; pickables = []; peMesh = null; particles = null;
-  $("s-metrics").innerHTML = `<span class="chip run"><b>●</b>читаю GDS — для большого кристалла до полуминуты в первый раз</span>`;
+  $("s-metrics").innerHTML = `<span class="chip run"><b>●</b>${t("chip.si.reading")}</span>`;
   const run = SI.run;
   SI.meta = done ? await (await fetch(`/api/silicon/layers?run=${encodeURIComponent(SI.run)}`)).json()
     : {extent_um: [0, 0, 1, 1], layers: [], pending: true};
   if (run !== SI.run) return;                    // the user picked another run meanwhile
   SI.steps = [];
   fetch(`/api/silicon/steps?run=${encodeURIComponent(SI.run)}`).then((r) => r.json()).then((st) => { if (run === SI.run) SI.steps = st; }).catch(() => {});
-  $("s-layers").innerHTML = SI.meta.layers.map((l) => `<label class="chip" title="${esc(l.role)}: ${fmt(l.shapes)} фигур, покрытие ${fmt(100 * l.coverage, 1)} %">
+  $("s-layers").innerHTML = SI.meta.layers.map((l) => `<label class="chip" title="${t("chip.si.layer_title", {role: esc(tk("chip.role." + l.role, l.role)), n: fmt(l.shapes), c: fmt(100 * l.coverage, 1)})}">
     <input type="checkbox" data-l="${l.name}" ${SI.show[l.name] !== false ? "checked" : ""}> <span style="color:${SI_COLOR[l.name]}">■</span> ${esc(l.name)}</label>`).join("");
   $("s-layers").querySelectorAll("input[data-l]").forEach((c) => c.onchange = () => { SI.show[c.dataset.l] = c.checked; siPlace(); });
   if (SI.meta.pending) {
-    $("s-metrics").innerHTML = `прогон идёт: слои GDS появятся после приёмки; шаги потока (DEF) — по мере появления, автообновление`;
+    $("s-metrics").innerHTML = t("chip.si.pending");
     siBuildPending(); return;
   }
   const fm = m.fmax_mhz_estimate || {}, tt = m.tiny_tapeout || {};
-  $("s-metrics").innerHTML = `<b>${esc(m.design)}</b> ${esc((m.params || []).join(" "))} · sky130A, sky130_fd_sc_hd · цель ${m.period_ns} нс<br>
-    кристалл ${fmt(m.die_um2 / 1e6, 4)} мм² (${fmt(SI.meta.extent_um[2] - SI.meta.extent_um[0], 1)} × ${fmt(SI.meta.extent_um[3] - SI.meta.extent_um[1], 1)} мкм) · стандартные ячейки ${fmt(m.stdcell_um2 / 1e6, 4)} мм², ${fmt(m.instances)} экземпляров (${fmt(m.sequential)} триггеров), заполнение ${fmt(100 * m.utilization, 1)} %<br>
-    частота (из запаса setup при цели ${m.period_ns} нс): tt 25 °C ${fmt(fm.nom_tt_025C_1v80, 1)} МГц · ss 100 °C ${fmt(fm.max_ss_100C_1v60, 1)} МГц · ff −40 °C ${fmt(fm.nom_ff_n40C_1v95, 1)} МГц<br>
-    мощность (оценка OpenROAD, при ${fmt(1000 / m.period_ns, 0)} МГц): ${fmt(1000 * (m.power_w?.total || 0), 2)} мВт (внутренняя ${fmt(1000 * (m.power_w?.internal || 0), 2)}, переключения ${fmt(1000 * (m.power_w?.switching || 0), 2)}, утечка ${fmt(1e9 * (m.power_w?.leakage || 0), 0)} нВт)<br>
-    проверки: DRC Magic ${m.drc?.magic} · DRC KLayout ${m.drc?.klayout} · LVS ${m.lvs_errors} ошибок · антенны: ${m.antenna_nets} цепей · max slew: ${m.max_slew_violations} (медленные углы)<br>
-    <b>Tiny Tapeout</b> (плитка 161 × 111,52 мкм, максимум ${tt.max_tiles}): при заполнении этого прогона ${tt.tiles_at_run_utilization} плиток · при 45 % ${tt.tiles_at_45pct} · при 60 % ${tt.tiles_at_60pct}`;
+  const per = fmt(m.period_ns, 3);
+  $("s-metrics").innerHTML = `<b>${esc(m.design)}</b> ${esc((m.params || []).join(" "))} · ${t("chip.si.m.target", {p: per})}<br>
+    ${t("chip.si.m.die", {a: fmt(m.die_um2 / 1e6, 4), w: fmt(SI.meta.extent_um[2] - SI.meta.extent_um[0], 1), h: fmt(SI.meta.extent_um[3] - SI.meta.extent_um[1], 1),
+      s: fmt(m.stdcell_um2 / 1e6, 4), i: fmt(m.instances), f: fmt(m.sequential), u: fmt(100 * m.utilization, 1)})}<br>
+    ${t("chip.si.m.freq", {p: per, tt: fmt(fm.nom_tt_025C_1v80, 1), ss: fmt(fm.max_ss_100C_1v60, 1), ff: fmt(fm.nom_ff_n40C_1v95, 1)})}<br>
+    ${t("chip.si.m.power", {f: fmt(1000 / m.period_ns, 0), tot: fmt(1000 * (m.power_w?.total || 0), 2), int: fmt(1000 * (m.power_w?.internal || 0), 2),
+      sw: fmt(1000 * (m.power_w?.switching || 0), 2), leak: fmt(1e9 * (m.power_w?.leakage || 0), 0)})}<br>
+    ${t("chip.si.m.checks", {magic: m.drc?.magic ?? "—", klayout: m.drc?.klayout ?? "—", lvs: m.lvs_errors ?? "—", ant: m.antenna_nets ?? "—", slew: m.max_slew_violations ?? "—"})}<br>
+    ${t("chip.si.m.tt", {max: fmt(tt.max_tiles), run: fmt(tt.tiles_at_run_utilization), p45: fmt(tt.tiles_at_45pct), p60: fmt(tt.tiles_at_60pct), tile: `161 × ${fmt(111.52, 2)}`})}`;
   siBuild();
 }
 function siBuild() {
@@ -1151,7 +1160,7 @@ function siBuild() {
   }
   siPlace();
   cam.target.set(0, 4, 0); cam.r = 85; cam.phi = 0.95;
-  $("c-legend").innerHTML = "слои GDS: покрытие каждого слоя по растру 1 мкм; цвета условные (как в редакторах топологии)";
+  $("c-legend").innerHTML = t("chip.si.legend");
   if (keyLight) keyLight.target.position.set(0, 0, 0);
 }
 function siPlace() {
@@ -1165,9 +1174,9 @@ function siPlace() {
   });
 }
 async function siFlow(start = 0, once = false) {
-  if (SI.play) { clearInterval(SI.play); SI.play = null; $("s-flow").textContent = "▶ шаги потока"; return; }
+  if (SI.play) { clearInterval(SI.play); SI.play = null; $("s-flow").textContent = t("chip.si.flow"); return; }
   if (!SI.steps.length) return;
-  if (!once) $("s-flow").textContent = "■ стоп";
+  if (!once) $("s-flow").textContent = t("chip.stop");
   const loader = new THREE.TextureLoader(), W = SI.W, D = SI.D;
   const frame = new THREE.Group(); scene.add(frame); SI.objs.push(frame);
   frame.position.y = -6;
@@ -1183,7 +1192,8 @@ async function siFlow(start = 0, once = false) {
     if (st.counts?.buffer) plane("cells:buffer", css("--s4"), 0.1);
     if (st.counts?.clock) plane("cells:clock", css("--s2"), 0.15);
     (st.wires || []).forEach((L, j) => plane("wires:" + L, SI_COLOR[L] || "#888", 0.4 + j * 0.3));
-    const lab = label(`шаг: ${st.label} · логика ${fmt(st.counts?.logic)}, буферы ${fmt(st.counts?.buffer)}, такт ${fmt(st.counts?.clock)}${(st.wires || []).length ? " · провода: " + st.wires.map((L) => `${L} ${fmt(st.wire_counts[L])}`).join(", ") : ""}`, 0, 3, D / 2 + 4, 1.1);
+    const lab = label(t("chip.si.step", {step: tk("chip.si.step." + st.step, st.label), logic: fmt(st.counts?.logic), buf: fmt(st.counts?.buffer), clk: fmt(st.counts?.clock)}) +
+      ((st.wires || []).length ? t("chip.si.wires") + st.wires.map((L) => `${L} ${fmt(st.wire_counts[L])}`).join(", ") : ""), 0, 3, D / 2 + 4, 1.1);
     frame.add(lab);
   };
   let i = start; await show(i);
@@ -1200,7 +1210,7 @@ function siBuildPending() {
   SI.W = 60; SI.D = 60 * (d[3] - d[1]) / Math.max(1e-9, d[2] - d[0]);
   cam.target.set(0, 0, 0); cam.r = 85; cam.phi = 0.95;
   if (SI.steps.length) { SI.lastShown = -1; siShowLatest(); }
-  else SI.objs.push(label("ждём первый DEF (floorplan)…", 0, 2, 0, 1.2));
+  else SI.objs.push(label(t("chip.si.wait_def"), 0, 2, 0, 1.2));
 }
 async function siShowLatest() {
   if (!SI.steps.length || SI.lastShown === SI.steps.length - 1) return;
@@ -1229,7 +1239,7 @@ window.__chipOpenlane = async (ol) => {
 const LV = {data: null, applied: 0, follow: true, tv: 0, playing: false, speed: 600, last: 0,
   status: {}, flash: [], waves: [], pops: [], sizes: null, base: null, scale: {}, timer: null, objs: []};
 const LV_COLOR = {edit: "--s3", grow: "--s4", ok: "--good", bad: "--crit", synth: "--s2"};
-const lvName = (b) => LV.data?.block_names?.[b] || b;
+const lvName = (b) => tk("chip.lv.blk." + b, LV.data?.block_names?.[b] || b);
 function lvMesh(b) { return b === "array" ? peMesh : chip[b]; }
 function lvPos(b) {
   const m = lvMesh(b); if (!m || !THREE) return null;
@@ -1246,10 +1256,10 @@ registerMode("live", {
     if (!tl) {
       tl = document.createElement("div"); tl.id = "lv-tl";
       tl.style.cssText = "position:absolute;left:10px;right:10px;bottom:8px;display:flex;gap:8px;align-items:center;background:var(--surface);padding:4px 8px;border-radius:8px;border:1px solid var(--ring)";
-      tl.innerHTML = `<button class="chip" id="lv-play" title="воспроизвести сессию">▶</button>
+      tl.innerHTML = `<button class="chip" id="lv-play" title="${t("chip.lv.play")}">▶</button>
         <input type="range" id="lv-slider" min="0" max="1000" value="1000" style="flex:1">
-        <select id="lv-speed" title="ускорение">${[60, 600, 3600, 36000].map((v) => `<option value="${v}" ${v === LV.speed ? "selected" : ""}>×${fmt(v)}</option>`).join("")}</select>
-        <button class="chip" id="lv-now" title="к текущему моменту">● сейчас</button><span class="sub" id="lv-clock"></span>`;
+        <select id="lv-speed" title="${t("chip.lv.speed")}">${[60, 600, 3600, 36000].map((v) => `<option value="${v}" ${v === LV.speed ? "selected" : ""}>×${fmt(v)}</option>`).join("")}</select>
+        <button class="chip" id="lv-now" title="${t("chip.lv.now_title")}">${t("chip.lv.now")}</button><span class="sub" id="lv-clock"></span>`;
       card.appendChild(tl);
       const pop = document.createElement("div"); pop.id = "lv-pop";
       pop.style.cssText = "position:absolute;inset:0;pointer-events:none;overflow:hidden";
@@ -1324,7 +1334,7 @@ function lvUi(clockOnly) {
   if (!clockOnly && $("lv-slider")) $("lv-slider").value = String(Math.round(1000 * (LV.tv - a) / Math.max(1, b - a)));
   if ($("lv-play")) $("lv-play").textContent = LV.playing ? "❚❚" : "▶";
   if ($("lv-now")) $("lv-now").setAttribute("aria-pressed", LV.follow);
-  if ($("lv-clock")) $("lv-clock").textContent = new Date(LV.tv * 1000).toLocaleTimeString("ru-RU", {hour: "2-digit", minute: "2-digit"});
+  if ($("lv-clock")) $("lv-clock").textContent = new Date(LV.tv * 1000).toLocaleTimeString(locale(), {hour: "2-digit", minute: "2-digit"});
 }
 function lvPopup(b, text, color) {
   if (!$("lv-pop")) return;
@@ -1340,15 +1350,15 @@ function lvApply(e, anim) {
       lvParticles(b, e.kind === "grow" ? 60 : 24, css(LV_COLOR[e.kind]));
       if (e.kind === "grow") { const m = lvMesh(b); if (m && m !== peMesh) { m.scale.set(0.001, 0.001, 0.001); growing.push({m, t0: performance.now()}); } }
     }
-    const b = blocks[0], n = e.plus != null ? ` ${e.plus ? "+" + e.plus : ""}${e.minus ? " −" + e.minus : ""} строк` : "";
-    lvPopup(b, e.kind === "grow" ? `${lvName(b)}: новый модуль` : `${lvName(b)}:${n || " правка"}`, LV_COLOR[e.kind]);
+    const b = blocks[0], n = e.plus != null ? t("chip.lv.lines", {d: `${e.plus ? "+" + fmt(e.plus) : ""}${e.minus ? " −" + fmt(e.minus) : ""}`}) : "";
+    lvPopup(b, e.kind === "grow" ? t("chip.lv.new_module", {b: lvName(b)}) : `${lvName(b)}:${n || t("chip.lv.edit")}`, LV_COLOR[e.kind]);
   } else if (e.kind === "test") {
     for (const b of e.blocks_ok || []) LV.status[b] = "ok";
     for (const b of e.blocks_bad || []) LV.status[b] = "bad";
     if (!anim) return;
     LV.waves.push({t0: performance.now(), ok: e.ok});
     const b = (e.blocks_bad || [])[0] || (e.blocks_ok || [])[0] || "control";
-    lvPopup(b, `тест ${e.label}: ${e.ok ? "PASS" : "FAIL"}`, e.ok ? "--good" : "--crit");
+    lvPopup(b, t("chip.lv.test", {label: e.label, r: e.ok ? "PASS" : "FAIL"}), e.ok ? "--good" : "--crit");
   } else if (e.kind === "synth") {
     const prev = LV.sizes; LV.sizes = e.sizes; if (!LV.base) LV.base = e.sizes;
     if (!anim || !prev) return;
@@ -1357,8 +1367,8 @@ function lvApply(e, anim) {
       const p = prev.bits?.[b]; if (!p || p === v) continue;
       const d = (v - p) / p; if (!best || Math.abs(d) > Math.abs(best[1])) best = [b, d];
     }
-    if (best) lvPopup(best[0], `синтез: ${lvName(best[0])} ${best[1] > 0 ? "+" : "−"}${fmt(Math.abs(best[1]) * 100, 1)} %`, "--s2");
-  } else if (e.kind === "synth_error" && anim) lvPopup("control", "синтез: ошибка", "--crit");
+    if (best) lvPopup(best[0], t("chip.lv.synth", {b: lvName(best[0]), d: `${best[1] > 0 ? "+" : "−"}${fmt(Math.abs(best[1]) * 100, 1)}`}), "--s2");
+  } else if (e.kind === "synth_error" && anim) lvPopup("control", t("chip.lv.synth_err"), "--crit");
 }
 // Block footprint follows its size in bits relative to the first synthesis of the session.
 function lvTarget(b) {

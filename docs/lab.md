@@ -151,3 +151,25 @@ The Lab is laid out to be shown and recorded, on the same data:
   fly-through → a closing slide of key numbers, each labelled measured / simulated /
   prediction (`showcase` section: `benchmarks/results/jitter.json`, the cached F2 bounds,
   OpenLane DRC / LVS). Keys: Esc leaves, → / ← step, space pauses.
+
+## Two languages, the Project tab and the presentation (stages 7e, 7f)
+
+- **RU / EN everywhere:** the switch in the header (remembered; `?lang=en` / `?lang=ru` in a
+  link). Every string goes through `t()` (`static/i18n.js`, dictionaries in
+  `static/i18n/{lab,chip,project,present}.js`); numbers, dates and units follow the language.
+  The server keeps its fields as they were and adds language-neutral keys where text came
+  from it (XSIM `phase_key`, OpenLane `metric_ids`, showcase `key`s).
+- **Project** tab (`static/project.js`): key numbers with their kind (measurement /
+  simulation / RTL simulation / model prediction / estimate / timing analysis / OpenLane
+  sign-off), stages 0 → 8, an interactive block diagram (click a block; "Open in 3D"), the
+  six verification levels, and the path code → FPGA → cloud → silicon. All numbers are read
+  from the Lab's sections.
+- **Presentation** (`static/present.js`): a 24-slide pitch — problem, idea, architecture,
+  determinism, evidence, results, path, three live demos (MNIST through the 3D chip, the
+  chip's evolution, a fly through the silicon), a straight comparison, and the vision block
+  (where PULSAR is, next steps on hardware, positioning, why now, how it compares with other
+  approaches, number formats, the roadmap, our own silicon). Modes: live talk (← →, N notes,
+  A autoplay), auto tour for video, a presenter window (`?present=notes`, follows the main
+  window), and PDF (`?present=print`, or `make lab-pdf` for both languages into `build/`).
+  Plans, market context and illustrations are labelled as such; the comparison slides carry
+  their sources in the speaker notes.
