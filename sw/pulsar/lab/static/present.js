@@ -209,7 +209,7 @@ function mapSvg() {
     ${P.map(dot).join("")}
     <path d="M150 228 C 170 160, 190 110, 226 70" class="mp-path"/><path d="M240 62 C 300 40, 340 36, 392 40" class="mp-path"/>
     <g class="mp-me"><circle cx="150" cy="232" r="12"/><text x="168" y="238">${esc(t("present.map.v1"))}</text></g>
-    <g class="mp-me mp-fut"><circle cx="232" cy="64" r="11"/><text x="200" y="102">${esc(t("present.map.v2"))}</text></g>
+    <g class="mp-me mp-fut"><circle cx="232" cy="64" r="11"/><text x="250" y="96">${esc(t("present.map.v2"))}</text></g>
     <g class="mp-me mp-fut"><circle cx="400" cy="40" r="11"/><text x="335" y="18">${esc(t("present.map.v3"))}</text></g></svg>`;
 }
 
@@ -674,8 +674,9 @@ body.deck-print > *:not(.pgs), body.nw-on > *:not(.nw-host) { display: none !imp
 .sl-stair p { font-size: 16px; } .sl-stair .pj-kind { margin-top: auto; align-self: flex-start; }
 .sl-stair-h { font: 600 12px var(--sans); letter-spacing: 1.4px; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
 .sl-stair.here { border: 2px solid var(--accent); box-shadow: 0 0 0 6px var(--accent-soft), var(--shadow); }
-.sl-here { position: absolute; top: -18px; left: 20px; background: var(--accent); color: var(--accent-ink); font: 700 13px var(--sans); letter-spacing: 1px;
-  text-transform: uppercase; padding: 5px 12px; border-radius: 999px; animation: pulse 1.8s ease-in-out infinite; }
+.sl-here { position: absolute; top: -15px; left: 20px; background: var(--accent); color: #fff; font: 700 13px var(--sans); letter-spacing: 1px;
+  text-transform: uppercase; padding: 5px 12px; border-radius: 999px; animation: slhere 1.8s ease-in-out infinite; }
+@keyframes slhere { 50% { box-shadow: 0 0 0 8px var(--accent-soft); } }
 .sl-side p { font-size: 17px; }
 .pg .sl-stair { opacity: 1; animation: none; } .pg .sl-here { animation: none; }
 @page { size: 1600px 900px; margin: 0; }
