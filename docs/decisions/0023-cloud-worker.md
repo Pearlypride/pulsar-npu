@@ -1,6 +1,6 @@
 # ADR-0023: Cloud worker for the heavy runs — disposable spot instance, persistent data volume, three guards
 
-- Status: Accepted (the instance type waits for the owner's go-ahead)
+- Status: Accepted (c7a.4xlarge spot approved by the owner on 2026-11-30)
 - Date: 2026-11-30
 - Stage: 8d
 
@@ -113,16 +113,18 @@ API on 2026-11-30:
        `PULSAR_CLOUD_MAX_HOURS`).
    - **CloudWatch alarm per instance**, independent of the worker's own software: CPU
      below 3 % for **60 minutes** terminates the instance. `down` deletes the alarm.
-   - **Month limit.** `up` refuses to start once this month's spend reaches **$50**. The
+   - **Month limit.** `up` refuses to start once this month's spend reaches **$100**
+     (the owner's monthly fuse; it was $50 until the owner raised it on 2026-11-30). The
      spend is the larger of two figures:
      - AWS Budgets' actual spend;
      - the worker's own ledger: the watchdog writes boot, last-alive time and price every
        minute, plus the data volume pro rata.
 
-   AWS Budgets showed $0.00 for November although stage 8 B spent about $1.1. It likely
-   nets out the credits the account runs on (`IncludeCredit`, the default), so the ledger
-   is the guard that counts. Switching the budgets to gross cost is a separate account
-   change.
+   AWS Budgets showed $0.00 for November although stage 8 B spent about $1.1: it netted
+   out the credits the account runs on (`IncludeCredit`, the default). With the owner's
+   go-ahead the three `pulsar-*` budgets were switched to gross cost on 2026-11-30
+   (`IncludeCredit` and `IncludeRefund` off). The same day they showed $1.06, so both figures
+   now count.
 
 ## Cost
 
@@ -137,8 +139,50 @@ the 16 GB root volume while running, plus the 80 GB data volume ($6.40):
 | 3 h × 22 working days | $32.00 | — | — | — |
 
 `scripts/cloud.sh cost <hours/day>` recomputes it from current prices. On spot, three hours
-a day stays under the $50 monthly limit. On-demand every day, or four hours a day on spot,
+a day stays well under the $100 monthly limit. On-demand at three or more hours every day
 does not, and the month limit stops `up`.
+
+## First run (2026-11-30, measured)
+
+- **Launch:** spot `c7a.4xlarge` in us-east-1a at $0.289/h. That was the cheapest of the
+  five AZs at that moment ($0.289 – $0.349), so `choose_az` put the data volume there.
+- **Ready in 2 min 20 s** from launch to the end of `up`, on a new, empty volume. This
+  includes formatting it, the apt packages, OSS CAD Suite, Verible and the venv.
+- **`make ci` on the worker: 10 min 22 s**, all green, with every Verilator model built from
+  scratch:
+  - `test-sw` 18.6 s;
+  - `test-rtl` 4 min 41 s (28 passed);
+  - `test-random-init-ci` 219 s (5/5 seeds).
+
+  For comparison, at stage 8c on the PC pinned to two cores: `test-rtl` took 18 min 15 s and
+  `test-random-init-ci` 1,380 s. That is not a like-for-like benchmark (the PC was
+  deliberately throttled), only what the owner saw.
+- **Cost of the job:** 10.4 min × $0.289/h ≈ $0.05.
+- **Fixes this run found:**
+  - an apostrophe in the security group's description (EC2 rejects it);
+  - the aws-fpga checkout missing from the bootstrap, which made `test_hdk_wrapper` skip on
+    the worker;
+  - the toolchain not on `PATH` for `cloud.sh run` commands outside make.
+- **Warm start: 85 s** from `up` to ready on the kept volume (`down`, then `up` again); the
+  toolchain, venv and aws-fpga were already there. The second `make ci` on a recreated
+  volume: 10 min, all green, `test_hdk_wrapper` included (29 passed, 8 opt-in skips, as on
+  the PC).
+- **Self-stop checked:** after the last job, the idle worker powered itself off and was
+  terminated 20 minutes later, as designed. The session ran 36 minutes, about $0.17.
+- **Incident: the data volume was deleted by the F2 script.** `scripts/f2_instance.sh
+  terminate`, run at the end of the stage-8c AFI rebuild, deleted every detached volume
+  tagged `project=pulsar`. That included the worker's data volume, detached since the worker
+  had stopped itself.
+  - Lost: the toolchain install and the build cache. They are recreated by the next `up`
+    (2 min 20 s) and the next build.
+  - Not lost: the CI results (already pulled) and the checkout (a copy of the PC's).
+  - Fix: `f2_instance.sh terminate` now deletes only the volumes that were attached to its
+    own instance.
+  - Lesson: a shared tag is not ownership.
+- **The CloudWatch alarm was not created.** Its EC2 action needs the service-linked role
+  `AWSServiceRoleForCloudWatchEvents`, which only an administrator can create
+  (`aws iam create-service-linked-role --aws-service-name events.amazonaws.com`, once).
+  Until then the worker's own watchdog is the guard.
 
 ## Not done (considered)
 

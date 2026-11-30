@@ -77,7 +77,7 @@ The job logs are in the Logs list, as a live tail.
 | idle stop | worker, systemd timer every minute | power off (= terminate) after `PULSAR_CLOUD_IDLE_MIN` = 20 min without a job and without a sync / run |
 | time cap | same | power off after `PULSAR_CLOUD_MAX_HOURS` = 8 h of uptime, whatever runs |
 | CloudWatch alarm | AWS, per instance | terminate after 60 min below 3 % CPU (if the watchdog itself fails) |
-| month limit | `cloud.sh up` | no new worker once this month's spend reaches `PULSAR_CLOUD_MONTH_LIMIT` = $50 |
+| month limit | `cloud.sh up` | no new worker once this month's spend reaches `PULSAR_CLOUD_MONTH_LIMIT` = $100 (the owner's monthly fuse) |
 
 The month's spend is the larger of two figures:
 - **AWS Budgets** (`pulsar-50`);
@@ -85,8 +85,9 @@ The month's spend is the larger of two figures:
   minute. `cloud.sh` copies the ledger to `build/cloud/ledger/` and adds the data volume pro
   rata.
 
-The budgets currently net out credits (they showed $0.00 while stage 8 B spent about
-$1.1), so the ledger is the figure that counts.
+Until 2026-11-30 the budgets netted out credits: they showed $0.00 while stage 8 B spent
+about $1.1. Since then they count the gross cost (`IncludeCredit` and `IncludeRefund` off),
+so both figures are real. AWS Budgets lags by hours; the ledger does not.
 
 A spot interruption gives two minutes' notice. The watchdog writes it into the running job's
 log, and the job ends without an exit code: run it again. `cloud.sh` tries spot first and
@@ -122,6 +123,7 @@ and the $6.40 data volume.
    #   aws iam delete-policy-version --policy-arn "$ARN" --version-id v1
    aws iam create-policy-version --policy-arn "$ARN" --policy-document file://pulsar-f2-builder.json --set-as-default
    aws iam create-service-linked-role --aws-service-name spot.amazonaws.com   # once; "has been taken" = already there
+   aws iam create-service-linked-role --aws-service-name events.amazonaws.com # the CloudWatch alarm's EC2 action; once
    ```
 2. `scripts/cloud.sh up` creates, on first use:
    - the key `~/.ssh/pulsar_worker`;

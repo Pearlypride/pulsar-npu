@@ -28,7 +28,7 @@
 # Guards (ADR-0023): the worker powers itself off after PULSAR_CLOUD_IDLE_MIN (20) minutes
 # without a job and after PULSAR_CLOUD_MAX_HOURS (8) hours whatever runs; a CloudWatch
 # alarm terminates it after 60 minutes below 3 % CPU if its own watchdog fails; `up`
-# refuses to start once this month's spend reaches PULSAR_CLOUD_MONTH_LIMIT ($50).
+# refuses to start once this month's spend reaches PULSAR_CLOUD_MONTH_LIMIT ($100).
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -40,7 +40,7 @@ ROOT_GB=16
 IDLE_MIN=${PULSAR_CLOUD_IDLE_MIN:-20}
 MAX_HOURS=${PULSAR_CLOUD_MAX_HOURS:-8}
 ALARM_MIN=60                                     # external guard: CPU < 3 % this long
-MONTH_LIMIT=${PULSAR_CLOUD_MONTH_LIMIT:-50}
+MONTH_LIMIT=${PULSAR_CLOUD_MONTH_LIMIT:-100}
 REMOTE_JOBS=${PULSAR_CLOUD_JOBS:-8}              # pytest workers on 16 vCPU / 32 GiB
 GP3_GB_MONTH=0.08 IPV4_HOUR=0.005                # us-east-1 list prices (pricing pages)
 UBUNTU_OWNER=099720109477                        # Canonical
@@ -144,7 +144,7 @@ ensure_network() {
     SG_ID=$(aws ec2 describe-security-groups --filters Name=group-name,Values=pulsar-worker-ssh \
               Name=vpc-id,Values="$vpc" --query 'SecurityGroups[0].GroupId' --output text)
     [ "$SG_ID" != None ] || SG_ID=$(aws ec2 create-security-group --group-name pulsar-worker-ssh \
-        --vpc-id "$vpc" --description "PULSAR cloud worker: SSH from the owner's address" \
+        --vpc-id "$vpc" --description "PULSAR cloud worker: SSH from one address" \
         --tag-specifications "ResourceType=security-group,Tags=[$TAG]" --query GroupId --output text)
     save_state
   fi
@@ -162,6 +162,9 @@ choose_az() {   # the AZ that offers the type, cheapest spot first
   echo "$best"
 }
 ensure_volume() {
+  # The owner's rule: storage over 100 GB (data + root volume) needs a go-ahead.
+  [ $((DATA_GB + ROOT_GB)) -le 100 ] || [ -n "${PULSAR_CLOUD_STORAGE_OK:-}" ] ||
+    die "data $DATA_GB GB + root $ROOT_GB GB > 100 GB: needs the owner's go-ahead (PULSAR_CLOUD_STORAGE_OK=1)"
   if [ -n "$VOL_ID" ]; then
     aws ec2 describe-volumes --volume-ids "$VOL_ID" > /dev/null 2>&1 ||
       die "data volume $VOL_ID is gone; remove VOL_ID from $STATE to create a new (empty) one"
@@ -240,7 +243,7 @@ launch() {
   alarm_create
   local h; h=$(ip)
   for _ in $(seq 60); do ssh "${SSH_OPTS[@]}" "$LOGIN@$h" true 2> /dev/null && break; sleep 5; done
-  say "waiting for the worker to set itself up (first boot of a new volume: a few minutes)"
+  say "waiting for the worker to set itself up (a new volume: a few minutes, otherwise about a minute)"
   ssh "${SSH_OPTS[@]}" "$LOGIN@$h" 'for i in $(seq 900); do [ -e /run/pulsar-ready ] && exit 0;
       sudo grep -q "power off" /var/log/pulsar-init.log 2>/dev/null && break; sleep 1; done;
       sudo tail -20 /var/log/pulsar-init.log; exit 1' || die "worker setup failed (log above)"
@@ -365,7 +368,7 @@ run_job() {
   start=$(date +%s)
   job_json "$id" "$*" "$start"
   remote "cd ~/pulsar && touch /data/jobs/.active && (setsid nohup bash -lc $(printf '%q' \
-    "export CLOUD=0 JOBS=$REMOTE_JOBS SYNTH_JOBS=$REMOTE_JOBS PULSAR_BUILD_JOBS=2; $cmd; echo \$? > /data/jobs/$id.rc") \
+    "export PATH=\$HOME/tools/oss-cad-suite/bin:\$HOME/.local/bin:\$PATH CLOUD=0 JOBS=$REMOTE_JOBS SYNTH_JOBS=$REMOTE_JOBS PULSAR_BUILD_JOBS=2; $cmd; echo \$? > /data/jobs/$id.rc") \
     > /data/jobs/$id.log 2>&1 < /dev/null & echo \$! > /data/jobs/$id.pid)"
   say "job $id on $INSTANCE_ID: $*"
   write_status

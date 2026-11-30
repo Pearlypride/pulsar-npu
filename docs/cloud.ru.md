@@ -78,7 +78,7 @@ scripts/cloud.sh down                     # выключить сейчас (и�
 | стоп по простою | воркер, таймер systemd раз в минуту | выключение (= удаление) после `PULSAR_CLOUD_IDLE_MIN` = 20 мин без задач и без sync / run |
 | предел времени | там же | выключение после `PULSAR_CLOUD_MAX_HOURS` = 8 ч работы, что бы ни шло |
 | сигнал CloudWatch | AWS, на каждый инстанс | удаление после 60 мин ниже 3 % CPU (если откажет сам сторож) |
-| месячный предел | `cloud.sh up` | новый воркер не запускается, когда траты месяца достигли `PULSAR_CLOUD_MONTH_LIMIT` = $50 |
+| месячный предел | `cloud.sh up` | новый воркер не запускается, когда траты месяца достигли `PULSAR_CLOUD_MONTH_LIMIT` = $100 (месячный предохранитель владельца) |
 
 Траты месяца — большее из двух чисел:
 - **AWS Budgets** (`pulsar-50`);
@@ -86,8 +86,9 @@ scripts/cloud.sh down                     # выключить сейчас (и�
   цену. `cloud.sh` копирует журнал в `build/cloud/ledger/` и добавляет диск пропорционально
   дням.
 
-Бюджеты сейчас вычитают кредиты: они показали $0.00, хотя этап 8 B потратил около $1.1.
-Поэтому решающее число — журнал.
+До 30.11.2026 бюджеты вычитали кредиты: они показывали $0.00, хотя этап 8 B потратил около
+$1.1. С тех пор они считают траты без вычетов (`IncludeCredit` и `IncludeRefund` выключены),
+так что оба числа настоящие. AWS Budgets отстаёт на несколько часов, журнал — нет.
 
 Spot-прерывание приходит с предупреждением за 2 минуты. Сторож пишет его в лог текущей
 задачи, и задача заканчивается без кода выхода: её нужно запустить снова. `cloud.sh` сначала
@@ -123,6 +124,7 @@ $6.40.
    #   aws iam delete-policy-version --policy-arn "$ARN" --version-id v1
    aws iam create-policy-version --policy-arn "$ARN" --policy-document file://pulsar-f2-builder.json --set-as-default
    aws iam create-service-linked-role --aws-service-name spot.amazonaws.com   # один раз; "has been taken" = уже есть
+   aws iam create-service-linked-role --aws-service-name events.amazonaws.com # действие EC2 у сигнала CloudWatch; один раз
    ```
 2. `scripts/cloud.sh up` при первом запуске создаёт:
    - ключ `~/.ssh/pulsar_worker`;

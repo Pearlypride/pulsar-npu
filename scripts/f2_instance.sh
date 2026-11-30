@@ -97,11 +97,17 @@ case ${1:-status} in
     echo "running, public IP $(ip)"
     ;;
   terminate)
+    # Only this instance's own volumes: the cloud worker's data volume (scripts/cloud.sh) is
+    # also tagged project=pulsar and sits detached between worker sessions (stage 8d).
+    own=$(aws ec2 describe-volumes --filters Name=attachment.instance-id,Values="$(iid)" \
+            --query 'Volumes[].VolumeId' --output text)
     aws ec2 terminate-instances --instance-ids "$(iid)" --query 'TerminatingInstances[0].CurrentState.Name' --output text
     aws ec2 wait instance-terminated --instance-ids "$(iid)"
-    left=$(aws ec2 describe-volumes --filters Name=tag:project,Values=pulsar Name=status,Values=available \
-             --query 'Volumes[].VolumeId' --output text)
-    for v in $left; do aws ec2 delete-volume --volume-id "$v" && echo "deleted volume $v"; done
+    for v in $own; do   # those with DeleteOnTermination=false are left over: delete them too
+      if aws ec2 describe-volumes --volume-ids "$v" --query 'Volumes[0].State' --output text 2>/dev/null | grep -q available; then
+        aws ec2 delete-volume --volume-id "$v" && echo "deleted volume $v"
+      fi
+    done
     rm -f "$STATE"
     echo "terminated; volumes deleted with it (DeleteOnTermination)"
     ;;

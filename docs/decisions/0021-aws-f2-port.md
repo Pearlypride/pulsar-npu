@@ -176,13 +176,31 @@ is bit-exact and equal to the model, so a difference under XSIM comes from the c
 - The HDK writes the build tag into the manifest's `date` field, which must be
   `YY_MM_DD-HHMMSS`; a tag like `pulsar_n16` was rewritten in the manifest (DCP hash unchanged)
   and `scripts/f2_build.sh` now refuses other tags.
-- AFI: `afi-0c44310a9e83242ab` / `agfi-05118635f2cb232e9` (us-east-1), from
+- First AFI (obsolete since stage 8c, see below): `afi-0c44310a9e83242ab` / `agfi-05118635f2cb232e9` (us-east-1), from
   `26_11_29-162647.Developer_CL.tar`. Not yet loaded on hardware: the F2 quota is pending.
 - Stage 8c (ADR-0022) changed the CL RTL: the core's AXI master valids are gated by reset,
   `rst_q` powers up at 1, and the PE has a `USE_DSP` parameter (off for n16, no logic
   change). On the FPGA the AFI above behaves the same (flops power up at INIT = 0, an idle
-  state), but its netlist no longer matches the repository. A rebuild from the same flow
-  makes it match; until then this AFI is the only one.
+  state), but its netlist no longer matches the repository.
+- **AFIs.** The stage-8c rebuild ran on 2026-11-30: same flow, same r6i.2xlarge, tag
+  `26_11_29-232507`, 45 min of instance time.
+
+  | AFI / AGFI | built from | status |
+  |---|---|---|
+  | `afi-00d7d75895cfdb8b9` / `agfi-0004fac1139abe576` | RTL of stage 8c (commit `bbba225`), `26_11_29-232507.Developer_CL.tar`, DCP hash `41f6b008…` | **current**; `available` 15 min after `create-fpga-image` |
+  | `afi-0c44310a9e83242ab` / `agfi-05118635f2cb232e9` | RTL of stage 8 B, `26_11_29-162647.Developer_CL.tar` | **obsolete**: its netlist predates the reset fixes of ADR-0022 (same behaviour on the FPGA, but not what the repository describes); kept, not to be loaded |
+
+  Timing is met at 250 MHz, with less margin than before:
+  - post-route WNS +0.041 ns (before: +0.127 ns), WHS +0.010 ns, TNS 0;
+  - the worst path is now on `clk_main_a0`: FDRE → LUT3 → LUTRAM → FDRE, 3.744 ns, of which
+    3.403 ns is routing. The report hides its cell names (encrypted CL), so which block it
+    is cannot be read from the report.
+  - The RTL change (three AND gates on AXI valids, an INIT value) is tiny next to a 3.4 ns
+    route, so the smaller margin is most likely placement variation between runs. That is
+    a guess, not a measurement.
+  - A margin this small is a reason to watch n16 timing at every rebuild.
+
+  Neither AFI has been loaded on hardware: the F2 quota is pending.
 - **DSP mapping for N = 32.** Vivado mapped the n16 PE multipliers to LUTs (above). The PE's
   `USE_DSP` parameter puts a `use_dsp = "yes"` attribute on the multiply-add, which asks
   Vivado for DSP48E2 slices; `scripts/f2_build.sh <config> --dsp on|off` overrides the
