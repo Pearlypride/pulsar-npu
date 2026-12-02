@@ -68,17 +68,23 @@ SYNTH_FILELIST ?= $(ROOT)/rtl/pulsar.f
 # ---------------------------------------------------------------------------
 CLOUD ?= auto
 export CLOUD
-cloud = @$(ROOT)/scripts/cloud.sh make $(1) $(filter-out CLOUD=%,$(MAKEOVERRIDES))
+# Worker size (scripts/cloud.sh --size): 4xl = c7a.4xlarge (default), 8xl, 16xl. The long
+# runs (1000-run RTL latency, Imagenette, the Yosys sweep, the long random-init regression)
+# ask for CLOUD_SIZE_HEAVY; cloud.sh steps down when the account cannot launch that size.
+CLOUD_SIZE       ?=
+CLOUD_SIZE_HEAVY ?= 16xl
+cloud = @$(ROOT)/scripts/cloud.sh $(if $(CLOUD_SIZE),--size $(CLOUD_SIZE)) make $(1) $(filter-out CLOUD=% CLOUD_SIZE=% CLOUD_SIZE_HEAVY=%,$(MAKEOVERRIDES))
+cloud_heavy = @$(ROOT)/scripts/cloud.sh --size $(or $(CLOUD_SIZE),$(CLOUD_SIZE_HEAVY)) make $(1) $(filter-out CLOUD=% CLOUD_SIZE=% CLOUD_SIZE_HEAVY=%,$(MAKEOVERRIDES))
 ASIC_DESIGN ?= array4
 
 SV_SRCS := $(sort $(shell find $(ROOT)/rtl $(ROOT)/fpga -type f \( -name '*.sv' -o -name '*.svh' \) 2>/dev/null))
 BOARD_DIR := $(ROOT)/fpga/qmtech_xc7a100t
 
 
-.PHONY: models bench bench-local latency latency-local asic asic-local
+.PHONY: models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local asic asic-local
 .PHONY: lab lab-vendor lab-pdf help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
         test test-sw test-rtl test-rtl-local test-random-init test-random-init-local test-random-init-ci \
-        reset-audit synth ci ci-local clean distclean
+        reset-audit synth synth-wfmt synth-wfmt-local ci ci-local clean distclean
 
 help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -163,7 +169,7 @@ RANDOM_INIT_TESTS ?= sim/top/test_top.py sim/board/test_board.py
 RANDOM_INIT_CI_TESTS := sim/board/test_board.py sim/top/test_top.py::test_top[N4] \
                         sim/top/test_top.py::test_top[N8] sim/top/test_top.py::test_top[N4-wp]
 test-random-init: ## RTL tests over many random initial states (RANDOM_INIT_N fresh seeds + RANDOM_INIT_SEEDS; cloud worker)
-	$(call cloud,test-random-init-local)
+	$(call cloud_heavy,test-random-init-local)
 test-random-init-local:
 	$(PYTHON) $(ROOT)/scripts/random_init.py --jobs $(JOBS) --seeds "$(RANDOM_INIT_SEEDS)" \
 	  --random $(RANDOM_INIT_N) $(RANDOM_INIT_TESTS)
@@ -180,6 +186,15 @@ synth: ## Yosys synthesis + resource report (SYNTH_TOP, SYNTH_TARGETS)
 	  --yosys $(YOSYS) --filelist $(SYNTH_FILELIST) --top $(SYNTH_TOP) \
 	  $(foreach p,$(SYNTH_PARAMS),--param $(p)) --jobs $(SYNTH_JOBS) \
 	  --out $(BUILD_DIR)/syn $(SYNTH_TARGETS)
+
+synth-wfmt: ## Yosys estimates with and without the weight decoder, N = 16 and 32 (build/syn_wfmt, ADR-0024; cloud worker)
+	$(call cloud_heavy,synth-wfmt-local)
+synth-wfmt-local:
+	$(PYTHON) $(ROOT)/syn/run_yosys.py \
+	  --yosys $(YOSYS) --filelist $(SYNTH_FILELIST) --top pulsar_top \
+	  --param N/AXI_DATA_W=16/128,32/256 --param W_PACK=0,1 --jobs 4 \
+	  --out $(BUILD_DIR)/syn_wfmt xcup
+	$(PYTHON) $(ROOT)/benchmarks/wfmt_eval.py --report-only
 
 LAB_FONTS := source-serif-4:600 source-serif-4:700 inter:400 inter:500 inter:600 jetbrains-mono:400 jetbrains-mono:500
 lab-vendor: ## Download Three.js (MIT) and the Lab's fonts (OFL), pinned, so the Lab works offline
@@ -200,6 +215,15 @@ ci: ## Everything CI runs (on the cloud worker; CLOUD=0 here)
 	$(call cloud,ci-local)
 ci-local: spdx-check lint fmt-check reset-audit test test-random-init-ci synth
 
+bench-imagenette: ## ResNet-18 with packed weights: real top-1 on Imagenette (downloads 340 MB; cloud worker)
+	$(call cloud_heavy,bench-imagenette-local)
+bench-imagenette-local:
+	$(PYTHON) -m pip install -q pillow
+	PULSAR_IMAGENETTE=$(BUILD_DIR)/datasets/imagenette2-320 \
+	PULSAR_IMAGENETTE_MODEL=$(BUILD_DIR)/datasets/resnet18_imagenette_int8.onnx \
+	  $(PYTHON) $(ROOT)/benchmarks/wfmt_imagenette.py
+	$(PYTHON) $(ROOT)/benchmarks/wfmt_eval.py --report-only
+
 models: ## Build MNIST-CNN and ResNet-18 INT8 models (downloads data/weights; needs torch)
 	$(PYTHON) $(ROOT)/benchmarks/models/mnist_cnn.py
 	$(PYTHON) $(ROOT)/benchmarks/models/resnet18.py
@@ -210,12 +234,35 @@ bench-local:
 	$(PYTHON) $(ROOT)/benchmarks/mnist_eval.py
 	$(PYTHON) $(ROOT)/benchmarks/resnet18_eval.py
 	$(PYTHON) $(ROOT)/benchmarks/efficiency.py
+	$(PYTHON) $(ROOT)/benchmarks/wfmt_eval.py
 
 latency: ## MNIST latency histogram: 1000 RTL runs on the DDR model (~30 min here; cloud worker)
-	$(call cloud,latency-local)
+	$(call cloud_heavy,latency-local)
+# LATENCY_RTL_SHARDS=1 (default) is one back-to-back simulation: the published numbers,
+# reproducible run for run. LATENCY_RTL_SHARDS=n splits the images over n parallel
+# simulations (faster on a large worker; another sequence of refresh phases, so other
+# per-run numbers, the same bound check).
+LATENCY_RTL_SHARDS ?= 1
 latency-local:
-	MNIST_LATENCY_IMAGES=1000 $(PYTEST) $(ROOT)/sim/top/test_top.py::test_mnist_latency -q
-	$(PYTHON) $(ROOT)/benchmarks/mnist_latency.py
+	MNIST_LATENCY_IMAGES=1000 MNIST_LATENCY_SHARDS=$(LATENCY_RTL_SHARDS) \
+	  $(PYTEST) $(ROOT)/sim/top/test_top.py::test_mnist_latency -q -n $(LATENCY_RTL_SHARDS)
+	MNIST_LATENCY_SHARDS=$(LATENCY_RTL_SHARDS) $(PYTHON) $(ROOT)/benchmarks/mnist_latency.py
+
+# MNIST with packed weights on the W_PACK build: RTL runs on the DDR model, every run equal
+# to the cycle model and inside the latency bound (ADR-0024). WFMT_LATENCY_FMTS, _IMAGES.
+# Formats run one after another; the images of a format are split over LATENCY_SHARDS
+# simulations in parallel (default: one per two cores, at most 16).
+WFMT_LATENCY_FMTS   ?= INT8 INT4 CB4 INT2
+WFMT_LATENCY_IMAGES ?= 300
+LATENCY_SHARDS      ?= $(shell n=$$(( $$(nproc) / 2 )); [ $$n -gt 16 ] && n=16; [ $$n -lt 1 ] && n=1; echo $$n)
+latency-wfmt: ## MNIST with packed weights: RTL latency runs on the DDR model (cloud worker)
+	$(call cloud_heavy,latency-wfmt-local)
+latency-wfmt-local:
+	for f in $(WFMT_LATENCY_FMTS); do \
+	  MNIST_LATENCY_FMT=$$f MNIST_LATENCY_IMAGES=$(WFMT_LATENCY_IMAGES) \
+	  MNIST_LATENCY_SHARDS=$(LATENCY_SHARDS) \
+	    $(PYTEST) $(ROOT)/sim/top/test_top.py::test_mnist_latency -q -n $(LATENCY_SHARDS) || exit 1; done
+	$(PYTHON) $(ROOT)/benchmarks/wfmt_eval.py --report-only
 
 asic: ## OpenLane 2 + sky130 run of asic/$(ASIC_DESIGN) (array4, top4, pe1; Docker; cloud worker)
 	$(call cloud,asic-local)

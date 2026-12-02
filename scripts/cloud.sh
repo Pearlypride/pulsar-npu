@@ -25,23 +25,41 @@
 #   scripts/cloud.sh status | cost [hours/day] | ssh [cmd...] | sync | allow-my-ip
 #   scripts/cloud.sh destroy            also delete the data volume, the key and the group
 #
+# Size (before the subcommand, or PULSAR_CLOUD_SIZE): --size 4xl | 8xl | 16xl
+#   = c7a.4xlarge (16 vCPU, the default) / c7a.8xlarge (32) / c7a.16xlarge (64).
+#   A size the account cannot launch (vCPU quota, IAM policy) steps down to the next
+#   smaller one with a message. A running worker of another size is replaced only when it
+#   is idle and the requested size can be launched; otherwise it is used as it is.
+#
 # Guards (ADR-0023): the worker powers itself off after PULSAR_CLOUD_IDLE_MIN (20) minutes
 # without a job and after PULSAR_CLOUD_MAX_HOURS (8) hours whatever runs; a CloudWatch
 # alarm terminates it after 60 minutes below 3 % CPU if its own watchdog fails; `up`
-# refuses to start once this month's spend reaches PULSAR_CLOUD_MONTH_LIMIT ($100).
+# refuses to start once this month's spend reaches PULSAR_CLOUD_MONTH_LIMIT ($500).
 set -euo pipefail
+
+SIZE=${PULSAR_CLOUD_SIZE:-} SIZE_ASKED=${PULSAR_CLOUD_SIZE:+1}
+while [ $# -gt 0 ]; do
+  case $1 in
+    --size) SIZE=${2:?--size 4xl|8xl|16xl}; SIZE_ASKED=1; shift 2 ;;
+    --size=*) SIZE=${1#*=}; SIZE_ASKED=1; shift ;;
+    *) break ;;
+  esac
+done
+SIZE=${SIZE:-4xl}
+case $SIZE in 4xl|8xl|16xl) ;; *) echo "cloud: --size $SIZE: 4xl | 8xl | 16xl" >&2; exit 2 ;; esac
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 export AWS_PROFILE=${AWS_PROFILE:-pulsar} AWS_REGION=${AWS_REGION:-us-east-1}
-TYPE=${PULSAR_CLOUD_TYPE:-c7a.4xlarge}
+TYPE=${PULSAR_CLOUD_TYPE:-c7a.${SIZE}arge}        # 4xl -> c7a.4xlarge, ...
 MARKET=${PULSAR_CLOUD_MARKET:-spot}              # spot (on-demand fallback) | on-demand
 DATA_GB=${PULSAR_CLOUD_DATA_GB:-80}
 ROOT_GB=16
 IDLE_MIN=${PULSAR_CLOUD_IDLE_MIN:-20}
 MAX_HOURS=${PULSAR_CLOUD_MAX_HOURS:-8}
 ALARM_MIN=60                                     # external guard: CPU < 3 % this long
-MONTH_LIMIT=${PULSAR_CLOUD_MONTH_LIMIT:-100}
-REMOTE_JOBS=${PULSAR_CLOUD_JOBS:-8}              # pytest workers on 16 vCPU / 32 GiB
+MONTH_LIMIT=${PULSAR_CLOUD_MONTH_LIMIT:-500}
+REMOTE_JOBS=${PULSAR_CLOUD_JOBS:-}               # pytest workers; default: half the worker's vCPUs
+QUOTA_SPOT=L-34B43A08 QUOTA_OD=L-1216C47A        # EC2 Standard vCPU quotas (Service Quotas)
 GP3_GB_MONTH=0.08 IPV4_HOUR=0.005                # us-east-1 list prices (pricing pages)
 UBUNTU_OWNER=099720109477                        # Canonical
 AMI_NAME='ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*'
@@ -56,12 +74,13 @@ mkdir -p "$DIR/jobs" "$DIR/ledger"
 [ -f "$STATE" ] && source "$STATE"
 VOL_ID=${VOL_ID:-} AZ=${AZ:-} SG_ID=${SG_ID:-} INSTANCE_ID=${INSTANCE_ID:-}
 RUN_MARKET=${RUN_MARKET:-} RUN_PRICE=${RUN_PRICE:-} LAUNCHED=${LAUNCHED:-} VOL_CREATED=${VOL_CREATED:-0}
+RUN_TYPE=${RUN_TYPE:-}
 
 say() { echo "cloud: $*" >&2; }
 die() { say "$*"; exit 1; }
 save_state() {
-  printf 'VOL_ID=%s\nVOL_CREATED=%s\nAZ=%s\nSG_ID=%s\nINSTANCE_ID=%s\nRUN_MARKET=%s\nRUN_PRICE=%s\nLAUNCHED=%s\n' \
-    "$VOL_ID" "$VOL_CREATED" "$AZ" "$SG_ID" "$INSTANCE_ID" "$RUN_MARKET" "$RUN_PRICE" "$LAUNCHED" > "$STATE"
+  printf 'VOL_ID=%s\nVOL_CREATED=%s\nAZ=%s\nSG_ID=%s\nINSTANCE_ID=%s\nRUN_MARKET=%s\nRUN_PRICE=%s\nLAUNCHED=%s\nRUN_TYPE=%s\n' \
+    "$VOL_ID" "$VOL_CREATED" "$AZ" "$SG_ID" "$INSTANCE_ID" "$RUN_MARKET" "$RUN_PRICE" "$LAUNCHED" "$RUN_TYPE" > "$STATE"
 }
 SSH_OPTS=(-i "$KEY" -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$DIR/known_hosts"
           -o ServerAliveInterval=30 -o ConnectTimeout=10 -o LogLevel=ERROR)
@@ -124,6 +143,12 @@ guard_month() {
   python3 -c "import sys; sys.exit(0 if max($b, $l) < $MONTH_LIMIT else 1)" || die \
     "this month: AWS Budgets \$$b, worker ledger \$$l, limit \$$MONTH_LIMIT. Not starting." \
     "Raise PULSAR_CLOUD_MONTH_LIMIT only after the owner's go-ahead."
+}
+vcpus() { case $1 in *.16xlarge) echo 64 ;; *.8xlarge) echo 32 ;; *.4xlarge) echo 16 ;; *.2xlarge) echo 8 ;; *) echo 16 ;; esac; }
+quota() {   # vCPU quota of the account, whole number (0 when it cannot be read)
+  local v; v=$(aws service-quotas get-service-quota --service-code ec2 --quota-code "$1" \
+                 --query Quota.Value --output text 2> /dev/null) || v=0
+  echo "${v%%.*}"
 }
 
 # ------------------------------------------------------------------ network, key, volume
@@ -205,39 +230,83 @@ run_instances() {   # $1 market, $2 price, $3 on-demand price; prints the instan
     "{\"MarketType\":\"spot\",\"SpotOptions\":{\"MaxPrice\":\"$3\",\"SpotInstanceType\":\"one-time\",\"InstanceInterruptionBehavior\":\"terminate\"}}")
   local tags=("ResourceType=instance,Tags=[$TAG,{Key=Name,Value=pulsar-worker}]" "ResourceType=volume,Tags=[$TAG]")
   [ "$1" = spot ] && tags+=("ResourceType=spot-instances-request,Tags=[$TAG]")
-  aws ec2 run-instances --image-id "$ami" --instance-type "$TYPE" --count 1 --subnet-id "$subnet" \
+  aws ec2 run-instances ${DRY_RUN:+--dry-run} --image-id "$ami" --instance-type "$TYPE" --count 1 --subnet-id "$subnet" \
     --key-name pulsar-worker --security-group-ids "$SG_ID" "${spot[@]}" \
     --block-device-mappings "[{\"DeviceName\":\"/dev/sda1\",\"Ebs\":{\"VolumeSize\":$ROOT_GB,\"VolumeType\":\"gp3\",\"DeleteOnTermination\":true}}]" \
     --instance-initiated-shutdown-behavior terminate --metadata-options HttpTokens=required,HttpEndpoint=enabled \
     --user-data "file://$(userdata "$1" "$2")" --tag-specifications "${tags[@]}" \
     --query 'Instances[0].InstanceId' --output text
 }
+can_launch() {   # can the account launch $TYPE at all? Sets WHY when it cannot.
+  local v qs qo; v=$(vcpus "$TYPE"); qs=$(quota "$QUOTA_SPOT"); qo=$(quota "$QUOTA_OD")
+  if [ "$qo" -lt "$v" ] && { [ "$MARKET" != spot ] || [ "$qs" -lt "$v" ]; }; then
+    WHY="$TYPE needs $v vCPU; quotas: spot $qs, on-demand $qo (request an increase in Service Quotas)"
+    return 1
+  fi
+  ensure_network > /dev/null; ensure_volume > /dev/null
+  # A dry run answers DryRunOperation when the real call would be accepted; anything else
+  # (UnauthorizedOperation from the IAM policy, a quota error) means this size cannot start.
+  local err; err=$(DRY_RUN=1 run_instances on-demand 1 1 2>&1 || true)
+  if ! grep -q DryRunOperation <<< "$err"; then
+    if grep -q UnauthorizedOperation <<< "$err"; then
+      WHY="the IAM policy does not allow $TYPE (apply fpga/aws_f2/iam/pulsar-f2-builder.json v3)"
+    else
+      WHY="$TYPE cannot be launched: $(grep -oE '\(([A-Za-z.]+)\)' <<< "$err" | head -1)"
+    fi
+    return 1
+  fi
+}
+try_launch() {   # launch $TYPE: spot first, on-demand when spot cannot; 1 = not possible (WHY)
+  local od sp err v qs qo
+  v=$(vcpus "$TYPE"); qs=$(quota "$QUOTA_SPOT"); qo=$(quota "$QUOTA_OD")
+  od=$(od_price "$TYPE")
+  RUN_MARKET=$MARKET
+  if [ "$MARKET" = spot ] && [ "$qs" -lt "$v" ]; then
+    say "$TYPE needs $v vCPU, the spot quota is $qs: on-demand"; RUN_MARKET=on-demand
+  fi
+  if [ "$RUN_MARKET" = spot ]; then
+    sp=$(spot_price "$TYPE" "$AZ"); RUN_PRICE=${sp:-$od}
+    if ! INSTANCE_ID=$(run_instances spot "$RUN_PRICE" "$od" 2> "$DIR/launch.err"); then
+      err=$(cat "$DIR/launch.err")
+      if grep -q UnauthorizedOperation <<< "$err"; then WHY="the IAM policy does not allow $TYPE"; return 1; fi
+      grep -qE 'InsufficientInstanceCapacity|SpotMaxPriceTooLow|MaxSpotInstanceCountExceeded|VcpuLimitExceeded|capacity' <<< "$err" ||
+        die "launch failed: $err"
+      say "no spot for $TYPE ($(grep -oE '\(([A-Za-z]+)\)' <<< "$err" | head -1)): on-demand at \$$od/h"
+      RUN_MARKET=on-demand
+    fi
+  fi
+  if [ "$RUN_MARKET" = on-demand ]; then
+    if [ "$qo" -lt "$v" ]; then WHY="$TYPE needs $v vCPU on-demand, the quota is $qo"; return 1; fi
+    RUN_PRICE=$od
+    if ! INSTANCE_ID=$(run_instances on-demand "$od" "$od" 2> "$DIR/launch.err"); then
+      err=$(cat "$DIR/launch.err")
+      grep -qE 'UnauthorizedOperation|VcpuLimitExceeded|InsufficientInstanceCapacity' <<< "$err" ||
+        die "on-demand launch failed: $err"
+      WHY="on-demand $TYPE: $(grep -oE '\(([A-Za-z]+)\)' <<< "$err" | head -1) (the on-demand vCPU quota is shared with the F2 build instance)"
+      return 1
+    fi
+  fi
+}
+size_order() {   # the requested size, then every smaller one
+  [ -n "${PULSAR_CLOUD_TYPE:-}" ] && { echo "$PULSAR_CLOUD_TYPE"; return; }
+  case $SIZE in 16xl) echo c7a.16xlarge c7a.8xlarge c7a.4xlarge ;; 8xl) echo c7a.8xlarge c7a.4xlarge ;;
+                *) echo c7a.4xlarge ;; esac
+}
 launch() {
   guard_month
   ensure_network
   ensure_volume
   aws ec2 wait volume-available --volume-ids "$VOL_ID"   # a previous worker may still be letting go
-  local od sp err
-  od=$(od_price "$TYPE")
-  RUN_MARKET=$MARKET
-  if [ "$MARKET" = spot ]; then
-    sp=$(spot_price "$TYPE" "$AZ"); RUN_PRICE=${sp:-$od}
-    if ! INSTANCE_ID=$(run_instances spot "$RUN_PRICE" "$od" 2> "$DIR/launch.err"); then
-      err=$(cat "$DIR/launch.err")
-      grep -qE 'InsufficientInstanceCapacity|SpotMaxPriceTooLow|MaxSpotInstanceCountExceeded|capacity' <<< "$err" ||
-        die "launch failed: $err"
-      say "no spot capacity ($(grep -oE '\(([A-Za-z]+)\)' <<< "$err" | head -1)): on-demand at \$$od/h"
-      RUN_MARKET=on-demand
-    fi
-  fi
-  if [ "$RUN_MARKET" = on-demand ]; then
-    RUN_PRICE=$od
-    INSTANCE_ID=$(run_instances on-demand "$od" "$od" 2> "$DIR/launch.err") ||
-      die "on-demand launch failed: $(cat "$DIR/launch.err")" \
-          "(VcpuLimitExceeded: the 16-vCPU on-demand quota is shared with the F2 build instance)"
-  fi
+  local t ok=0
+  for t in $(size_order); do
+    TYPE=$t WHY=""
+    if try_launch; then ok=1; break; fi
+    say "$WHY: stepping down"
+  done
+  [ $ok = 1 ] || die "no worker size could be launched: $WHY"
+  RUN_TYPE=$TYPE
   LAUNCHED=$(date +%s); save_state
-  say "launched $INSTANCE_ID: $TYPE $RUN_MARKET at \$$RUN_PRICE/h in $AZ"
+  say "launched $INSTANCE_ID: $TYPE ($(vcpus "$TYPE") vCPU) $RUN_MARKET at \$$RUN_PRICE/h in $AZ"
   aws ec2 wait instance-running --instance-ids "$INSTANCE_ID"
   aws ec2 attach-volume --volume-id "$VOL_ID" --instance-id "$INSTANCE_ID" --device /dev/sdf > /dev/null
   alarm_create
@@ -261,9 +330,28 @@ alarm_delete() {
   [ -n "$INSTANCE_ID" ] && aws cloudwatch delete-alarms --alarm-names "pulsar-worker-idle-$INSTANCE_ID" 2> /dev/null || true
 }
 
+resize_if_asked() {   # a running worker of another size than the one asked for
+  local cur busy want
+  cur=$(aws ec2 describe-instances --instance-ids "$INSTANCE_ID" \
+          --query 'Reservations[0].Instances[0].InstanceType' --output text)
+  RUN_TYPE=$cur
+  want=$TYPE
+  if [ -z "$SIZE_ASKED" ] && [ -z "${PULSAR_CLOUD_TYPE:-}" ] || [ "$cur" = "$want" ]; then TYPE=$cur; return; fi
+  busy=$(ssh "${SSH_OPTS[@]}" "$LOGIN@$(ip)" 'cat /data/jobs/watchdog.json' 2> /dev/null |
+           python3 -c 'import json,sys; print(json.load(sys.stdin).get("running_jobs", 1))' 2> /dev/null || echo 1)
+  if [ "$busy" != 0 ]; then
+    say "worker $INSTANCE_ID is a $cur with a job running: using it (asked for $want)"; TYPE=$cur; return
+  fi
+  WHY=""
+  if ! can_launch; then say "$WHY: keeping the running $cur"; TYPE=$cur; return; fi
+  say "replacing the idle $cur with $want"
+  aws ec2 terminate-instances --instance-ids "$INSTANCE_ID" > /dev/null
+  aws ec2 wait instance-terminated --instance-ids "$INSTANCE_ID"
+  alarm_delete; INSTANCE_ID=""; save_state; launch
+}
 ensure_up() {
   case $(inst_state) in
-    running) ;;
+    running) resize_if_asked ;;
     pending) aws ec2 wait instance-running --instance-ids "$INSTANCE_ID" ;;
     none|terminated) alarm_delete; INSTANCE_ID=""; save_state; launch ;;
     *)  # stopped / stopping / shutting-down: free the data volume, then a fresh worker
@@ -323,7 +411,7 @@ write_status() {   # build/cloud/status.json: what the Lab's "Cloud worker" card
   read -r h l < <(ledger_month)
   python3 - "$DIR/status.json" <<EOF
 import json, sys, time
-json.dump({"time": time.time(), "state": "$st", "instance": "$INSTANCE_ID", "type": "$TYPE",
+json.dump({"time": time.time(), "state": "$st", "instance": "$INSTANCE_ID", "type": "${RUN_TYPE:-$TYPE}",
            "market": "$RUN_MARKET", "price": float("${RUN_PRICE:-0}" or 0), "launched": int("${LAUNCHED:-0}" or 0),
            "ip": "$ip_", "az": "$AZ", "volume": "$VOL_ID", "data_gb": $DATA_GB,
            "idle_min_limit": $IDLE_MIN, "max_hours": $MAX_HOURS, "watchdog": json.loads('''$wd''' or "{}"),
@@ -337,7 +425,7 @@ job_json() {   # id cmd start end rc
   python3 -c 'import json,sys; a=sys.argv[1:]; json.dump({"id":a[0],"cmd":a[1],"start":int(a[2]),
     "end":int(a[3]) if a[3] else None,"rc":int(a[4]) if a[4] else None,"instance":a[5],"type":a[6],
     "market":a[7],"log":"build/cloud/jobs/"+a[0]+".log"}, open(a[8],"w"))' \
-    "$1" "$2" "$3" "${4:-}" "${5:-}" "$INSTANCE_ID" "$TYPE" "$RUN_MARKET" "$DIR/jobs/$1.json"
+    "$1" "$2" "$3" "${4:-}" "${5:-}" "$INSTANCE_ID" "${RUN_TYPE:-$TYPE}" "$RUN_MARKET" "$DIR/jobs/$1.json"
 }
 follow() {   # stream the log of job $1 here and into build/cloud/jobs/$1.log; returns its exit code
   local id=$1 h rc
@@ -368,7 +456,7 @@ run_job() {
   start=$(date +%s)
   job_json "$id" "$*" "$start"
   remote "cd ~/pulsar && touch /data/jobs/.active && (setsid nohup bash -lc $(printf '%q' \
-    "export PATH=\$HOME/tools/oss-cad-suite/bin:\$HOME/.local/bin:\$PATH CLOUD=0 JOBS=$REMOTE_JOBS SYNTH_JOBS=$REMOTE_JOBS PULSAR_BUILD_JOBS=2; $cmd; echo \$? > /data/jobs/$id.rc") \
+    "export PATH=\$HOME/tools/oss-cad-suite/bin:\$HOME/.local/bin:\$PATH CLOUD=0; J=${REMOTE_JOBS:-\$((\$(nproc) / 2))}; export JOBS=\$J SYNTH_JOBS=\$J PULSAR_BUILD_JOBS=2 PULSAR_CORES=\$(nproc); $cmd; echo \$? > /data/jobs/$id.rc") \
     > /data/jobs/$id.log 2>&1 < /dev/null & echo \$! > /data/jobs/$id.pid)"
   say "job $id on $INSTANCE_ID: $*"
   write_status
@@ -427,9 +515,14 @@ case $cmd in
     INSTANCE_ID=""; save_state; write_status
     [ -n "$VOL_ID" ] && say "data volume $VOL_ID stays (\$$(python3 -c "print(round($DATA_GB*$GP3_GB_MONTH,2))")/month); cloud.sh destroy deletes it"
     ;;
+  check)   # can the account launch the asked size? Launches nothing.
+    for t in $(size_order); do
+      TYPE=$t WHY=""
+      if can_launch; then say "$TYPE: can be launched"; else say "$WHY"; fi
+    done ;;
   status)
     st=$(inst_state); b=$(budget_spend); read -r h l < <(ledger_month)
-    echo "worker:   ${INSTANCE_ID:-none} $st $TYPE ${RUN_MARKET:-} ${RUN_PRICE:+\$$RUN_PRICE/h}"
+    echo "worker:   ${INSTANCE_ID:-none} $st ${RUN_TYPE:-$TYPE} ${RUN_MARKET:-} ${RUN_PRICE:+\$$RUN_PRICE/h}"
     if [ "$st" = running ]; then
       echo "up:       $(( ($(date +%s) - LAUNCHED) / 60 )) min, ≈ \$$(python3 -c "print(round(($(date +%s)-$LAUNCHED)/3600*$RUN_PRICE,2))") so far"
       echo "watchdog: $(remote 'cat /data/jobs/watchdog.json' 2> /dev/null)"

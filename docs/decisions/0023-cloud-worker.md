@@ -193,3 +193,17 @@ does not, and the month limit stops `up`.
   side of the project is x86 only.
 - **SSM Session Manager instead of SSH**: SSH from one /32 address (the owner's) is enough
   for one user.
+
+## Amendment, 2026-12-02 (stage 9): worker sizes
+
+The owner raised the limits ($50 a step without asking, $500 a month, F2 still only on a
+"yes") and asked for larger workers for the long runs.
+
+- `scripts/cloud.sh --size 4xl | 8xl | 16xl` = c7a.4xlarge (default) / 8xlarge / 16xlarge,
+  spot first, on-demand as the fallback. A size the account cannot launch steps down to
+  the next smaller one; a busy worker is never replaced.
+- The long runs ask for `16xl` and use every core (docs/cloud.md, "Worker size").
+- IAM policy `pulsar-f2-builder` version 3 adds the two larger types. Quotas on that day:
+  spot raised from 32 to 64 vCPU, on-demand 16 vCPU (96 requested) — until then `8xl` and
+  `16xl` are spot only and the on-demand fallback is `4xl`.
+- The month fuse in `cloud.sh` is $500.

@@ -13,6 +13,7 @@ make asic ASIC_DESIGN=top4                # OpenLane 2 + sky130 in Docker on the
 make ci CLOUD=0                           # here, as before
 scripts/cloud.sh run pytest sim/top/test_top.py -k N8 -n 8   # any command
 scripts/cloud.sh status                   # worker, idle counter, month spend
+scripts/cloud.sh --size 16xl check        # can this size be launched (quota, IAM)? launches nothing
 scripts/cloud.sh down                     # terminate now (otherwise: 20 idle minutes)
 ```
 
@@ -28,7 +29,36 @@ Each heavy target calls `scripts/cloud.sh make <target>-local`. It runs here ins
 - it runs on the worker itself;
 - the checkout has no AWS profile `pulsar` (a fresh clone works without AWS).
 
-On the worker, `JOBS=8` and `PULSAR_BUILD_JOBS=2`.
+On the worker, `JOBS` is half its vCPUs (8 on the default size) and `PULSAR_BUILD_JOBS=2`.
+
+## Worker size
+
+```bash
+scripts/cloud.sh --size 16xl run <command>     # before the subcommand; or PULSAR_CLOUD_SIZE=16xl
+make latency CLOUD_SIZE=8xl                    # any heavy make target
+```
+
+| `--size` | instance | vCPU | spot $/h on 2026-12-02 |
+|---|---|---|---|
+| `4xl` (default) | c7a.4xlarge | 16 | 0.29 |
+| `8xl` | c7a.8xlarge | 32 | 0.58 |
+| `16xl` | c7a.16xlarge | 64 | 0.94 |
+
+- Spot first, on-demand when spot cannot serve the request, as before.
+- **Stepping down:** a size the account cannot launch (vCPU quota, IAM policy) is replaced
+  by the next smaller one, with a message that says why.
+- **A running worker of another size** is replaced only when it is idle and the requested
+  size can be launched. If it has a job running, the job keeps its machine and the new
+  command runs there too.
+- **The long runs ask for `16xl` on their own** (`CLOUD_SIZE_HEAVY` in the Makefile):
+  `latency`, `latency-wfmt`, `bench-imagenette`, `synth-wfmt`, `test-random-init`. They use
+  every core: the Imagenette and weight-format scripts start one process per core, the RTL
+  latency runs are split into parallel simulations (`LATENCY_SHARDS`), the Yosys sweep runs
+  its configurations side by side. Everything else stays on `4xl`.
+- **Quotas, us-east-1, read on 2026-12-02:** 64 vCPU for spot (raised from 32 that day),
+  16 vCPU on-demand (an increase to 96 is requested). So `8xl` and `16xl` run on spot only;
+  when spot cannot serve them, the on-demand fallback is `4xl`. The IAM policy needs
+  version 3 for the two larger types; until it is applied every request steps down to `4xl`.
 
 ## The machine
 
@@ -37,7 +67,8 @@ On the worker, `JOBS=8` and `PULSAR_BUILD_JOBS=2`.
   - Spot is the default. When spot has no capacity, `cloud.sh` launches on-demand and says
     so.
   - `PULSAR_CLOUD_MARKET=on-demand` forces on-demand.
-  - `PULSAR_CLOUD_TYPE=c7i.4xlarge` picks the other allowed type.
+  - `PULSAR_CLOUD_TYPE=c7i.4xlarge` picks the other allowed type; `--size` picks a larger
+    c7a (section "Worker size").
 - **The instance is disposable.** `down`, and every guard, terminate it.
 - **Data volume** `pulsar-worker-data` (80 GB gp3, $6.40/month) stays and holds:
   - the checkout, `~/pulsar`, with its own `build/`, `.venv` and OpenLane runs;
@@ -77,7 +108,7 @@ The job logs are in the Logs list, as a live tail.
 | idle stop | worker, systemd timer every minute | power off (= terminate) after `PULSAR_CLOUD_IDLE_MIN` = 20 min without a job and without a sync / run |
 | time cap | same | power off after `PULSAR_CLOUD_MAX_HOURS` = 8 h of uptime, whatever runs |
 | CloudWatch alarm | AWS, per instance | terminate after 60 min below 3 % CPU (if the watchdog itself fails) |
-| month limit | `cloud.sh up` | no new worker once this month's spend reaches `PULSAR_CLOUD_MONTH_LIMIT` = $100 (the owner's monthly fuse) |
+| month limit | `cloud.sh up` | no new worker once this month's spend reaches `PULSAR_CLOUD_MONTH_LIMIT` = $500 (the owner's monthly fuse since 2026-12-02; $100 before) |
 
 The month's spend is the larger of two figures:
 - **AWS Budgets** (`pulsar-50`);
@@ -108,7 +139,7 @@ and the $6.40 data volume.
 ## One-time setup
 
 1. **Update the IAM policy** (administrator, AWS CloudShell). The new version allows:
-   - the types `c7a.4xlarge` and `c7i.4xlarge`;
+   - the types `c7a.4xlarge`, `c7a.8xlarge`, `c7a.16xlarge` (version 3) and `c7i.4xlarge`;
    - Canonical's Ubuntu images;
    - spot requests;
    - creating and attaching a tagged data volume;

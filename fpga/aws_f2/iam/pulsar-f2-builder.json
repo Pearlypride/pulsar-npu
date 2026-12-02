@@ -49,6 +49,8 @@
             "r6i.2xlarge",
             "r6i.4xlarge",
             "c7a.4xlarge",
+            "c7a.8xlarge",
+            "c7a.16xlarge",
             "c7i.4xlarge"
           ]
         }
