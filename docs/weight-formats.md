@@ -15,7 +15,7 @@ INT8. The latency stays known to the cycle. Measurements:
 | format model | `sw/pulsar/wfmt/formats.py` | packing and the bit-exact model of the decoder |
 | quantizers | `sw/pulsar/wfmt/quant.py` | INT4 / INT3 / INT2 with a shift per group, codebooks (k-means), ternary |
 | format choice | `sw/pulsar/wfmt/select.py` | sensitivity per layer, then a choice under a budget |
-| measurements | `benchmarks/wfmt_eval.py` | accuracy, weight bytes and cycles for every format |
+| measurements | `benchmarks/wfmt_eval.py`, `benchmarks/wfmt_imagenette.py` | accuracy, weight bytes and cycles for every format; real top-1 of ResNet-18 on Imagenette |
 
 ## Formats
 
@@ -70,7 +70,21 @@ cm = compile_network(qnet, cfg)                                    # packed weig
   configuration, with any number of worker processes.
 - `max_drop` is checked by measurement on the calibration set for the chosen mix. With
   labels it is an accuracy drop; without labels, the share of inputs whose top-1 changed.
-- Quantization is post-training. INT2 and ternary lose accuracy without retraining.
+- **Bias correction** (`bias_correct`): after the weights are packed, the bias of every
+  packed layer is moved so that the mean of each output channel on the calibration set
+  equals the INT8 network's. It changes biases only.
+  - *local* (default): each layer is corrected on the INT8 network's activations;
+  - *sequential*: each layer on the corrected quantized network's own activations. It
+    collapsed ResNet-18 on real images, so do not assume it helps.
+  - Choose the variant (none / local / sequential) on held-out training data, never on
+    the test set. The benchmarks do this and print the choice.
+- Quantization is post-training and simple (round to nearest with a clipping search).
+  Uniform INT4 on ResNet-18 loses accuracy; INT3, INT2 and ternary lose more. The
+  automatic choice keeps the sensitive layers wide. GPTQ / AdaRound are the next step
+  (ADR-0024).
+- **Weight bytes** in the reports = packed tiles (padded to N channels) + codebooks, each
+  counted as the whole parameter row it occupies (4 N bytes per block). The group shift
+  costs no memory: it is 3 bits of the tile's instruction.
 
 ## Tests
 

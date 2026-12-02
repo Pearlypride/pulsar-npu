@@ -257,7 +257,11 @@ def conv_reference(x, wt, bias, zp_a: int, spec: ConvSpec) -> np.ndarray:
                      for ky in range(spec.kh) for kx in range(spec.kw)], axis=2)
     cols = cols.reshape(spec.oh * spec.ow, -1)                    # [(oy,ox), (ky,kx,c)]
     wm = np.asarray(wt, np.int64).reshape(-1, spec.c_out)          # [(ky,kx,c), p]
-    return wrap_array(cols @ wm + np.asarray(bias, np.int64), 32).reshape(spec.oh, spec.ow, -1)
+    # The product in float64 (BLAS) is exact: every partial sum is an integer far below
+    # 2**53 (|x - zp| <= 255, |w| <= 128, at most a few thousand terms).
+    assert cols.shape[1] * 255 * 128 < 2 ** 52
+    acc = np.rint(cols.astype(np.float64) @ wm.astype(np.float64)).astype(np.int64)
+    return wrap_array(acc + np.asarray(bias, np.int64), 32).reshape(spec.oh, spec.ow, -1)
 
 
 def conv_program(cfg: PulsarConfig, x: np.ndarray, wt: np.ndarray, bias, scale, spec: ConvSpec,

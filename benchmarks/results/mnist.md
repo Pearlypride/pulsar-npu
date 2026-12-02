@@ -31,7 +31,7 @@ the golden machine byte for byte.
 
 ## Latency (predicted statically, cycle-exact; KV260 configuration N = 16)
 
-Memory model: {'rd_latency': 8, 'rd_gap': 1, 'wr_gap': 1, 'b_latency': 4, 'row_miss': 0, 'row_bits': 11, 'banks': 4, 't_refi': 0, 't_rfc': 0, 'refresh_phase': 0, 'all_miss': False} (deterministic model, ADR-0011). Total: **24631 cycles** per image; useful MACs 1,568,640, issued (with channel padding) 3,262,464.
+Memory model: {'rd_latency': 8, 'rd_gap': 1, 'wr_gap': 1, 'b_latency': 4, 'row_miss': 0, 'row_bits': 11, 'banks': 4, 't_refi': 0, 't_rfc': 0, 'refresh_phase': 0, 'all_miss': False, 'wc_extra': 0} (deterministic model, ADR-0011). Total: **24631 cycles** per image; useful MACs 1,568,640, issued (with channel padding) 3,262,464.
 
 | layer | shape | cycles | done at |
 |---|---|---|---|

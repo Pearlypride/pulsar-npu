@@ -603,11 +603,21 @@ async def mnist_latency(dut):
     tb = TopTB(dut)
     await tb.start(1 << 21, KV260_DDR)
     net = load_qdq(str(model), "mnist")
+    wf = os.environ.get("MNIST_LATENCY_FMT", "")      # packed weights (W_PACK build)
+    if wf:
+        from pulsar.wfmt.select import apply_formats, uniform_formats
+        net = apply_formats(net, uniform_formats(net, wf), tb.cfg.n)
     cm = compile_network(net, tb.cfg, dram_size=1 << 21)
     bound = simulate(cm.words, tb.cfg, KV260_DDR.wcet(), cm.prog_addr).cycles
     imgs = np.frombuffer(gzip.open(data).read(), np.uint8, offset=16).reshape(-1, 28, 28, 1)
     out = []
-    for k in range(count):
+    # Shards (MNIST_LATENCY_SHARDS > 1): this simulation runs every shards-th image; an
+    # idle offset gives each shard its own refresh-phase sequence. One shard = the
+    # original back-to-back run.
+    shard, shards = simlib.param("MNIST_LATENCY_SHARD", 0), simlib.param("MNIST_LATENCY_SHARDS", 1)
+    if shard:
+        await ClockCycles(dut.clk_i, 97 * shard)
+    for k in range(shard, count, shards):
         xq = net.input.quantize(imgs[k].astype(np.float32) / 255.0)
         image = cm.image_with_input(xq)
         perf, dram, _, trace = await tb.run_raw(image, cm.words, cm.prog_addr)
@@ -617,8 +627,11 @@ async def mnist_latency(dut):
             assert np.array_equal(cm.read_tensor(dram), ref)
         out.append({"image": k, "cycles": perf["cycles"], "start_cycle": trace["start"],
                     "pred": int(cm.read_tensor(dram).reshape(-1).argmax())})
-    with open("mnist_latency.json", "w") as f:
-        json.dump({"timing": vars(KV260_DDR), "fast_bound": bound, "runs": out}, f)
+    tag = ("_" + wf if wf else "") + (f"_s{shard}of{shards}" if shards > 1 else "")
+    with open(f"mnist_latency{tag}.json", "w") as f:
+        json.dump({"timing": vars(KV260_DDR), "fast_bound": bound, "runs": out,
+                   "weights": wf or "INT8", "w_pack": tb.cfg.w_pack,
+                   "ideal": simulate(cm.words, tb.cfg, KV260_DDR.ideal(), cm.prog_addr).cycles}, f)
 
 
 @cocotb.test()
@@ -816,12 +829,24 @@ def test_resnet18_full():
                testcase="resnet18_full", extra_env={"PULSAR_P_RESNET18_FULL": "1"})
 
 
-def test_mnist_latency():
+_LAT_SHARDS = int(os.environ.get("MNIST_LATENCY_SHARDS", "1"))
+
+
+@pytest.mark.parametrize("shard", range(_LAT_SHARDS))
+def test_mnist_latency(shard):
     """Opt-in (MNIST_LATENCY_IMAGES=<n>): n MNIST images back to back on the KV260 DDR
-    model for the latency histogram (benchmarks/mnist_latency.py)."""
+    model for the latency histogram (benchmarks/mnist_latency.py). MNIST_LATENCY_SHARDS=<s>
+    splits them over s simulations (run with pytest -n); MNIST_LATENCY_FMT=<format> runs
+    packed weights on the W_PACK build."""
     import os
     n = int(os.environ.get("MNIST_LATENCY_IMAGES", "0"))
     if n == 0:
         pytest.skip("set MNIST_LATENCY_IMAGES to run")
-    simlib.run("pulsar_top", "test_top", PulsarConfig().rtl_params(), block="top-latency",
-               testcase="mnist_latency", extra_env={"PULSAR_P_MNIST_LATENCY_IMAGES": str(n)})
+    wf = os.environ.get("MNIST_LATENCY_FMT", "")      # e.g. INT4: packed weights, W_PACK build
+    simlib.run("pulsar_top", "test_top", PulsarConfig(w_pack=bool(wf)).rtl_params(),
+               block=(f"top-latency-wfmt-{wf}" if wf else "top-latency")
+               + (f"-s{shard}of{_LAT_SHARDS}" if _LAT_SHARDS > 1 else ""),
+               testcase="mnist_latency",
+               extra_env={"PULSAR_P_MNIST_LATENCY_IMAGES": str(n), "MNIST_LATENCY_FMT": wf,
+                          "PULSAR_P_MNIST_LATENCY_SHARD": str(shard),
+                          "PULSAR_P_MNIST_LATENCY_SHARDS": str(_LAT_SHARDS)})

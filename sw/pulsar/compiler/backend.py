@@ -295,7 +295,7 @@ class WsConvBackend:
                 assert np.array_equal(eff, ref), f"{L.name}: packed tile != effective weights"
         p.w_addr = img.alloc(len(w_rows) * bb)
         img.put(p.w_addr, _rows_to_beats(w_rows, bb))
-        p.w_bytes = len(w_rows) * n + (wfmt.CB_ENTRIES * p.cbo if p.prow == 4 else 0)
+        p.w_bytes = len(w_rows) * n + (4 * n * p.cbo if p.prow == 4 else 0)   # + codebook rows
         # bias folds the input zero point (ADR-0007); padded channels get neutral params.
         bias = np.asarray(L.bias, np.int64) - L.x.zero_point * np.asarray(L.w, np.int64).sum(axis=(0, 1, 2))
         qm = [quantize_multiplier(float(sc)) for sc in L.requant_scale]

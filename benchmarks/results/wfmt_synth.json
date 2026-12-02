@@ -1,0 +1,38 @@
+[
+  {
+    "N": 16,
+    "W_PACK": 0,
+    "target": "xcup",
+    "LUT": 27325,
+    "FF": 25654,
+    "DSP": 323,
+    "BRAM": 67
+  },
+  {
+    "N": 16,
+    "W_PACK": 1,
+    "target": "xcup",
+    "LUT": 29375,
+    "FF": 26203,
+    "DSP": 323,
+    "BRAM": 67
+  },
+  {
+    "N": 32,
+    "W_PACK": 0,
+    "target": "xcup",
+    "LUT": 83736,
+    "FF": 85068,
+    "DSP": 1155,
+    "BRAM": 145
+  },
+  {
+    "N": 32,
+    "W_PACK": 1,
+    "target": "xcup",
+    "LUT": 87759,
+    "FF": 86002,
+    "DSP": 1155,
+    "BRAM": 145
+  }
+]

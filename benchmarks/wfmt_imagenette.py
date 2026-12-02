@@ -1,0 +1,247 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 The PULSAR Authors
+"""Stage 9: ResNet-18 with packed weights on real images -> results/wfmt_imagenette.json.
+
+Dataset: Imagenette (benchmarks/imagenette.py), a 10-class subset of ImageNet.
+  * The INT8 QDQ model is rebuilt with real calibration: ONNX Runtime static
+    quantization of the ImageNet-pretrained ResNet-18 on Imagenette *training* images
+    (benchmarks/models/resnet18_imagenette_int8.onnx).
+  * Format choice and bias correction are calibrated on other *training* images.
+  * The bias-correction variant (none / local / sequential) is chosen on a third,
+    held-out part of the *training* split, never on validation images.
+  * Top-1 is measured on the whole *validation* split (3 925 images), which is used for
+    nothing but the final numbers.
+Rows: fp32 and INT8 as the baseline, then INT4 / INT3 with every bias-correction variant,
+INT2 and the codebooks, and the automatic choices. PULSAR numbers are the program semantics (the NumPy network
+reference the golden machine and the RTL are verified against); fp32 and the ONNX
+Runtime INT8 model are measured for context.
+
+  python benchmarks/wfmt_imagenette.py [--quick] [--jobs N]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import multiprocessing
+import os
+import sys
+import time
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_v, "1")          # one BLAS thread per worker process
+
+import numpy as np  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "sw"))
+sys.path.insert(0, str(ROOT / "benchmarks"))
+
+import imagenette  # noqa: E402
+from pulsar.compiler.backend import compile_network  # noqa: E402
+from pulsar.compiler.onnx_frontend import load_qdq  # noqa: E402
+from pulsar.compiler.reference import network_reference  # noqa: E402
+from pulsar.config import PulsarConfig  # noqa: E402
+from pulsar.golden.machine import Machine  # noqa: E402
+from pulsar.perf.axi_mem import MemTiming  # noqa: E402
+from pulsar.perf.cyclesim import simulate  # noqa: E402
+from pulsar.wfmt.select import (Calibration, apply_formats, bias_correct,  # noqa: E402
+                                choose_formats, total_weight_bytes, uniform_formats)
+
+MODELS = ROOT / "benchmarks" / "models"
+OUT = ROOT / "benchmarks" / "results"
+PRE = MODELS / "resnet18_pre.onnx"
+FP32 = MODELS / "resnet18_fp32.onnx"
+INT8 = Path(os.environ.get("PULSAR_IMAGENETTE_MODEL", MODELS / "resnet18_imagenette_int8.onnx"))
+CFG = PulsarConfig(w_pack=True)
+NO_BC = " (no bias correction)"
+SEQ_BC = " (sequential bias correction)"
+MODES = ("none", "local", "sequential")           # simplest first: ties go to the simpler
+_G: dict = {}
+
+
+def build_int8(calib: list) -> None:
+    """ONNX Runtime static INT8 QDQ quantization calibrated on real training images."""
+    import onnx
+    from onnxruntime.quantization import (CalibrationDataReader, QuantFormat, QuantType,
+                                          quantize_static)
+
+    class Calib(CalibrationDataReader):
+        def __init__(self):
+            self.it = iter(calib)
+
+        def get_next(self):
+            f = next(self.it, None)
+            return None if f is None else {"x": imagenette.load(f[0])[None]}
+
+    quantize_static(str(PRE), str(INT8), Calib(), quant_format=QuantFormat.QDQ,
+                    per_channel=True, activation_type=QuantType.QInt8,
+                    weight_type=QuantType.QInt8,
+                    extra_options={"WeightSymmetric": True, "ActivationSymmetric": False})
+    onnx.checker.check_model(onnx.load(str(INT8)))
+
+
+def _ort_chunk(args):
+    model, lo, hi = args
+    import onnxruntime as ort
+    so = ort.SessionOptions()
+    so.log_severity_level = 3
+    so.intra_op_num_threads = 1
+    sess = ort.InferenceSession(str(model), so, providers=["CPUExecutionProvider"])
+    return [int(sess.run(None, {"x": imagenette.load(f)[None]})[0].argmax())
+            for f, _ in _G["val"][lo:hi]]
+
+
+def _eval_chunk(args, files="val"):
+    key, lo, hi = args
+    net = _G["nets"][key]
+    out = []
+    for f, _ in _G[files][lo:hi]:
+        xq = net.input.quantize(imagenette.load(f).transpose(1, 2, 0))
+        out.append(int(network_reference(net, xq).argmax()))
+    return out
+
+
+def _held_chunk(args):
+    return _eval_chunk(args, "held")
+
+
+def _with_bc(raw, cal, mode: str):
+    return raw if mode == "none" else bias_correct(raw, cal.xs, cal.base,
+                                                   sequential=mode == "sequential")
+
+
+def _cycles(key) -> int:
+    cm = compile_network(_G["nets"][key], CFG, dram_size=1 << 26)
+    return simulate(cm.words, CFG, MemTiming(), cm.prog_addr).cycles
+
+
+def _pool(workers):
+    return ProcessPoolExecutor(max_workers=workers,
+                               mp_context=multiprocessing.get_context("fork"))
+
+
+def _map_chunks(fn, keys, n, workers, chunk=25):
+    jobs = [(k, lo, min(lo + chunk, n)) for k in keys for lo in range(0, n, chunk)]
+    with _pool(workers) as pool:
+        res = list(pool.map(fn, jobs))
+    out = {k: [] for k in keys}
+    for (k, _, _), r in zip(jobs, res):
+        out[k] += r
+    return {k: np.array(v) for k, v in out.items()}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--quick", action="store_true", help="small sets (smoke test)")
+    ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
+    a = ap.parse_args()
+    t0 = time.time()
+    imagenette.ensure()
+    n_onnx, n_cal, n_held = (4, 2, 3) if a.quick else (30, 10, 50)     # images per class
+    onnx_cal = imagenette.per_class("train", 0, n_onnx)     # ONNX Runtime calibration
+    cal_files = imagenette.per_class("train", n_onnx, n_cal)  # format choice + bias correction
+    held = imagenette.per_class("train", n_onnx + n_cal, n_held)   # choice of the variant
+    val = imagenette.files("val")
+    if a.quick:
+        val = val[::80]
+    sets = [{f for f, _ in s} for s in (onnx_cal, cal_files, held, val)]
+    assert all(not (sets[i] & sets[j]) for i in range(4) for j in range(i)), "sets overlap"
+    global INT8
+    if a.quick:
+        INT8 = INT8.with_name("resnet18_imagenette_quick_int8.onnx")
+    if not INT8.exists() or a.quick:
+        build_int8(onnx_cal)
+        print(f"INT8 model built at {time.time() - t0:.0f} s", flush=True)
+    labels = np.array([lab for _, lab in val])
+    _G["val"] = val
+    ort = _map_chunks(_ort_chunk, [FP32, INT8], len(val), a.jobs)
+    print(f"ONNX Runtime done at {time.time() - t0:.0f} s", flush=True)
+
+    net = load_qdq(str(INT8), "resnet18")
+    n = CFG.n
+    cal_xs = [net.input.quantize(imagenette.load(f).transpose(1, 2, 0)) for f, _ in cal_files]
+    cal_lab = [lab for _, lab in cal_files]
+    cal = Calibration(net, cal_xs, cal_lab)
+    b8 = total_weight_bytes(net, n)
+    # Bias-correction variant: chosen on held-out TRAINING images with INT4 weights.
+    raw4 = apply_formats(net, uniform_formats(net, "INT4"), n)
+    _G["held"] = held
+    _G["nets"] = {m: _with_bc(raw4, cal, m) for m in MODES}
+    _G["nets"]["INT8"] = net
+    hp = _map_chunks(_held_chunk, list(_G["nets"]), len(held), a.jobs)
+    hlab = np.array([lab for _, lab in held])
+    held_acc = {k: float((v == hlab).mean()) for k, v in hp.items()}
+    mode = max(MODES, key=lambda m: (held_acc[m], -MODES.index(m)))
+    print(f"held-out train top-1 {held_acc} -> bias correction: {mode} "
+          f"({time.time() - t0:.0f} s)", flush=True)
+
+    suffix = {"none": NO_BC, "local": "", "sequential": SEQ_BC}
+    nets, sels = {"INT8": net}, {}
+    for f in ("INT4", "INT3") if a.quick else ("INT4", "INT3", "INT2", "CB4", "CB3", "CB2"):
+        raw = apply_formats(net, uniform_formats(net, f), n)
+        for m in (MODES if f in ("INT4", "INT3") else (mode,)):
+            nets[f + suffix[m]] = _with_bc(raw, cal, m)
+    autos = {"AUTO (accuracy loss <= 1.0 pp)": {"max_drop": 0.01},
+             "AUTO (weights <= 60 % of INT8)": {"max_bytes": int(0.60 * b8)},
+             "AUTO (weights <= 40 % of INT8)": {"max_bytes": int(0.40 * b8)}}
+    table = None
+    for label, kw in autos.items():
+        sel, qn = choose_formats(net, cal_xs, n, labels=cal_lab, cal=cal, table=table,
+                                 workers=a.jobs, bias_correction=mode != "none",
+                                 bias_sequential=mode == "sequential", **kw)
+        table = sel.table
+        nets[label + suffix[mode]], sels[label + suffix[mode]] = qn, sel
+    print(f"automatic choice at {time.time() - t0:.0f} s", flush=True)
+    _G["nets"] = nets
+
+    # Golden machine == reference on one validation image for two variants.
+    for key in ("INT4" + suffix[mode], next(iter(sels))):
+        cm = compile_network(nets[key], CFG, dram_size=1 << 26)
+        xq = net.input.quantize(imagenette.load(val[0][0]).transpose(1, 2, 0))
+        mach = Machine(CFG, cm.image_with_input(xq)).run(cm.program, max_insns=10 ** 7)
+        assert np.array_equal(cm.read_tensor(mach.dram), network_reference(nets[key], xq)), key
+    pred = _map_chunks(_eval_chunk, list(nets), len(val), a.jobs)
+    print(f"top-1 done at {time.time() - t0:.0f} s", flush=True)
+    with _pool(a.jobs) as pool:
+        cyc = dict(zip(nets, pool.map(_cycles, list(nets))))
+    rows = []
+    for key, qn in nets.items():
+        base = key.replace(NO_BC, "").replace(SEQ_BC, "")
+        row = {"format": key, "bias_correction": ("none" if NO_BC in key or key == "INT8" else
+                                                  "sequential" if SEQ_BC in key else "local"),
+               "uniform": None if key in sels else base,
+               "accuracy": float((pred[key] == labels).mean()),
+               "agree_int8": float((pred[key] == pred["INT8"]).mean()), "nmse": None,
+               "weight_bytes": total_weight_bytes(qn, n), "cycles": cyc[key],
+               "layers": sels[key].formats if key in sels else None}
+        if key in sels:
+            s = sels[key]
+            row["budget"] = {"max_bytes": s.max_bytes, "max_drop": s.max_drop,
+                             "meets_bytes": s.meets_bytes, "meets_drop": s.meets_drop,
+                             "calibration_loss": s.loss}
+        rows.append(row)
+    res = {"model": "ResNet-18 on Imagenette", "dataset": "Imagenette (10-class subset of "
+           "ImageNet), validation split", "test_images": len(val),
+           "calibration_images": len(cal_files), "onnx_calibration_images": len(onnx_cal),
+           "calibration": "Imagenette training images", "quick": a.quick,
+           "held_out_images": len(held), "held_out_accuracy": held_acc,
+           "bias_correction_chosen": mode,
+           "fp32_accuracy": float((ort[FP32] == labels).mean()),
+           "ort_int8_accuracy": float((ort[INT8] == labels).mean()),
+           "pulsar_equals_ort_int8": float((pred["INT8"] == ort[INT8]).mean()),
+           "rows": rows, "reports": {k: s.report() for k, s in sels.items()},
+           "configs": {k: s.config() for k, s in sels.items()}}
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / ("wfmt_imagenette_quick.json" if a.quick else "wfmt_imagenette.json")).write_text(json.dumps(res, indent=2) + "\n")
+    for r in rows:
+        print(f"{r['format']:45s} top-1 {100 * r['accuracy']:6.2f} %  "
+              f"bytes {100 * r['weight_bytes'] / b8:5.1f} %  cycles {r['cycles']:,}")
+    print(f"fp32 {100 * res['fp32_accuracy']:.2f} %, ORT INT8 {100 * res['ort_int8_accuracy']:.2f} %; "
+          f"done in {time.time() - t0:.0f} s")
+
+
+if __name__ == "__main__":
+    main()

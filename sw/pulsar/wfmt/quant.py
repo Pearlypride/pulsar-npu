@@ -258,15 +258,19 @@ def quantize_layer(layer, fmt, n: int, *, scale_group: str = "tile", cb_group: i
         wq, w8, s = quantize_codebook(wf, fmt, n, cb_group, seed, fallback_scale=s0)
     else:
         wq, w8, s = quantize_int(wf, fmt, n, scale_group, s0)
-    bias = np.rint(np.asarray(base.bias, np.float64) * s0 / s).astype(np.int64)
+    bias = np.rint(np.asarray(base.bias, np.float64) * s0 / s)
+    bias = np.clip(bias, -(2 ** 31 - 1), 2 ** 31 - 1).astype(np.int64)   # INT32 accumulator
     den = float((wf ** 2).sum())
     wq.meta["weight_nmse"] = float(((w8 * s - wf) ** 2).sum() / den) if den else 0.0
     return replace(base, w=w8, w_scale=s, bias=bias, wq=wq, meta={**base.meta, "int8": base})
 
 
 def weight_bytes(layer, n: int, fmt=None) -> int:
-    """Bytes of packed weight tiles (+ codebooks) of a ConvLayer for an N x N array: what
-    the weights occupy in memory, N-padded tiles included."""
+    """Bytes of packed weight tiles plus codebooks of a ConvLayer for an N x N array: what
+    the weights occupy in memory. Tiles are N-padded; a codebook counts as the whole
+    parameter row it occupies (4 N bytes per block of N output channels, 16 of them used).
+    The group shift costs no memory (3 bits of the tile's instruction, which exists for
+    INT8 too) and the per-channel scale is the requantization multiplier INT8 also has."""
     from .formats import tile_rows
     if fmt is None:
         fmt = layer.wq.fmt if getattr(layer, "wq", None) is not None else Fmt.INT8
@@ -274,4 +278,4 @@ def weight_bytes(layer, n: int, fmt=None) -> int:
         fmt = Fmt.INT2 if fmt.upper() == "TERN" else Fmt[fmt.upper()]
     kh, kw, ci, co = layer.w.shape
     cbi, cbo = _blocks(ci, n), _blocks(co, n)
-    return cbo * kh * kw * cbi * tile_rows(n, fmt) * n + (CB_ENTRIES * cbo if is_codebook(fmt) else 0)
+    return cbo * kh * kw * cbi * tile_rows(n, fmt) * n + (4 * n * cbo if is_codebook(fmt) else 0)

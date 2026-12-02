@@ -56,7 +56,8 @@ RTL, симулятор, компилятор и бенчмарки в одно�
 | 6    | Порт на QMTECH XC7A100T: openXC7, UART-загрузчик, встроенная память (фаза A); план DDR3 (фаза B) | готово (на плате ещё не запускалось) |
 | 7    | ResNet-18 целиком на PULSAR (POOL, Add, компилятор графов); фаза B: DDR3 через LiteDRAM в симуляции, потактовая модель памяти; бенчмарк джиттера против CPU / GPU | готово в симуляции (QMTECH заморожен) |
 | 8    | AWS EC2 F2 (VU47P): PULSAR за оболочкой AWS, DDR4 / HBM, сборка в Vivado, первый запуск на железе | часть A готова (CL, симуляция всей CL, хост-софт, скрипты сборки; ADR-0021, [docs/f2-bringup.ru.md](docs/f2-bringup.ru.md)); часть B ждёт квоту F2 |
-| 9    | `benchmarks/REPORT.md`: TOPS/W против Jetson Orin Nano и Coral Edge TPU (измерено на F2 / KV260) | —      |
+| 9    | Форматы весов ниже 8 бит (INT4 / INT3 / INT2, кодовые книги), распаковка перед массивом (`W_PACK`), автоматический выбор по слоям в компиляторе | готово в симуляции (ADR-0024, [docs/weight-formats.ru.md](docs/weight-formats.ru.md), [benchmarks/results/wfmt.md](benchmarks/results/wfmt.md)) |
+| 10   | `benchmarks/REPORT.md`: TOPS/W против Jetson Orin Nano и Coral Edge TPU (измерено на F2 / KV260) | —      |
 
 Каждый этап заканчивается зелёными тестами и коммитом; следующий этап не
 начинается, пока текущий не покрыт тестами.

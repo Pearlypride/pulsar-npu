@@ -78,7 +78,8 @@
       "t_refi": 0,
       "t_rfc": 0,
       "refresh_phase": 0,
-      "all_miss": false
+      "all_miss": false,
+      "wc_extra": 0
     }
   }
 }

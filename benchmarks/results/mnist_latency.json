@@ -20,7 +20,8 @@
     "t_refi": 1950,
     "t_rfc": 88,
     "refresh_phase": 0,
-    "all_miss": false
+    "all_miss": false,
+    "wc_extra": 0
   },
   "pessimism_exhaustive": 1.0093443743827395,
   "pessimism_fast": 1.2284053787130593

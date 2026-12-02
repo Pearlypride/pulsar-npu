@@ -20,8 +20,8 @@ from pulsar.perf.cyclesim import simulate
 from pulsar.wfmt import Fmt
 from pulsar.wfmt.quant import (quantize_codebook, quantize_int, quantize_layer,
                                quantize_ternary, weight_bytes)
-from pulsar.wfmt.select import (Calibration, apply_formats, choose_formats, move_sequence,
-                                total_weight_bytes, uniform_formats)
+from pulsar.wfmt.select import (Calibration, apply_formats, bias_correct, choose_formats,
+                                move_sequence, total_weight_bytes, uniform_formats)
 
 CFG = PulsarConfig(n=8, axi_w=64, wbuf_rows=1024, abuf_rows=1024, acc_rows=256, pbuf_rows=48,
                    w_pack=True)
@@ -279,3 +279,31 @@ def test_choose_formats_budget_and_determinism():
     cm = compile_network(qn, CFG, dram_size=1 << 21)
     mach = Machine(CFG, cm.image_with_input(xs[0])).run(cm.program)
     assert np.array_equal(cm.read_tensor(mach.dram), network_reference(qn, xs[0]))
+
+
+def test_compiled_image_is_deterministic():
+    """Same network, same formats -> the same program and the same DRAM image, byte for byte."""
+    base = random_net(np.random.default_rng(5), SHAPES)
+    fm = {L.name: f for L, f in zip(base.layers, MIXED) if f != "INT8"}
+    a = compile_network(apply_formats(base, fm, 8), CFG, dram_size=1 << 21)
+    b = compile_network(apply_formats(base, fm, 8), CFG, dram_size=1 << 21)
+    assert a.words == b.words and np.array_equal(a.dram.data, b.dram.data)
+
+
+def test_bias_correction():
+    """Bias correction on a calibration set lowers the output distortion on other inputs,
+    changes only biases, is deterministic, and the result still compiles and runs."""
+    base = random_net(np.random.default_rng(5), SHAPES)
+    xs = [np.random.default_rng(k).integers(-128, 128, (12, 10, 3)) for k in range(8)]
+    test = Calibration(base, [np.random.default_rng(100 + k).integers(-128, 128, (12, 10, 3))
+                              for k in range(16)])
+    for fmt, gain in (("INT3", 0.9), ("INT2", 0.9)):
+        qn = apply_formats(base, uniform_formats(base, fmt), 8)
+        qb = bias_correct(qn, xs)
+        assert test.score(qb).nmse < gain * test.score(qn).nmse
+        assert all(np.array_equal(a.w, b.w) and a.wq is b.wq for a, b in zip(qn.layers, qb.layers))
+        qb2 = bias_correct(qn, xs, Calibration(base, xs).base)
+        assert all(np.array_equal(a.bias, b.bias) for a, b in zip(qb.layers, qb2.layers))
+    cm = compile_network(qb, CFG, dram_size=1 << 21)
+    mach = Machine(CFG, cm.image_with_input(xs[0])).run(cm.program)
+    assert np.array_equal(cm.read_tensor(mach.dram), network_reference(qb, xs[0]))

@@ -95,6 +95,15 @@ Constraints taken from the task and from earlier decisions:
      sequence of moves sorted by loss per byte saved; a prefix of it is cut by the weight
      memory budget and / or the allowed loss of the task metric, and the loss of the
      chosen mixed configuration is measured, not summed from the per-layer numbers.
+   - `select.bias_correct` — empirical bias correction: the bias of every packed layer
+     is moved so that the per-channel mean on the calibration set equals the INT8
+     network's. Biases only; the weights and the timing do not change. Two variants:
+     *local* (each layer on the INT8 network's activations, the default) and *sequential*
+     (each layer on the already corrected quantized network's activations). The
+     sequential variant looked best on synthetic images and collapsed ResNet-18 on real
+     ones: layer after layer lost variance until the ReLUs died. So the variant is never
+     assumed: the benchmarks choose it on a held-out part of the training data, and the
+     test set is used only for the final numbers.
    - Output: the per-layer configuration (JSON), the packed weights in the program image
      and a report (format, bits and bytes per layer, measured metric).
    - Deterministic: the same input gives the same configuration; the result does not
@@ -132,8 +141,18 @@ the decoder.
   needs a wider table store.
 - The F2 image of stage 8 has no decoder. A decoder image is a new build (`W_PACK = 1`
   through the CL parameters), not done in this stage.
-- Post-training quantization only. INT2 and ternary lose accuracy visibly without
-  retraining; quantization-aware training is future work.
+- Post-training quantization only, and a simple one: rounding to a per-channel grid
+  with a clipping search, plus bias correction. It is enough for MNIST and for the
+  automatic mixed choice; uniform INT4 on ResNet-18 loses accuracy with it (measured on
+  Imagenette, `benchmarks/results/wfmt.md`), and INT3 / INT2 / ternary lose much more.
+  The automatic choice exists for exactly this: it keeps the sensitive layers wide.
+- **Next step, not in this stage: GPTQ and AdaRound.** Both choose the rounding of each
+  weight from calibration activations instead of rounding to nearest (GPTQ: column by
+  column with the inverse Hessian of the layer input; AdaRound: a learned rounding per
+  layer). They are the standard way to make 4-bit weights usable without retraining and
+  GPTQ is what a 4-bit LLM path needs anyway. They only change the codes the compiler
+  writes: the formats, the decoder and the timing of this ADR stay as they are.
+  Quantization-aware training is a further option.
 
 ## Alternatives considered
 

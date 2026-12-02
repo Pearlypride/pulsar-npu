@@ -80,7 +80,8 @@ Details: [docs/architecture.md](docs/architecture.md) · ISA draft: [docs/isa.md
 | 6     | Board port: QMTECH XC7A100T with openXC7, UART loader, on-chip memory (phase A); DDR3 plan (phase B) | done (board not run yet) |
 | 7     | Whole ResNet-18 on PULSAR (POOL, residual Add, DAG compiler); phase B: DDR3 via LiteDRAM in simulation, cycle-exact memory model; latency-jitter benchmark vs CPU / GPU | done in simulation (QMTECH frozen) |
 | 8     | AWS EC2 F2 (VU47P): PULSAR behind the AWS shell, DDR4 / HBM, Vivado build, first run on hardware | part A done (CL, whole-CL simulation, host software, build scripts; ADR-0021, [docs/f2-bringup.md](docs/f2-bringup.md)); part B waits for the F2 quota |
-| 9     | `benchmarks/REPORT.md`: TOPS/W vs Jetson Orin Nano and Coral Edge TPU (measured on F2 / KV260) | —      |
+| 9     | Weight formats below 8 bits (INT4 / INT3 / INT2, codebooks) decoded in front of the array (`W_PACK`), per-layer automatic choice in the compiler | done in simulation (ADR-0024, [docs/weight-formats.md](docs/weight-formats.md), [benchmarks/results/wfmt.md](benchmarks/results/wfmt.md)) |
+| 10    | `benchmarks/REPORT.md`: TOPS/W vs Jetson Orin Nano and Coral Edge TPU (measured on F2 / KV260) | —      |
 
 Each stage ends with green tests and a commit; the next stage does not start
 until the current one is covered by tests.

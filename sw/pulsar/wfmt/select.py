@@ -28,6 +28,7 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 
 from ..compiler.ir import ConvLayer, Network
+from ..compiler.layers import ConvSpec, conv_reference
 from ..compiler.reference import layer_reference
 from .quant import quantize_layer, weight_bytes
 
@@ -49,6 +50,59 @@ def uniform_formats(net: Network, fmt: str, skip: tuple = ()) -> dict:
 
 def total_weight_bytes(net: Network, n: int) -> int:
     return sum(weight_bytes(L, n) for L in net.layers if isinstance(L, ConvLayer))
+
+
+# ----------------------------------------------------------------------------- bias correction
+def _conv_acc(L: ConvLayer, x: np.ndarray) -> np.ndarray:
+    spec = ConvSpec(L.x.h, L.x.w, L.x.c, L.y.c, L.kh, L.kw, L.stride, L.pad)
+    return conv_reference(x, L.w, L.bias, L.x.zero_point, spec).reshape(-1, L.y.c)
+
+
+def _bias_fix(L: ConvLayer, xs_q: list, xs_ref: list) -> ConvLayer:
+    """Move the bias of a packed layer so that the mean of every output channel over the
+    calibration set equals that of the INT8 layer on the INT8 network's activations
+    (empirical bias correction). xs_q: the layer's inputs in the quantized network,
+    xs_ref: in the INT8 network."""
+    ref = L.meta["int8"]
+    sq, sr = np.asarray(L.w_scale, np.float64), np.asarray(ref.w_scale, np.float64)
+    d = np.zeros(L.y.c)
+    for xq, xr in zip(xs_q, xs_ref):
+        d += (_conv_acc(ref, xr) * sr).mean(axis=0) - (_conv_acc(L, xq) * sq).mean(axis=0)
+    bias = np.asarray(L.bias, np.int64) + np.rint(d / len(xs_q) / sq).astype(np.int64)
+    bias = np.clip(bias, -(2 ** 31 - 1), 2 ** 31 - 1)          # the accumulator is INT32
+    return replace(L, bias=bias, meta={**L.meta, "bias_corrected": True})
+
+
+def bias_correct(net: Network, xs: list, base: list | None = None,
+                 sequential: bool = False) -> Network:
+    """Empirical bias correction of every packed convolution on a calibration set.
+
+    Default (local): each layer is corrected on the INT8 network's activations, so its
+    bias absorbs only the mean error of its own weights. ``sequential``: each layer is
+    corrected on the activations of the already corrected quantized network, so it also
+    absorbs the mean error of the layers before it. On ResNet-18 with real images the
+    sequential variant collapsed (layer after layer lost variance and the ReLUs died;
+    benchmarks/results/wfmt.md), so it is not the default.
+    ``base``: cached outputs of the INT8 network per sample (Calibration.base)."""
+    int8 = replace(net, layers=[L.meta.get("int8", L) if isinstance(L, ConvLayer) else L
+                                for L in net.layers])
+    base = base if base is not None else [forward(int8, x) for x in xs]
+    idx = {net.input.name: -1, **{L.y.name: k for k, L in enumerate(net.layers)}}
+    ref_of = lambda i, name: (np.asarray(xs[i], np.int64) if idx[name] < 0  # noqa: E731
+                              else base[i][idx[name]])
+    vals = [{net.input.name: np.asarray(x, np.int64)} for x in xs]
+    layers, same = [], True                       # same: nothing packed so far
+    for k, L in enumerate(net.layers):
+        if isinstance(L, ConvLayer) and L.wq is not None:
+            xr = [ref_of(i, L.x.name) for i in range(len(xs))]
+            L = _bias_fix(L, [v[L.x.name] for v in vals] if sequential else xr, xr)
+            same = False
+        if sequential:
+            for i, v in enumerate(vals):
+                v[L.y.name] = base[i][k] if same else \
+                    layer_reference(L, *(v[t.name] for t in L.inputs))
+        layers.append(L)
+    return replace(net, layers=layers)
 
 
 # ----------------------------------------------------------------------------- evaluation
@@ -117,6 +171,10 @@ def _sens_job(args):
     li, fmt = args
     cal, n, opts = _JOB["cal"], _JOB["n"], _JOB["opts"]
     L = quantize_layer(cal.net.layers[li], fmt, n, **opts)
+    if _JOB["bias"]:                             # alone, the layer sees the INT8 inputs
+        k = {t.y.name: j for j, t in enumerate(cal.net.layers)}.get(L.x.name, -1)
+        xin = [cal.xs[i] if k < 0 else cal.base[i][k] for i in range(len(cal.xs))]
+        L = _bias_fix(L, xin, xin)
     layers = list(cal.net.layers)
     layers[li] = L
     sc = cal.score(replace(cal.net, layers=layers), start=li)
@@ -124,14 +182,14 @@ def _sens_job(args):
 
 
 def sensitivity(cal: Calibration, n: int, candidates=DEFAULT_CANDIDATES, skip: tuple = (),
-                workers: int | None = None, **opts) -> dict:
+                workers: int | None = None, bias_correction: bool = True, **opts) -> dict:
     """{layer name: [{"fmt", "bytes", "nmse", "weight_nmse"}, ...]} in candidate order;
     INT8 is always the first entry."""
     net = cal.net
     cands = [c for c in candidates if c != "INT8"]
     convs = [k for k, L in enumerate(net.layers) if isinstance(L, ConvLayer) and L.name not in skip]
     jobs = [(li, f) for li in convs for f in cands]
-    _JOB.update(cal=cal, n=n, opts=opts)
+    _JOB.update(cal=cal, n=n, opts=opts, bias=bias_correction)
     workers = workers or int(os.environ.get("PULSAR_WFMT_JOBS", "0")) or os.cpu_count() or 1
     if workers > 1 and len(jobs) > 1:
         import multiprocessing
@@ -244,7 +302,8 @@ class Selection:
 def choose_formats(net: Network, xs: list, n: int, *, labels=None, max_bytes: int | None = None,
                    max_drop: float | None = None, candidates=DEFAULT_CANDIDATES,
                    skip: tuple = (), workers: int | None = None, table: dict | None = None,
-                   cal: Calibration | None = None, **opts) -> tuple[Selection, Network]:
+                   cal: Calibration | None = None, bias_correction: bool = True,
+                   bias_sequential: bool = False, **opts) -> tuple[Selection, Network]:
     """Pick a format for every convolution under a budget. Returns the selection and the
     quantized network.
 
@@ -252,10 +311,12 @@ def choose_formats(net: Network, xs: list, n: int, *, labels=None, max_bytes: in
     max_drop:  allowed loss of the task metric on the calibration set (accuracy drop with
                labels, else share of changed top-1) — the longest prefix that stays inside,
                found by bisection and then confirmed by measurement.
+    bias_correction: correct the biases of the packed layers on the calibration set
+               (``bias_correct``), in the sensitivity runs and in the result.
     Both: the max_drop prefix (smallest memory at the allowed loss); ``meets_bytes`` says
     whether the memory budget was reached. Neither: every layer to its last hull point."""
     cal = cal or Calibration(net, xs, labels)
-    table = table or sensitivity(cal, n, candidates, skip, workers, **opts)
+    table = table or sensitivity(cal, n, candidates, skip, workers, bias_correction, **opts)
     moves = move_sequence(table)
     convs = [L.name for L in net.layers if isinstance(L, ConvLayer)]
     b8 = sum(weight_bytes(L, n, "INT8") for L in net.layers if isinstance(L, ConvLayer))
@@ -272,6 +333,8 @@ def choose_formats(net: Network, xs: list, n: int, *, labels=None, max_bytes: in
         if k not in cache:
             f = formats_at(k)
             qn = apply_formats(net, {a: b for a, b in f.items() if b != "INT8"}, n, **opts)
+            if bias_correction:
+                qn = bias_correct(qn, cal.xs, cal.base, sequential=bias_sequential)
             first = next((i for i, L in enumerate(qn.layers)
                           if isinstance(L, ConvLayer) and L.wq is not None), len(qn.layers))
             cache[k] = (qn, cal.score(qn, start=first))
@@ -297,5 +360,6 @@ def choose_formats(net: Network, xs: list, n: int, *, labels=None, max_bytes: in
     qn, score = measure(k)
     sel = Selection(n, formats_at(k), table, k, len(moves), b8, int(b8 - saved[k]),
                     float(sum(m[3] for m in moves[:k])), score, cal.base_score, max_bytes,
-                    max_drop, dict(opts))
+                    max_drop, {**opts, "bias_correction": bias_correction,
+                               "bias_sequential": bias_sequential})
     return sel, qn

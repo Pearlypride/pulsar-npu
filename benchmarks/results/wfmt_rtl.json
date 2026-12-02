@@ -1,0 +1,38 @@
+[
+  {
+    "weights": "CB4",
+    "runs": 300,
+    "min": 24128,
+    "max": 24320,
+    "ideal": 23984,
+    "bound": 27643,
+    "all_within_bound": true
+  },
+  {
+    "weights": "INT2",
+    "runs": 300,
+    "min": 23505,
+    "max": 23685,
+    "ideal": 23370,
+    "bound": 26336,
+    "all_within_bound": true
+  },
+  {
+    "weights": "INT4",
+    "runs": 300,
+    "min": 23702,
+    "max": 24010,
+    "ideal": 23558,
+    "bound": 27504,
+    "all_within_bound": true
+  },
+  {
+    "weights": "INT8",
+    "runs": 300,
+    "min": 26200,
+    "max": 26475,
+    "ideal": 25731,
+    "bound": 32411,
+    "all_within_bound": true
+  }
+]

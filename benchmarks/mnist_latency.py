@@ -31,9 +31,14 @@ OUT = ROOT / "benchmarks" / "results"
 
 
 def main() -> None:
-    path = sorted(glob.glob(str(ROOT / "build/sim/top-latency/*/mnist_latency.json")))[-1]
-    meas = json.load(open(path))
-    cyc = np.array([r["cycles"] for r in meas["runs"]])
+    import os
+    shards = int(os.environ.get("MNIST_LATENCY_SHARDS", "1"))
+    if shards > 1:      # the run was split over parallel simulations (make latency LATENCY_RTL_SHARDS=n)
+        paths = sorted(glob.glob(str(ROOT / f"build/sim/top-latency-s*of{shards}/*/mnist_latency_s*.json")))
+        assert len(paths) == shards, f"expected {shards} shard files, found {len(paths)}"
+    else:
+        paths = sorted(glob.glob(str(ROOT / "build/sim/top-latency/*/mnist_latency.json")))[-1:]
+    cyc = np.array([r["cycles"] for p in paths for r in json.load(open(p))["runs"]])
     cm = compile_network(load_qdq(str(ROOT / "benchmarks/models/mnist_cnn_int8.onnx")),
                          PulsarConfig(), dram_size=1 << 21)
     fast = latency_bound(cm, KV260_DDR)

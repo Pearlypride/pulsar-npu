@@ -776,6 +776,8 @@ function renderMetrics() {
 // shows the bits of every layer (the digit is the bit width, the tooltip names the layer).
 const WF_ALPHA = {8: 1, 4: 0.62, 3: 0.44, 2: 0.28};
 function wfLabel(f) {
+  if (f.endsWith(" (no bias correction)")) return wfLabel(f.slice(0, -21)) + " · " + t("lab.wfmt.no_bc");
+  if (f.endsWith(" (sequential bias correction)")) return wfLabel(f.slice(0, -29)) + " · " + t("lab.wfmt.seq_bc");
   let m = /^AUTO \(weights <= (\d+) % of INT8\)$/.exec(f);
   if (m) return t("lab.wfmt.auto_bytes", {p: m[1]});
   m = /^AUTO \(accuracy loss <= ([\d.]+) pp\)$/.exec(f);
@@ -794,7 +796,7 @@ function renderWfmt() {
   el.innerHTML = `<div class="grid" style="grid-template-columns:1fr">${W.models.map((m) => {
     const b8 = m.rows[0].bytes, c8 = m.rows[0].cycles, acc = m.rows[0].accuracy != null;
     return `<div class="card"><h3>${esc(m.name)} ${W.quick ? chip("warn", "●", t("lab.wfmt.quick")) : ""}</h3>
-      <div class="sub" style="margin-bottom:8px">${t(acc ? "lab.wfmt.note_acc" : "lab.wfmt.note_agree", {n: fmt(m.test_images), c: fmt(m.calibration_images)})}</div>
+      <div class="sub" style="margin-bottom:8px">${t(m.key === "imagenette" ? "lab.wfmt.note_imagenette" : acc ? "lab.wfmt.note_acc" : "lab.wfmt.note_agree", {n: fmt(m.test_images), c: fmt(m.calibration_images), fp: m.fp32 == null ? "" : fmt(100 * m.fp32, 2)})}</div>
       <div style="overflow-x:auto"><table class="wf"><tr><th>${t("lab.wfmt.col_fmt")}</th><th class="num">${t(acc ? "lab.wfmt.col_acc" : "lab.wfmt.col_agree")}</th>
         <th>${t("lab.wfmt.col_bytes")}</th><th class="num">${t("lab.wfmt.col_cycles")}</th><th>${t("lab.wfmt.col_layers")}</th></tr>${
       m.rows.map((r) => `<tr><td>${r.auto ? "<b>" + esc(wfLabel(r.format)) + "</b>" : esc(wfLabel(r.format))}</td>
