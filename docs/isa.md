@@ -46,6 +46,8 @@ Bit 0 is the LSB of the 128-bit word. Unused bits must be zero.
 | [109:94] | | `acc_addr` | |
 | [119:88] | `dram_stride` (bytes) | | |
 | [121:110] | | `p_addr` | |
+| [124:122] | | `w_fmt` (GEMM / CONV) | |
+| [127:125] | | `w_shift` (GEMM / CONV) | |
 
 Opcodes: `NOP`=0, `LOAD`=1, `STORE`=2, `GEMM`=3, `CONV`=4, `ACT`=5, `SYNC`=6, `END`=7,
 `POOL`=8 (stage 7).
@@ -75,6 +77,16 @@ M = m_x·m_y activation rows. Output pixel (y, x), m = y·m_x + x, reads ABUF ro
     if acc: r = ACC[acc_addr + m] + r
     if act: OBUF[acc_addr + m] = postproc(r, PBUF[p_addr .. p_addr+2])
     else:   ACC[acc_addr + m] = r
+
+**Packed weights** ([ADR-0024](decisions/0024-sub-8-bit-weight-formats.md),
+[weight-formats.md](weight-formats.md)) — only on hardware built with `W_PACK = 1`;
+otherwise `w_fmt` and `w_shift` must be 0.
+- `w_fmt`: 0 INT8, 1 INT4, 2 INT3, 3 INT2, 4 / 5 / 6 codebook with 4 / 3 / 2-bit indices.
+- The tile occupies `ceil(N·b / 8)` WBUF rows from `w_addr` (b = bits per weight), as a
+  little-endian bit stream: weight (row k, lane c) at bits `(k·N + c)·b`.
+- Integer formats: weight = `sign_extend(code) << w_shift` (modulo 2⁸).
+- Codebook formats: weight = `table[code]`; the table is 16 INT8 entries in PBUF row
+  `p_addr + 3` (entry e at bits `[8e +: 8]`), so the parameter set has 4 rows.
 
 **GEMM** — `CONV` with `a_stride_x = 1`, `m_y = 1` (the decoder forces them): M = `m_x`
 consecutive ABUF rows.

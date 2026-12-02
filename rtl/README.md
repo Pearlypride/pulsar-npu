@@ -6,6 +6,7 @@
 | `pe/`     | processing element (INT8×INT8 MAC, INT32 accumulate)             | 1     |
 | `array/`  | N×N weight-stationary systolic array, input skew / output de-skew | 2    |
 | `post/`   | post-processing: bias, requantization, ReLU / LUT activation | 3    |
+| `wdec/`   | weight decoder for packed weight formats (`W_PACK = 1`): bit gearbox, sign-extend + shift / codebook lookup; fixed latency ([ADR-0024](../docs/decisions/0024-sub-8-bit-weight-formats.md)) | 9 |
 | `dma/`    | DMA engine, DMA queue executor, AXI read arbiter                 | 3     |
 | `ctrl/`   | fetch/dispatch, compute engine (array + ACC + post-proc), semaphores, AXI4-Lite CSRs | 3 |
 | `top/`    | `pulsar_top` (scratchpads are instantiated here)                 | 3     |

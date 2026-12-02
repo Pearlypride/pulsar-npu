@@ -143,6 +143,11 @@ h2 .muted { font: 400 13px var(--sans); }
 button.chip { cursor: pointer; }
 @keyframes pulse { 50% { opacity: .35; } }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.wf-strip { display: inline-flex; flex-wrap: wrap; gap: 2px; max-width: 420px; }
+.wf-cell { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 3px; font: 600 10px/1 var(--mono, monospace); color: var(--text); border: 1px solid var(--ring); }
+.wf-bar { display: inline-block; width: 90px; height: 8px; border-radius: 4px; background: var(--ring); vertical-align: middle; overflow: hidden; }
+.wf-bar i { display: block; height: 100%; background: var(--s1); border-radius: 4px; }
+table.wf { min-width: 760px; } table.wf td { white-space: nowrap; } table.wf td:last-child { white-space: normal; min-width: 200px; }
 th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; }
 th { color: var(--muted); font-weight: 600; font-size: 11.5px; text-transform: uppercase; letter-spacing: .6px; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -339,6 +344,11 @@ body.present.pm-bench #b-scope { height: calc(100% - 30px) !important; }
   <section>
     <h2><span data-i18n="lab.metrics.title">Метрики PULSAR</span> <span class="muted eng" data-i18n="lab.metrics.sub">benchmarks/results, история по коммитам</span></h2>
     <div class="grid" id="metrics"></div>
+  </section>
+
+  <section>
+    <h2><span data-i18n="lab.wfmt.title">Форматы весов</span> <span class="ii" tabindex="0" data-i18n-tip="lab.wfmt.tip" data-tip="Веса короче 8 бит: упакованы в памяти, перед массивом их распаковывает блок с фиксированной задержкой 2 такта. Активации остаются INT8.">i</span></h2>
+    <div id="wfmt"></div>
   </section>
 
   <section class="two">
@@ -762,6 +772,43 @@ function renderMetrics() {
   }
 }
 
+// Weight formats (stage 9, ADR-0024): one card per model, one row per format; the strip
+// shows the bits of every layer (the digit is the bit width, the tooltip names the layer).
+const WF_ALPHA = {8: 1, 4: 0.62, 3: 0.44, 2: 0.28};
+function wfLabel(f) {
+  let m = /^AUTO \(weights <= (\d+) % of INT8\)$/.exec(f);
+  if (m) return t("lab.wfmt.auto_bytes", {p: m[1]});
+  m = /^AUTO \(accuracy loss <= ([\d.]+) pp\)$/.exec(f);
+  if (m) return t("lab.wfmt.auto_drop", {p: fmt(+m[1], 1)});
+  return f === "TERN" ? t("lab.wfmt.tern") : f.startsWith("CB") ? t("lab.wfmt.cb", {b: f.slice(2)}) : f;
+}
+function wfStrip(layers) {
+  return `<span class="wf-strip">${layers.map(([n, f, b]) =>
+    `<span class="wf-cell" title="${esc(n.replace(/^\/|\/(Conv|Gemm)$/g, ""))}: ${esc(f)}" style="background:color-mix(in srgb, var(--s1) ${Math.round(100 * (WF_ALPHA[b] || 1))}%, transparent)">${b}</span>`).join("")}</span>`;
+}
+function renderWfmt() {
+  const W = S.wfmt || {}, el = $("wfmt");
+  if (!el) return;
+  if (!(W.models || []).length) { el.innerHTML = `<div class="card"><div class="sub">${t("lab.wfmt.none")}</div></div>`; return; }
+  const pct = (v) => fmt(100 * v, 2) + " %";
+  el.innerHTML = `<div class="grid" style="grid-template-columns:1fr">${W.models.map((m) => {
+    const b8 = m.rows[0].bytes, c8 = m.rows[0].cycles, acc = m.rows[0].accuracy != null;
+    return `<div class="card"><h3>${esc(m.name)} ${W.quick ? chip("warn", "●", t("lab.wfmt.quick")) : ""}</h3>
+      <div class="sub" style="margin-bottom:8px">${t(acc ? "lab.wfmt.note_acc" : "lab.wfmt.note_agree", {n: fmt(m.test_images), c: fmt(m.calibration_images)})}</div>
+      <div style="overflow-x:auto"><table class="wf"><tr><th>${t("lab.wfmt.col_fmt")}</th><th class="num">${t(acc ? "lab.wfmt.col_acc" : "lab.wfmt.col_agree")}</th>
+        <th>${t("lab.wfmt.col_bytes")}</th><th class="num">${t("lab.wfmt.col_cycles")}</th><th>${t("lab.wfmt.col_layers")}</th></tr>${
+      m.rows.map((r) => `<tr><td>${r.auto ? "<b>" + esc(wfLabel(r.format)) + "</b>" : esc(wfLabel(r.format))}</td>
+        <td class="num">${pct(acc ? r.accuracy : r.agree)}</td>
+        <td><span class="wf-bar"><i style="width:${Math.max(2, Math.round(100 * r.bytes / b8))}%"></i></span> <span class="num">${fmt(r.bytes)}</span> <span class="sub">${fmt(100 * r.bytes / b8, 1)} %</span></td>
+        <td class="num">${fmt(r.cycles)} <span class="sub">${(r.cycles >= c8 ? "+" : "−") + fmt(Math.abs(100 * (r.cycles / c8 - 1)), 2)} %</span></td>
+        <td>${wfStrip(r.layers)}</td></tr>`).join("")}</table></div>
+      <div class="sub" style="margin-top:8px">${t("lab.wfmt.legend")}${m.no_decoder?.cycles ? " " + t("lab.wfmt.no_decoder", {c: fmt(m.no_decoder.cycles), d: fmt(c8 - m.no_decoder.cycles)}) : ""}</div></div>`;
+  }).join("")}${(W.synth || []).length ? `<div class="card"><h3>${t("lab.wfmt.synth")}</h3>
+      <table><tr><th class="num">N</th><th>${t("lab.wfmt.decoder")}</th><th class="num">LUT</th><th class="num">FF</th><th class="num">DSP</th></tr>${
+      W.synth.map((r) => `<tr><td class="num">${r.N}</td><td>${r.W_PACK ? t("lab.wfmt.yes") : t("lab.wfmt.no")}</td><td class="num">${fmt(r.LUT)}</td><td class="num">${fmt(r.FF)}</td><td class="num">${fmt(r.DSP)}</td></tr>`).join("")}</table>
+      <div class="sub" style="margin-top:8px">${t("lab.wfmt.synth_note")}</div></div>` : ""}</div>`;
+}
+
 const TOOLICON = {Bash: "⌘", Edit: "✎", Write: "✎", Read: "◎", Agent: "◆", WebSearch: "⌕", WebFetch: "⌕", Skill: "★"};
 const toolName = (tool) => { const m = /^mcp__(?:Claude_)?([^_]+(?:_[^_]+)*?)__(.+)$/.exec(tool || ""); return m ? `${m[1]}·${m[2].replace(/_tool$/, "")}` : tool; };
 // 24-hour log stamps in both languages ("10:19:29 PM" does not fit the feed's time column)
@@ -817,7 +864,7 @@ function renderOpenlane() {
 const dur_ = (s) => dur(s);
 const R = {machine: renderTiles, jobs: () => { renderTiles(); renderJobs(); }, pipelines: renderJobs, logs: renderLogs,
   builds: renderBuilds, tests: () => { renderTests(); renderTiles(); }, model_vs_rtl: () => { renderTests(); renderTiles(); },
-  ci: () => { renderTests(); renderTiles(); }, metrics: renderMetrics, actions: renderFeed, timeline: renderTimeline, showcase: () => {},
+  ci: () => { renderTests(); renderTiles(); }, metrics: renderMetrics, wfmt: renderWfmt, actions: renderFeed, timeline: renderTimeline, showcase: () => {},
   evolution: () => window.__chipEvolution && window.__chipEvolution(S.evolution),
   openlane: renderOpenlane, cloud: () => { renderTiles(); renderJobs(); },
   live: () => window.__chipLive && window.__chipLive(S.live),

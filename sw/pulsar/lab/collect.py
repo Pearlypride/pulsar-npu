@@ -324,6 +324,10 @@ class Collector:
          lambda d: d["bound_fast"]),
         ("mnist_spread", "MNIST latency spread, 1000 RTL runs", "%", "mnist_latency.json",
          lambda d: d["spread_pct"]),
+        ("wfmt_mnist_int4_acc", "MNIST accuracy, INT4 weights", "%", "wfmt.json",
+         lambda d: 100 * next(r for r in d["mnist"]["rows"] if r["format"] == "INT4")["accuracy"]),
+        ("wfmt_resnet_int4_bytes", "ResNet-18 weights, INT4", "bytes", "wfmt.json",
+         lambda d: next(r for r in d["resnet18"]["rows"] if r["format"] == "INT4")["weight_bytes"]),
         ("resnet_cycles", "ResNet-18 cycles, N=16", "cycles", "resnet18.json",
          lambda d: d["total_cycles"]),
         ("mnist_energy", "MNIST energy (optimistic estimate)", "µJ", "efficiency.json",
@@ -539,6 +543,42 @@ class Collector:
         from .openlane import snapshot
         return snapshot(self.root)
 
+    # -------------------------------------------------------------- weight formats (stage 9)
+    WFMT_BITS = {"INT8": 8, "INT4": 4, "CB4": 4, "INT3": 3, "CB3": 3, "INT2": 2, "CB2": 2,
+                 "TERN": 2}
+
+    def wfmt(self) -> dict:
+        """benchmarks/results/wfmt.json (benchmarks/wfmt_eval.py, ADR-0024) for the Lab:
+        per model one row per weight format with the bits of every layer."""
+        p = self.root / "benchmarks" / "results" / "wfmt.json"
+        if not p.exists():
+            return {}
+        return self._cached("wfmt", p.stat().st_mtime, lambda: self._wfmt(p))
+
+    def _wfmt(self, p: Path) -> dict:
+        try:
+            d = json.loads(_read(p))
+        except ValueError:
+            return {}
+        models = []
+        for key in ("mnist", "resnet18"):
+            res = d.get(key)
+            if not res:
+                continue
+            names = next(iter(res.get("configs", {}).values()), {}).get("layers", {})
+            rows = []
+            for r in res["rows"]:
+                fm = r.get("layers") or {n: r["format"] for n in names}
+                rows.append({"format": r["format"], "accuracy": r.get("accuracy"),
+                             "agree": r["agree_int8"], "nmse": r["nmse"],
+                             "bytes": r["weight_bytes"], "cycles": r["cycles"],
+                             "bound": r.get("bound_cycles"), "auto": r.get("layers") is not None,
+                             "layers": [[n, f, self.WFMT_BITS.get(f, 8)] for n, f in fm.items()]})
+            models.append({"key": key, "name": res["model"], "test_images": res["test_images"],
+                           "calibration_images": res["calibration_images"], "rows": rows,
+                           "no_decoder": res.get("int8_no_decoder", {})})
+        return {"quick": bool(d.get("quick")), "models": models, "synth": d.get("synth") or []}
+
     def snapshot(self) -> dict:
         self.jobs_cache = self.jobs()
         return {"time": time.time(), "root": str(self.root), "machine": self.machine(),
@@ -546,4 +586,5 @@ class Collector:
                 "builds": self.builds(), "tests": self.tests(), "model_vs_rtl": self.model_vs_rtl(),
                 "ci": self.ci(), "metrics": self.metrics(), "actions": self.actions(),
                 "timeline": self.timeline(), "evolution": self.evolution(), "openlane": self.openlane(),
-                "cloud": self.cloud(), "live": self.live(), "showcase": self.showcase()}
+                "cloud": self.cloud(), "live": self.live(), "showcase": self.showcase(),
+                "wfmt": self.wfmt()}

@@ -166,3 +166,24 @@ def test_collector_cloud(tmp_path):
     jobs = {j["id"]: j for j in c["jobs"]}
     assert jobs["b"]["running"] and not jobs["a"]["running"] and jobs["a"]["rc"] == 0
     assert "build/cloud/jobs/b.log" in [str(p.relative_to(tmp_path)) for p in Collector(tmp_path).log_files()]
+
+
+def test_collector_wfmt(tmp_path):
+    """Weight-format section (stage 9): rows and the bits of every layer from wfmt.json."""
+    import json
+    assert Collector(tmp_path).wfmt() == {}
+    res = tmp_path / "benchmarks" / "results"
+    res.mkdir(parents=True)
+    row = lambda f, layers=None, **kw: {"format": f, "weight_bytes": 100, "agree_int8": 1.0,  # noqa: E731
+                                        "nmse": 0.0, "cycles": 10, "layers": layers, **kw}
+    (res / "wfmt.json").write_text(json.dumps({"quick": True, "synth": [{"N": 16, "W_PACK": 1}], "mnist": {
+        "model": "MNIST-CNN", "test_images": 5, "calibration_images": 2,
+        "rows": [row("INT8", accuracy=0.9), row("INT4", accuracy=0.8),
+                 row("AUTO (weights <= 30 % of INT8)", {"a": "CB3", "b": "TERN"}, accuracy=0.7)],
+        "int8_no_decoder": {"cycles": 9}, "configs": {"x": {"layers": {"a": "CB3", "b": "TERN"}}}}}))
+    w = Collector(tmp_path).wfmt()
+    m = w["models"][0]
+    assert w["quick"] and w["synth"] and m["name"] == "MNIST-CNN" and len(m["rows"]) == 3
+    assert m["rows"][1]["layers"] == [["a", "INT4", 4], ["b", "INT4", 4]] and not m["rows"][1]["auto"]
+    assert m["rows"][2]["layers"] == [["a", "CB3", 3], ["b", "TERN", 2]] and m["rows"][2]["auto"]
+    assert m["no_decoder"]["cycles"] == 9

@@ -4,6 +4,7 @@
 |---|---|---|
 | Architecture | [architecture.md](architecture.md) | [architecture.ru.md](architecture.ru.md) |
 | ISA v1 | [isa.md](isa.md) | [isa.ru.md](isa.ru.md) |
+| Weight formats below 8 bits (stage 9) | [weight-formats.md](weight-formats.md) | [weight-formats.ru.md](weight-formats.ru.md) |
 | Compiler | [compiler.md](compiler.md) | [compiler.ru.md](compiler.ru.md) |
 | Architecture decision records | [decisions/](decisions/) | same files (bilingual) |
 
