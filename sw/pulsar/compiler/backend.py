@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from .. import wfmt
 from ..config import PulsarConfig
 from ..golden.postproc import FUNC_NONE, FUNC_RELU, quantize_multiplier
 from ..isa.encoding import Buf, Conv, End, Load, Pool, Program, Queue, Store, Sync, encode
@@ -94,6 +95,10 @@ class LayerPlan:
     srcs: list = field(default_factory=list)   # input TensorBufs (Add: two)
     kind: str = "conv"                # "conv" | "pool" | "add"
     deps: tuple = ()                  # indices of the layers producing the inputs
+    w_fmt: int = 0                    # weight format of the layer's tiles (ADR-0024)
+    trows: int = 0                    # WBUF rows per weight tile (N for INT8)
+    prow: int = 3                     # parameter rows per output block (4 with a codebook)
+    w_bytes: int = 0                  # packed weights + codebooks in DRAM / WBUF, bytes
 
     def offset(self, k: int = 0) -> int:
         """Rows/columns to skip in source k: its pad minus the pad this layer uses."""
@@ -180,7 +185,6 @@ class WsConvBackend:
         self.a_half = cfg.abuf_rows // 2
         self.o_half = cfg.acc_rows // 2
         self.p_half = cfg.pbuf_rows // 2
-        self.w_half_tiles = self.w_half // n
 
     # ---------------------------------------------------------------- planning
     def plan(self, layer, srcs: list[TensorBuf], yout: TensorBuf, deps: tuple = ()) -> LayerPlan:
@@ -213,19 +217,30 @@ class WsConvBackend:
         tiw = srcs[0].wp if tw == ow else (tw - 1) * s + kw     # ABUF row stride of a tile
         tiles = [(oy0, min(th, oh - oy0), ox0, min(tw, ow - ox0))
                  for oy0 in range(0, oh, th) for ox0 in range(0, ow, tw)]
+        w_fmt, trows, prow = 0, n, 3
         if kind != "conv":                    # constants: one parameter set (+ 2 tiles)
             whole, chunks = True, [[(0, 1)] for _ in range(cbo)]
         else:
+            wq = layer.wq
+            if wq is not None:
+                if not self.cfg.w_pack:
+                    raise NotImplementedError(f"{layer.name}: packed weights "
+                                              f"({wq.label}) need a W_PACK configuration")
+                assert wq.n == n, f"{layer.name}: weights quantized for N = {wq.n}"
+                w_fmt = int(wq.fmt)
+            trows = wfmt.tile_rows(n, w_fmt)
+            prow = 4 if wfmt.is_codebook(w_fmt) else 3
             per_pb = kh * kw * cbi
-            whole = cbo * per_pb <= self.w_half_tiles and 3 * cbo <= self.p_half
+            step = self.w_half // trows                       # tiles per W item
+            whole = cbo * per_pb <= step and prow * cbo <= self.p_half
             if whole:
                 chunks = [[(pb * per_pb, per_pb)] for pb in range(cbo)]
             else:
-                step = self.w_half_tiles
                 chunks = [[(pb * per_pb + k, min(step, per_pb - k)) for k in range(0, per_pb, step)]
                           for pb in range(cbo)]
         return LayerPlan(layer, srcs[0], yout, cbi, cbo, th, tih, tiles, chunks, whole, tiw=tiw,
-                         full_width=tw == ow, srcs=list(srcs), kind=kind, deps=tuple(deps))
+                         full_width=tw == ow, srcs=list(srcs), kind=kind, deps=tuple(deps),
+                         w_fmt=w_fmt, trows=trows, prow=prow)
 
     # ---------------------------------------------------------------- data
     def _params_set(self, bias, scale, zp, func, lanes: int):
@@ -258,13 +273,29 @@ class WsConvBackend:
             img.put(p.p_addr, self._params_set(bias, scale, L.y.zero_point, _FUNCS[L.func], 1))
             L.meta["add"] = (ma, mb, scale)
             return
-        wpad = np.zeros((L.kh, L.kw, p.cbi * n, p.cbo * n), np.int64)
-        wpad[:, :, :L.x.c, :L.y.c] = L.w
-        w_rows = np.concatenate([wpad[ky, kx, cb * n:(cb + 1) * n, pb * n:(pb + 1) * n]
-                                 for pb in range(p.cbo) for ky in range(L.kh)
-                                 for kx in range(L.kw) for cb in range(p.cbi)])
+        if L.wq is None:
+            wpad = np.zeros((L.kh, L.kw, p.cbi * n, p.cbo * n), np.int64)
+            wpad[:, :, :L.x.c, :L.y.c] = L.w
+        else:
+            wpad = L.wq.codes
+        order = [(pb, ky, kx, cb) for pb in range(p.cbo) for ky in range(L.kh)
+                 for kx in range(L.kw) for cb in range(p.cbi)]
+        w_rows = np.concatenate([
+            wfmt.pack_tile(wpad[ky, kx, cb * n:(cb + 1) * n, pb * n:(pb + 1) * n], p.w_fmt)
+            for pb, ky, kx, cb in order])
+        if L.wq is not None:                  # the packed tiles decode to the IR's weights
+            tb = L.wq.tables
+            for i, (pb, ky, kx, cb) in enumerate(order):
+                eff = wfmt.decode_tile(w_rows[i * p.trows:(i + 1) * p.trows], n, p.w_fmt,
+                                       int(L.wq.shifts[pb, ky, kx, cb]),
+                                       None if tb is None else tb[pb])
+                ref = np.zeros((n, n), np.int64)
+                blk = np.asarray(L.w)[ky, kx, cb * n:(cb + 1) * n, pb * n:(pb + 1) * n]
+                ref[:blk.shape[0], :blk.shape[1]] = blk
+                assert np.array_equal(eff, ref), f"{L.name}: packed tile != effective weights"
         p.w_addr = img.alloc(len(w_rows) * bb)
         img.put(p.w_addr, _rows_to_beats(w_rows, bb))
+        p.w_bytes = len(w_rows) * n + (wfmt.CB_ENTRIES * p.cbo if p.prow == 4 else 0)
         # bias folds the input zero point (ADR-0007); padded channels get neutral params.
         bias = np.asarray(L.bias, np.int64) - L.x.zero_point * np.asarray(L.w, np.int64).sum(axis=(0, 1, 2))
         qm = [quantize_multiplier(float(sc)) for sc in L.requant_scale]
@@ -276,10 +307,13 @@ class WsConvBackend:
         s_ = np.full(co, 24)
         s_[:L.y.c] = [sh for _, sh in qm]
         fn = _FUNCS[L.func]
-        p_bytes = np.concatenate([_params_rows(self.cfg, b_[pb * n:(pb + 1) * n],
-                                               m_[pb * n:(pb + 1) * n], s_[pb * n:(pb + 1) * n],
-                                               np.full(n, L.y.zero_point), fn)
-                                  for pb in range(p.cbo)])
+        p_bytes = np.concatenate([
+            np.concatenate([_params_rows(self.cfg, b_[pb * n:(pb + 1) * n],
+                                         m_[pb * n:(pb + 1) * n], s_[pb * n:(pb + 1) * n],
+                                         np.full(n, L.y.zero_point), fn)]
+                           + ([wfmt.table_row(L.wq.tables[pb], n).astype("<u4").view(np.uint8)]
+                              if p.prow == 4 else []))
+            for pb in range(p.cbo)])
         p.p_addr = img.alloc(len(p_bytes))
         img.put(p.p_addr, p_bytes)
         L.meta["mult_shift"] = qm
@@ -369,16 +403,18 @@ class WsConvBackend:
                 prog.append(Load(Buf.P, slot * self.p_half, p.p_addr, seg_rows=3))
             elif p.whole:
                 tiles = p.cbo * p.layer.kh * p.layer.kw * p.cbi
-                prog.append(Load(Buf.W, slot * self.w_half, p.w_addr, seg_rows=tiles * n))
+                prog.append(Load(Buf.W, slot * self.w_half, p.w_addr,
+                                 seg_rows=tiles * p.trows))
                 prog.append(Load(Buf.P, slot * self.p_half, p.p_addr,
-                                 seg_rows=3 * p.cbo))
+                                 seg_rows=p.prow * p.cbo))
             else:
                 _, t, pb, c = key
                 first, cnt = p.chunks[pb][c]
-                prog.append(Load(Buf.W, slot * self.w_half, p.w_addr + first * n * bb,
-                                 seg_rows=cnt * n))
+                prog.append(Load(Buf.W, slot * self.w_half, p.w_addr + first * p.trows * bb,
+                                 seg_rows=cnt * p.trows))
                 prog.append(Load(Buf.P, slot * self.p_half,
-                                 p.p_addr + 3 * pb * cfg.p_row_beats * bb, seg_rows=3))
+                                 p.p_addr + p.prow * pb * cfg.p_row_beats * bb,
+                                 seg_rows=p.prow))
             prog.append(Sync(Queue.DMA, signal=True, chan=CH_W))
             produced["W"].add(key)
 
@@ -444,7 +480,7 @@ class WsConvBackend:
             oy0, th, ox0, tw = p.tiles[u["t"]]
             w_slot = (rings["W"][u["W"]] % 2) * self.w_half
             p_slot = (rings["W"][u["W"]] % 2) * self.p_half + \
-                (3 * u["pb"] if p.whole and p.kind == "conv" else 0)
+                (p.prow * u["pb"] if p.whole and p.kind == "conv" else 0)
             a_slot = (rings["A"][u["A"]] % 2) * self.a_half
             o_slot = (o_idx % 2) * self.o_half
             nchunks = len(p.chunks[u["pb"]])
@@ -459,7 +495,9 @@ class WsConvBackend:
                     ky, rem = divmod(kk, L.kw * p.cbi)
                     kx, cb = divmod(rem, p.cbi)
                     prog.append(Conv(
-                        w_addr=w_slot + (j - item_first) * n,
+                        w_fmt=p.w_fmt,
+                        w_shift=(0 if L.wq is None else int(L.wq.shifts[u["pb"], ky, kx, cb])),
+                        w_addr=w_slot + (j - item_first) * p.trows,
                         a_base=a_slot + cb * p.tih * p.tiw + ky * cols + kx + o,
                         a_stride_x=L.stride, a_stride_y=L.stride * cols,
                         m_x=tw, m_y=th, acc_addr=o_slot,
@@ -506,7 +544,8 @@ class WsConvBackend:
         return CompiledModel(cfg, net, prog, img, plans, tensors[net.input.name],
                              tensors[net.output.name], prog_addr,
                              {"macs": macs, "macs_issued": issued, "insns": len(prog),
-                              "tensors": tensors})
+                              "tensors": tensors,
+                              "weight_bytes": sum(p.w_bytes for p in convs)})
 
 
 def compile_network(net: Network, cfg: PulsarConfig, dram_size: int = 1 << 24,

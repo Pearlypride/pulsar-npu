@@ -14,6 +14,9 @@ pe/pulsar_pe.sv
 array/pulsar_systolic_array.sv
 post/pulsar_lut_lane.sv
 post/pulsar_postproc.sv
+wdec/pulsar_wunpack.sv
+wdec/pulsar_wcodebook.sv
+wdec/pulsar_wdec.sv
 dma/pulsar_dma.sv
 dma/pulsar_axi_rd_arb.sv
 dma/pulsar_dma_queue.sv

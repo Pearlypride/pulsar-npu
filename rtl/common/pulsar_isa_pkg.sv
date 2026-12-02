@@ -54,6 +54,11 @@ package pulsar_isa_pkg;
   localparam int unsigned FKxLsb = 122;  // 3 (k_x - 1)
   localparam int unsigned FKyLsb = 125;  // 3 (k_y - 1)
 
+  // GEMM / CONV weight format (ADR-0024, W_PACK builds; zero = INT8): the same bits as
+  // the POOL kernel size.
+  localparam int unsigned FWFmtLsb = 122;  // 3: 0 INT8, 1 INT4, 2 INT3, 3 INT2, 4..6 codebook
+  localparam int unsigned FWShiftLsb = 125;  // 3: left shift of the integer formats
+
   // SYNC
   localparam int unsigned FQueueBit = 4;  // 0: DMA queue, 1: compute queue
   localparam int unsigned FWaitBit = 5;

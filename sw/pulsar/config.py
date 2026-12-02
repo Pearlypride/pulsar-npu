@@ -27,6 +27,7 @@ class PulsarConfig:
     rq_lanes: int = 0        # requantization lanes; 0 = N (one per channel), else shared
                              # time-multiplexed unit with rq_lanes lanes (ADR-0013)
     act_lut: bool = True     # activation table (FUNC_LUT) present in post-processing
+    w_pack: bool = False     # packed weight formats + weight decoder (ADR-0024, RTL W_PACK)
 
     def __post_init__(self) -> None:
         if self.axi_w & (self.axi_w - 1) or self.axi_w < self.n * IN_W:
@@ -35,6 +36,8 @@ class PulsarConfig:
             raise ValueError("N*32 must be a multiple of axi_w (parameter rows)")
         if 256 % (self.axi_w // 8):
             raise ValueError("axi_w/8 must divide 256 (activation LUT rows)")
+        if self.w_pack and self.n < 4:
+            raise ValueError("w_pack needs N >= 4 (codebook row of 128 bits)")
         if self.rq_lanes and (self.rq_lanes >= self.n or self.n % self.rq_lanes):
             raise ValueError("rq_lanes must be 0 or a proper divisor of N")
 
@@ -56,4 +59,10 @@ class PulsarConfig:
                 "ABUF_ROWS": self.abuf_rows, "ACC_ROWS": self.acc_rows,
                 "PBUF_ROWS": self.pbuf_rows, "DMA_MAX_OUT": self.dma_outstanding,
                 "RQ_LANES": self.rq_lanes or self.n,
-                **({} if self.act_lut else {"ACT_LUT": 0})}
+                **({} if self.act_lut else {"ACT_LUT": 0}),
+                **({"W_PACK": 1} if self.w_pack else {})}
+
+    @property
+    def wdec_latency(self) -> int:
+        """Cycles the weight decoder adds to the weight path (0 without it)."""
+        return 2 if self.w_pack else 0

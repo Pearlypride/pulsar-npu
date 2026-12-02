@@ -29,6 +29,10 @@ pulsar_compute.as_y_q  set 0 on take; as_last/step gated by as_busy_q (reset)
 pulsar_compute.beat_q  set 1 at burst_start; read only in F_BURST (reachable only via burst_start), front_q reset
 pulsar_compute.g_pool[*].r  =pl_red_q: updated only when pl_rd_q(reset); 1st tap of every pixel (pl_first_q) overwrites
 pulsar_compute.g_shared.e_addr_q  loaded on start, same edge e_busy_q(reset)<=1; pp_in_valid=e_busy_q gates it
+pulsar_compute.g_wdec.fmt_q  loaded at burst_start; read only in the later beats of that burst (F_BURST, front_q reset)
+pulsar_compute.g_wdec.pos_q  written on every beat (burst_start writes b); read only in F_BURST after burst_start
+pulsar_compute.g_wdec.sh_q  loaded at burst_start; read only in the later beats of that burst (F_BURST, front_q reset)
+pulsar_compute.g_wdec.wbase_q  loaded at burst_start; read only in the later beats of that burst (F_BURST, front_q reset)
 pulsar_compute.pl_first_q  free-running pipe of pl_j/pl_i; consumed only when pl_rd_q (reset) set at the same edge
 pulsar_compute.pl_i_q  cleared in F_DRAIN before F_POOL_RUN; used only via pl_iss (front_q==F_POOL_RUN, reset)
 pulsar_compute.pl_j_q  cleared in F_DRAIN before F_POOL_RUN; used only via pl_iss (front_q reset)
@@ -130,3 +134,14 @@ pulsar_uart_rx.cnt_q  loaded on start-bit detect; used only while busy_q (reset)
 pulsar_uart_rx.data_o  =sh_q; all 8 bits shifted in each frame before valid_q (reset) pulses
 pulsar_uart_tx.bit_q  set 0 on accept with busy_q(reset)<=1; used only while busy_q
 pulsar_uart_tx.cnt_q  loaded on accept with busy_q<=1; used only while busy_q (reset)
+pulsar_wcodebook.table_q  written in F_CB1 before the burst of every codebook tile; selected only for beats of that tile (cb_i)
+pulsar_wcodebook.w_o  =w_q: written when valid_q[1]; the array takes weights only with w_valid_o (valid_q[2], reset) set at the same edge
+pulsar_wdec.bsel_q  loaded on iss_i, same edge valid_q[0](reset)<=1; used only by the stage valid_q[0] enables
+pulsar_wdec.bsel_qq  loaded when valid_q[0], same edge valid_q[1](reset)<=1; used only by the stage valid_q[1] enables
+pulsar_wdec.cb_q  loaded on iss_i; copied to cb_qq only when valid_q[0] (reset)
+pulsar_wdec.cb_qq  loaded when valid_q[0]; used only by the stage valid_q[1] (reset) enables
+pulsar_wdec.osel_q  loaded on iss_i, same edge valid_q[0](reset)<=1; used only by the stage valid_q[0] enables
+pulsar_wdec.shift_q  loaded on iss_i; copied to shift_qq only when valid_q[0] (reset)
+pulsar_wdec.shift_qq  loaded when valid_q[0]; used only by the stage valid_q[1] (reset) enables
+pulsar_wunpack.code_o  =code_q: written when en_i (valid_q[0]); read by the next stage only when valid_q[1] (reset), set at the same edge
+pulsar_wunpack.prev_q  written on every beat; read only by a beat that straddles two rows, never the first beat of a tile (osel[3]=1 there)

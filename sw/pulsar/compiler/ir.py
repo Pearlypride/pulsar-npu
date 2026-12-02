@@ -8,7 +8,7 @@ tensors (a DAG: a tensor may feed several layers, e.g. residual connections). La
 :class:`ConvLayer` (a fully-connected layer is a convolution whose kernel covers the
 whole input), :class:`PoolLayer` (max / average pooling) and :class:`AddLayer`
 (element-wise sum of two tensors, ADR-0017). Tensor formats are explicit so
-that later backends can add INT4 weights with group scales, GEMV dataflow for
+that later backends can add GEMV dataflow for
 batch-1 transformer layers and DDR-resident state (KV cache) without changing the
 frontend (see docs/compiler.md).
 """
@@ -23,7 +23,7 @@ import numpy as np
 class DType(Enum):
     INT8 = "int8"
     INT32 = "int32"
-    INT4 = "int4"   # reserved for PULSAR v2 (weights with group-wise scales)
+    INT4 = "int4"   # historical marker; packed weight formats are ConvLayer.wq (ADR-0024)
 
 
 @dataclass
@@ -66,6 +66,8 @@ class ConvLayer:
     func: str = "none"          # "none" | "relu"
     weight_dtype: DType = DType.INT8
     meta: dict = field(default_factory=dict)
+    wq: object = None           # pulsar.wfmt.quant.WeightQuant: packed weights (ADR-0024);
+                                # w then holds the effective INT8 weights the decoder produces
 
     @property
     def kh(self) -> int:
@@ -90,7 +92,10 @@ class ConvLayer:
         oh = (self.x.h + 2 * self.pad - kh) // self.stride + 1
         ow = (self.x.w + 2 * self.pad - kw) // self.stride + 1
         assert (oh, ow) == (self.y.h, self.y.w), f"{self.name}: output shape mismatch"
-        assert np.abs(self.w).max() <= 127 and len(self.bias) == co
+        # INT8 weights are symmetric (ONNX); decoded packed weights may also be -128.
+        w = np.asarray(self.w)
+        assert w.max() <= 127 and w.min() >= (-128 if self.wq is not None else -127)
+        assert len(self.bias) == co
 
 
 @dataclass

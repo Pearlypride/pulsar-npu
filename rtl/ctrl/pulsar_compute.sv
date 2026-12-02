@@ -26,6 +26,13 @@
 // timing shifted by one cycle. An accumulate read of an ACC row always comes >= N >= 2
 // cycles after the previous write of that row (same rows are revisited one tile period
 // later), so there is no read-after-write hazard (ADR-0009).
+//
+// W_PACK = 1 (ADR-0024): weight tiles may be packed (INT4 / INT3 / INT2 or codebook
+// indices, ISA fields w_fmt / w_shift). The burst reads the packed rows through
+// pulsar_wdec, which adds a fixed 2 cycles to the weight path for every tile (INT8
+// included); the A-seq waits those 2 cycles longer for the burst to land. A codebook
+// tile first loads its table from PBUF row p_addr + 3 (F_CB0 / F_CB1, 2 cycles).
+// W_PACK = 0: no decoder, timing and behaviour of the INT8-only design.
 
 module pulsar_compute #(
     parameter int unsigned N = 16,
@@ -38,6 +45,7 @@ module pulsar_compute #(
     parameter int unsigned DSP_CHAIN = 0,  // DSP cascade chain limit (array, ADR-0015)
     parameter bit USE_DSP = 1'b0,  // PE multiply-add forced into DSP slices (Vivado)
     parameter bit ACT_LUT = 1'b1,  // activation table present (FUNC_LUT)
+    parameter bit W_PACK = 1'b0,  // packed weight formats + decoder (ADR-0024); needs N >= 4
     localparam int unsigned WbAw = $clog2(WBUF_ROWS),
     localparam int unsigned AbAw = $clog2(ABUF_ROWS),
     localparam int unsigned AccAw = $clog2(ACC_ROWS),
@@ -93,13 +101,14 @@ module pulsar_compute #(
   logic [1:0] f_chan;
   logic [15:0] f_w, f_abase, f_sx, f_sy, f_accaddr;
   logic [11:0] f_mx, f_my, f_paddr;
-  logic [2:0] f_kx, f_ky;  // POOL kernel size - 1
-  logic is_mm, is_pool;
+  logic [2:0] f_kx, f_ky;  // POOL kernel size - 1; GEMM / CONV: w_fmt, w_shift
+  logic is_mm, is_pool, is_cb;
   /* verilator lint_on UNUSEDSIGNAL */
 
   assign op = q_insn_i[3:0];
   assign is_mm = op == pulsar_isa_pkg::OpGemm || op == pulsar_isa_pkg::OpConv;
   assign is_pool = op == pulsar_isa_pkg::OpPool;
+  assign is_cb = W_PACK && is_mm && f_kx[2];  // codebook formats: w_fmt >= 4
   assign f_kx = q_insn_i[pulsar_isa_pkg::FKxLsb+:3];
   assign f_ky = q_insn_i[pulsar_isa_pkg::FKyLsb+:3];
   assign f_acc = q_insn_i[pulsar_isa_pkg::FAccBit];
@@ -127,7 +136,9 @@ module pulsar_compute #(
     F_BURST_WAIT,
     F_BURST,
     F_ACT_RUN,
-    F_POOL_RUN
+    F_POOL_RUN,
+    F_CB0,
+    F_CB1
   } front_e;
 
   front_e front_q, prm_next_q;
@@ -135,6 +146,10 @@ module pulsar_compute #(
   logic [$clog2(N)-1:0] beat_q;
   logic [WbAw-1:0] wptr_q;
   logic [23:0] act_i_q, act_m, act_m_q;  // act_m_q: registered ACT row count (timing)
+
+  // Burst landed in the array's shadow registers (W_PACK: 2 cycles after its last beat
+  // was issued; else with the last beat).
+  logic land;
 
   // Slot between W-seq and A-seq.
   logic slot_valid_q, slot_bdone_q, slot_acc_q, slot_act_q;
@@ -188,7 +203,7 @@ module pulsar_compute #(
             end else if (op == pulsar_isa_pkg::OpAct || is_pool) begin
               front_q <= F_DRAIN;
             end else if (is_mm) begin
-              front_q <= f_act ? F_ACT_WAIT : F_BURST_WAIT;
+              front_q <= f_act ? F_ACT_WAIT : is_cb ? F_CB0 : F_BURST_WAIT;
             end
           end
         end
@@ -199,7 +214,7 @@ module pulsar_compute #(
         F_ACT_WAIT: begin
           if (!act_busy) begin
             prm_k_q    <= 2'd0;
-            prm_next_q <= F_BURST_WAIT;
+            prm_next_q <= is_cb ? F_CB0 : F_BURST_WAIT;
             front_q    <= F_PRM;
           end
         end
@@ -233,6 +248,8 @@ module pulsar_compute #(
           if (act_i_q == act_m_q - 24'd1) front_q <= F_IDLE;
         end
         F_POOL_RUN: if (pl_last_all) front_q <= F_IDLE;
+        F_CB0: front_q <= F_CB1;
+        F_CB1: front_q <= F_BURST_WAIT;
         default: front_q <= F_IDLE;
       endcase
     end
@@ -298,15 +315,96 @@ module pulsar_compute #(
   assign chan_o = f_chan;
 
   assign wb_re_o = w_iss;
-  assign wb_raddr_o = burst_start ? WbAw'(f_w) : wptr_q;
-  assign pb_re_o = front_q == F_PRM && prm_k_q != 2'd3;
-  assign pb_raddr_o = PbAw'(f_paddr) + PbAw'(prm_k_q);
+  assign pb_re_o = (front_q == F_PRM && prm_k_q != 2'd3) || front_q == F_CB0;
+  assign pb_raddr_o = PbAw'(f_paddr) + ((front_q == F_CB0) ? PbAw'(3) : PbAw'(prm_k_q));
+
+  // Weight path to the array: direct (W_PACK = 0) or through the decoder.
+  logic arr_w_valid, arr_w_last;
+  logic [N*8-1:0] arr_w_row;
+  logic w_valid_q, w_last_q;
+
+  always_ff @(posedge clk_i) begin
+    if (rst_i) begin
+      w_valid_q <= 1'b0;
+      w_last_q  <= 1'b0;
+    end else begin
+      w_valid_q <= w_iss;
+      w_last_q  <= burst_last_now;
+    end
+  end
+
+  if (W_PACK) begin : g_wdec
+    // Bit position of the beat inside the packed tile, in units of N bits (= bits per
+    // lane): beat k starts at k * b. The row read is the one holding the beat's last bit.
+    localparam int unsigned PosW = $clog2(N) + 4;
+    logic [2:0] fmt, fmt_q, sh, sh_q;
+    logic [3:0] bits;
+    logic [PosW-1:0] pos, pos_q, pos_hi;
+    logic [WbAw-1:0] wbase_q;
+    logic [1:0] land_q;
+
+    assign fmt = burst_start ? f_kx : fmt_q;
+    assign sh  = burst_start ? f_ky : sh_q;
+    always_comb begin
+      unique case (fmt)
+        3'd0: bits = 4'd8;
+        3'd1, 3'd4: bits = 4'd4;
+        3'd2, 3'd5: bits = 4'd3;
+        default: bits = 4'd2;
+      endcase
+    end
+    assign pos = burst_start ? '0 : pos_q;
+    assign pos_hi = pos + PosW'(bits) - PosW'(1);
+    assign wb_raddr_o = (burst_start ? WbAw'(f_w) : wbase_q) + WbAw'(pos_hi[PosW-1:3]);
+
+    always_ff @(posedge clk_i) begin
+      if (burst_start) begin
+        fmt_q   <= f_kx;
+        sh_q    <= f_ky;
+        wbase_q <= WbAw'(f_w);
+      end
+      if (w_iss) pos_q <= pos + PosW'(bits);
+    end
+
+    always_ff @(posedge clk_i) begin
+      if (rst_i) land_q <= '0;
+      else land_q <= {land_q[0], burst_last_now};
+    end
+    assign land = land_q[1];
+
+    pulsar_wdec #(
+        .N(N)
+    ) u_wdec (
+        .clk_i,
+        .rst_i,
+        .iss_i    (w_iss),
+        .last_i   (burst_last_now),
+        .osel_i   ({pos[PosW-1:3] == pos_hi[PosW-1:3], pos[2:0]}),
+        .fmt_i    (fmt),
+        .shift_i  (sh),
+        .row_i    (wb_rdata_i),
+        .cb_we_i  (front_q == F_CB1),
+        .cb_row_i (pb_rdata_i[127:0]),
+        .w_valid_o(arr_w_valid),
+        .w_last_o (arr_w_last),
+        .w_row_o  (arr_w_row)
+    );
+
+    logic unused_wdec;
+    assign unused_wdec = &{1'b0, wptr_q, w_valid_q, w_last_q, pos_hi[2:0]};
+  end else begin : g_raw
+    assign wb_raddr_o  = burst_start ? WbAw'(f_w) : wptr_q;
+    assign land        = burst_last_now;
+    assign arr_w_valid = w_valid_q;
+    assign arr_w_last  = w_last_q;
+    assign arr_w_row   = wb_rdata_i;
+  end
 
   // ------------------------------------------------------------------ slot + A-seq
   logic as_last, take, as_iss;
   assign as_iss = as_busy_q;
   assign as_last = as_busy_q && as_x_q == as_mx_q - 12'd1 && as_y_q == as_my_q - 12'd1;
-  assign take = slot_valid_q && (slot_bdone_q || burst_last_now) && (!as_busy_q || as_last);
+  assign take = slot_valid_q && (slot_bdone_q || land) && (!as_busy_q || as_last);
 
   always_ff @(posedge clk_i) begin
     if (rst_i) begin
@@ -316,7 +414,7 @@ module pulsar_compute #(
       // Slot.
       if (burst_start) begin
         slot_valid_q   <= 1'b1;
-        slot_bdone_q   <= N == 1;
+        slot_bdone_q   <= N == 1 && !W_PACK;
         slot_acc_q     <= f_acc;
         slot_act_q     <= f_act;
         slot_abase_q   <= f_abase;
@@ -327,7 +425,7 @@ module pulsar_compute #(
         slot_accaddr_q <= f_accaddr;
       end else if (take) begin
         slot_valid_q <= 1'b0;
-      end else if (burst_last_now) begin
+      end else if (land) begin
         slot_bdone_q <= 1'b1;
       end
       // A-seq.
@@ -409,7 +507,7 @@ module pulsar_compute #(
   end
 
   // ------------------------------------------------------------------ array
-  logic a_valid_q, a_flip_q, w_valid_q, w_last_q;
+  logic a_valid_q, a_flip_q;
   logic arr_valid, arr_flip;
   logic [N*32-1:0] arr_row;
 
@@ -417,13 +515,9 @@ module pulsar_compute #(
     if (rst_i) begin
       a_valid_q <= 1'b0;
       a_flip_q  <= 1'b0;
-      w_valid_q <= 1'b0;
-      w_last_q  <= 1'b0;
     end else begin
       a_valid_q <= as_iss;
       a_flip_q  <= as_iss && as_first_q;
-      w_valid_q <= w_iss;
-      w_last_q  <= burst_last_now;
     end
   end
 
@@ -436,9 +530,9 @@ module pulsar_compute #(
   ) u_array (
       .clk_i,
       .rst_i,
-      .w_valid_i  (w_valid_q),
-      .w_last_i   (w_last_q),
-      .w_row_i    (wb_rdata_i),
+      .w_valid_i  (arr_w_valid),
+      .w_last_i   (arr_w_last),
+      .w_row_i    (arr_w_row),
       .a_valid_i  (a_valid_q),
       .a_flip_i   (a_flip_q),
       .a_row_i    (ab_rdata_i),
@@ -660,7 +754,8 @@ module pulsar_compute #(
   assign perf_row_o = as_iss;
   assign perf_wait_data_o = front_q == F_SYNC_WAIT && !d2c_nz_i[f_chan];
   assign perf_wait_drain_o = (front_q == F_SYNC_DRAIN && !drained) || front_q == F_ACT_WAIT ||
-                             front_q == F_DRAIN || front_q == F_PRM;
+                             front_q == F_DRAIN || front_q == F_PRM ||
+                             front_q == F_CB0 || front_q == F_CB1;
   assign perf_starve_o = front_q == F_IDLE && !q_valid_i;
 
   logic unused_ok;

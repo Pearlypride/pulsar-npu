@@ -26,7 +26,8 @@ module pulsar_top #(
     parameter int unsigned RQ_LANES = N,  // requantization lanes (N: one per channel)
     parameter int unsigned DSP_CHAIN = 0,  // > 0: limit DSP cascade chains (ADR-0015)
     parameter bit USE_DSP = 1'b0,  // 1: PE multiply-add forced into DSP slices (Vivado)
-    parameter bit ACT_LUT = 1'b1  // 0: no activation table (FUNC_LUT unsupported, ADR-0015)
+    parameter bit ACT_LUT = 1'b1,  // 0: no activation table (FUNC_LUT unsupported, ADR-0015)
+    parameter bit W_PACK = 1'b0  // 1: packed weight formats + weight decoder (ADR-0024)
 ) (
     input  logic                    clk_i,
     input  logic                    rst_i,
@@ -432,7 +433,8 @@ module pulsar_top #(
       .RQ_LANES  (RQ_LANES),
       .DSP_CHAIN (DSP_CHAIN),
       .USE_DSP   (USE_DSP),
-      .ACT_LUT   (ACT_LUT)
+      .ACT_LUT   (ACT_LUT),
+      .W_PACK    (W_PACK)
   ) u_compute (
       .clk_i,
       .rst_i,

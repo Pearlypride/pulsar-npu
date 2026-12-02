@@ -41,6 +41,7 @@ TOPS = [
     ("rtl/pulsar.f", "pulsar_top", {"N": 4, "AXI_DATA_W": 32}),
     ("rtl/pulsar.f", "pulsar_top", {"N": 8, "AXI_DATA_W": 256}),
     ("rtl/pulsar.f", "pulsar_top", {"N": 8, "AXI_DATA_W": 64, "RQ_LANES": 1}),
+    ("rtl/pulsar.f", "pulsar_top", {"N": 8, "AXI_DATA_W": 64, "W_PACK": 1}),
     ("fpga/aws_f2/cl_core.f", "pulsar_cl_core", {}),
     ("fpga/qmtech_xc7a100t/board_sim.f", "pulsar_qmtech_top", {}),
 ]

@@ -106,6 +106,7 @@ ifeq ($(strip $(SV_SRCS)),)
 	@echo "lint-verilator: no SystemVerilog sources under rtl/ yet - skipping"
 else
 	$(VERILATOR) --lint-only -Wall -Wno-MULTITOP -F $(SYNTH_FILELIST)
+	$(VERILATOR) --lint-only -Wall -F $(SYNTH_FILELIST) --top-module pulsar_top -GW_PACK=1
 	$(VERILATOR) --lint-only -Wall -F $(BOARD_DIR)/board_sim.f --top-module pulsar_qmtech_top
 	@[ -f $(BUILD_DIR)/litedram/sim/pulsar_litedram_sim.v ] || \
 	  $(PYTHON) $(ROOT)/fpga/litedram/gen_litedram.py --target sim \
@@ -155,12 +156,12 @@ test-rtl-local:
 # initial-state seeds. The long run on request (test_top + test_board, ~3 min a seed):
 #   make test-random-init RANDOM_INIT_N=32
 # CI (test-random-init-ci, ~4 min): the two seeds of the stage-8c bug plus 3 fresh ones
-# on the board tests and the N = 4 / N = 8 tops.
+# on the board tests, the N = 4 / N = 8 tops and the N = 4 top with the weight decoder.
 RANDOM_INIT_SEEDS ?= 22,904377364
 RANDOM_INIT_N     ?= 8
 RANDOM_INIT_TESTS ?= sim/top/test_top.py sim/board/test_board.py
 RANDOM_INIT_CI_TESTS := sim/board/test_board.py sim/top/test_top.py::test_top[N4] \
-                        sim/top/test_top.py::test_top[N8]
+                        sim/top/test_top.py::test_top[N8] sim/top/test_top.py::test_top[N4-wp]
 test-random-init: ## RTL tests over many random initial states (RANDOM_INIT_N fresh seeds + RANDOM_INIT_SEEDS; cloud worker)
 	$(call cloud,test-random-init-local)
 test-random-init-local:

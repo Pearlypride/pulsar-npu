@@ -17,6 +17,7 @@ from ..config import PulsarConfig
 from ..isa.encoding import (Act, Buf, Conv, End, Gemm, Instruction, Load, Nop, Pool, Store, Sync,
                             as_conv)
 from .array import tile_matmul, wrap_array
+from .. import wfmt
 from .postproc import requant
 
 
@@ -111,13 +112,23 @@ class Machine:
         n = self.cfg.n
         self._check(c.m_x >= 1 and c.m_y >= 1, "empty CONV/GEMM")
         m = c.m_x * c.m_y
-        self._check(c.w_addr + n <= len(self.wbuf), "weight tile out of range")
+        fmt, rows_w = c.w_fmt, wfmt.tile_rows(n, c.w_fmt)
+        self._check(fmt == 0 and c.w_shift == 0 or self.cfg.w_pack,
+                    "packed weight format on a configuration without W_PACK")
+        self._check(c.w_addr + rows_w <= len(self.wbuf), "weight tile out of range")
         self._check(c.acc_addr + m <= len(self.acc), "ACC range out of range")
         rows = [c.a_base + y * c.a_stride_y + x * c.a_stride_x
                 for y in range(c.m_y) for x in range(c.m_x)]
         self._check(max(rows) < len(self.abuf), "activation row out of range")
         a = self.abuf[rows]
-        w = self.wbuf[c.w_addr:c.w_addr + n]
+        if self.cfg.w_pack:
+            table = None
+            if wfmt.is_codebook(fmt):
+                self._check(c.p_addr + 4 <= len(self.pbuf), "codebook row out of range")
+                table = wfmt.table_from_row(self.pbuf[c.p_addr + 3])
+            w = wfmt.decode_tile(self.wbuf[c.w_addr:c.w_addr + rows_w], n, fmt, c.w_shift, table)
+        else:
+            w = self.wbuf[c.w_addr:c.w_addr + n]
         res = tile_matmul(a, w, 32)
         dst = slice(c.acc_addr, c.acc_addr + m)
         if c.acc:
@@ -128,7 +139,7 @@ class Machine:
             self.acc[dst] = res
         self.stats["macs"] += m * n * n
         self.stats["rows"] += m
-        self.stats["w_reads"] += n
+        self.stats["w_reads"] += rows_w
         self.stats["a_reads"] += m
         self.stats["acc_reads"] += m if c.acc else 0
         self.stats["acc_writes" if not c.act else "o_writes"] += m

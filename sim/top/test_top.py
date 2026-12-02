@@ -26,6 +26,8 @@ cocotb tests:
   ddr_wcet          KV260 DDR model at random refresh phases: exact, and <= latency bound
   mnist_latency     MNIST back to back on DDR for the latency histogram (opt-in)
   gemv_bandwidth    batch-1 FC 64N x 64N: DDR utilization
+  wfmt_layers       packed weights (W_PACK builds, ADR-0024): every format on GEMM and
+                    convolution, random codes with corner values, shifts and codebooks
 
 Every run also checks determinism: all 10 CSR performance counters and the cycle of
 every queue pop must equal the prediction of pulsar.perf.cyclesim (ADR-0011).
@@ -44,6 +46,7 @@ from cocotb.triggers import ClockCycles, FallingEdge, RisingEdge
 from cocotbext.axi import AxiLiteBus, AxiLiteMaster
 
 import simlib
+from pulsar import wfmt
 from pulsar.compiler.backend import compile_network
 from pulsar.compiler.layers import ConvSpec, LayerProgram, conv_program, gemm_program
 from pulsar.compiler.reference import network_reference
@@ -68,7 +71,8 @@ def cfg_from_env() -> PulsarConfig:
                         pbuf_rows=simlib.param("PBUF_ROWS", 192),
                         dma_outstanding=simlib.param("DMA_MAX_OUT", 4),
                         rq_lanes=(0 if simlib.param("RQ_LANES", 0) in (0, simlib.param("N", 16))
-                                  else simlib.param("RQ_LANES", 0)))
+                                  else simlib.param("RQ_LANES", 0)),
+                        w_pack=bool(simlib.param("W_PACK", 0)))
 
 
 class TopTB:
@@ -645,6 +649,113 @@ async def gemv_bandwidth(dut):
                    "weight_bytes": k * p}, f)
 
 
+def rand_codes(r, fmt: int, shape) -> np.ndarray:
+    """Random codes of a weight format; about a third are the extreme values."""
+    lo, hi = wfmt.code_range(fmt)
+    c = r.integers(lo, hi + 1, shape)
+    corner = r.choice([lo, hi, 0], shape)
+    return np.where(r.random(shape) < 0.3, corner, c)
+
+
+def rand_table(r, blocks: int) -> np.ndarray:
+    """One 16-entry INT8 table per output block; entry 0 is 0 (padding), extremes present."""
+    t = r.integers(-128, 128, (blocks, wfmt.CB_ENTRIES))
+    t[:, 0], t[:, 1], t[:, 2] = 0, -128, 127
+    return t
+
+
+@cocotb.test()
+async def wfmt_layers(dut):
+    """Every packed weight format (ADR-0024) on a GEMM and on convolutions: data against
+    the golden machine and the NumPy reference, cycles and queue traces against the model
+    (run_program checks all of them)."""
+    tb = TopTB(dut)
+    if not tb.cfg.w_pack:
+        return
+    n, r = tb.cfg.n, tb.rng
+    await tb.start(1 << 22)
+    for fmt in wfmt.Fmt:
+        cb = wfmt.is_codebook(fmt)
+        ms = wfmt.max_shift(fmt)
+        # GEMM: 3 x 2 tiles with ragged edges, a different shift per tile.
+        m, k, p = 2 * n + 5, 3 * n - 1, 2 * n - 3
+        kt, pt = -(-k // n), -(-p // n)
+        lp = gemm_program(tb.cfg, r.integers(-128, 128, (m, k)), rand_codes(r, fmt, (k, p)),
+                          r.integers(-9000, 9000, p), r.uniform(1e-4, 8e-4, p), zp_out=2,
+                          func="relu", w_fmt=fmt,
+                          w_shift=None if cb else r.integers(0, ms + 1, (pt, kt)),
+                          w_table=rand_table(r, pt) if cb else None)
+        report(dut, f"gemm {wfmt.Fmt(fmt).name} {m}x{k}x{p}", await tb.run_program(lp))
+        # Convolutions: short rows (M < N, the burst limits the tile period) and long ones.
+        for spec, th in [(ConvSpec(5, 4, n + 2, n + 1, 3, 3, 1, 1), 1),
+                         (ConvSpec(9, 8, 2 * n, n + 3, 3, 3, 2, 1), 2),
+                         (ConvSpec(6, 7, n, 2 * n, 1, 1, 1, 0), 3)]:
+            cbi, cbo = -(-spec.c_in // n), -(-spec.c_out // n)
+            lp = conv_program(
+                tb.cfg, r.integers(-128, 128, (spec.h, spec.w, spec.c_in)),
+                rand_codes(r, fmt, (spec.kh, spec.kw, spec.c_in, spec.c_out)),
+                r.integers(-30000, 30000, spec.c_out), r.uniform(1e-5, 6e-5, spec.c_out), spec,
+                zp_a=-3, zp_out=4, func="relu", tile_h=th, w_fmt=fmt,
+                w_shift=None if cb else r.integers(0, ms + 1, (cbo, spec.kh, spec.kw, cbi)),
+                w_table=rand_table(r, cbo) if cb else None)
+            report(dut, f"conv {wfmt.Fmt(fmt).name} {spec}", await tb.run_program(lp),
+                   lp.meta["macs_issued"])
+
+
+MIXED = ["INT4", "CB4", "INT8", "INT3", "CB2", "INT2"]     # one format per layer of SHAPES
+
+
+@cocotb.test()
+async def network_wfmt(dut):
+    """Compiled networks with packed weights (ADR-0024): a different format in every
+    layer, each format in every layer, and a residual network — exact output per layer,
+    exact latency, and the DDR latency bound at random refresh phases."""
+    from pulsar.compiler.testnets import SHAPES, random_net, random_resnet
+    from pulsar.perf.axi_mem import KV260_DDR
+    from pulsar.wfmt.select import apply_formats, uniform_formats
+    tb = TopTB(dut)
+    if not tb.cfg.w_pack:
+        return
+    n = tb.cfg.n
+    await tb.start(1 << 21)
+    base = random_net(np.random.default_rng(5), SHAPES)
+    names = [L.name for L in base.layers]
+    rows = {}
+    plans = {"mixed": dict(zip(names, MIXED)), "mixed-rev": dict(zip(names, reversed(MIXED)))}
+    plans.update({f: uniform_formats(base, f) for f in ("INT4", "INT3", "INT2", "CB4", "CB3",
+                                                         "CB2", "TERN")})
+    for label, fm in plans.items():
+        net = apply_formats(base, {k: v for k, v in fm.items() if v != "INT8"}, n,
+                            scale_group="tile" if label != "INT3" else "block")
+        cm = compile_network(net, tb.cfg, dram_size=1 << 21)
+        xq = tb.rng.integers(-128, 128, (net.input.h, net.input.w, net.input.c))
+        perf, _, _ = await tb.run_compiled(cm, xq, f"wfmt {label}")
+        rows[label] = {"cycles": perf["cycles"], "weight_bytes": cm.stats["weight_bytes"]}
+    res = random_resnet(np.random.default_rng(4))
+    net = apply_formats(res, uniform_formats(res, "INT4"), n)
+    cm = compile_network(net, tb.cfg, dram_size=1 << 21)
+    xq = tb.rng.integers(-128, 128, (net.input.h, net.input.w, net.input.c))
+    perf, _, _ = await tb.run_compiled(cm, xq, "wfmt resnet INT4")
+    rows["resnet-INT4"] = {"cycles": perf["cycles"], "weight_bytes": cm.stats["weight_bytes"]}
+    # Latency bound under DDR (ADR-0012) with the decoder in the weight path.
+    net = apply_formats(base, {k: v for k, v in plans["mixed"].items() if v != "INT8"}, n)
+    cm = compile_network(net, tb.cfg, dram_size=1 << 21)
+    ideal = simulate(cm.words, tb.cfg, KV260_DDR.ideal(), cm.prog_addr).cycles
+    bound = simulate(cm.words, tb.cfg, KV260_DDR.wcet(), cm.prog_addr).cycles
+    seen = []
+    for k in range(4):
+        tb.set_timing(replace(KV260_DDR, refresh_phase=int(tb.rng.integers(0, KV260_DDR.t_refi))))
+        xq = tb.rng.integers(-128, 128, (net.input.h, net.input.w, net.input.c))
+        perf, _, _ = await tb.run_compiled(cm, xq, f"wfmt ddr#{k}")
+        assert ideal <= perf["cycles"] <= bound, (ideal, perf["cycles"], bound)
+        seen.append(perf["cycles"])
+    rows["ddr"] = {"ideal": ideal, "measured": [min(seen), max(seen)], "bound": bound}
+    dut._log.info("wfmt DDR: ideal %d, measured %d..%d, fast bound %d", ideal, min(seen),
+                  max(seen), bound)
+    with open("network_wfmt.json", "w") as f:
+        json.dump(rows, f, indent=2)
+
+
 def tb_cfg_n() -> int:
     return simlib.param("N", 16)
 
@@ -664,12 +775,21 @@ TOP_CONFIGS = {
     # unpacking and DMA path of the F2 N = 32 configuration (256 bit), at a small N
     "N8-w256": PulsarConfig(n=8, axi_w=256, wbuf_rows=512, abuf_rows=1024, acc_rows=256,
                             pbuf_rows=48),
+    # Weight decoder builds (W_PACK, ADR-0024): every test above also runs through the
+    # decoder with INT8 tiles, plus the packed-format tests.
+    "N4-wp": PulsarConfig(n=4, axi_w=32, wbuf_rows=512, abuf_rows=512, acc_rows=128,
+                          pbuf_rows=48, w_pack=True),
+    "N8-wp": PulsarConfig(n=8, axi_w=64, wbuf_rows=1024, abuf_rows=1024, acc_rows=256,
+                          pbuf_rows=48, w_pack=True),
 }
 
 
 # Extra configuration that only re-runs the bandwidth test (validates the model at
 # another DMA_MAX_OUT).
-EXTRA = {"N16-out1": (PulsarConfig(dma_outstanding=1), ["gemv_bandwidth", "network_random"])}
+EXTRA = {"N16-out1": (PulsarConfig(dma_outstanding=1), ["gemv_bandwidth", "network_random"]),
+         # KV260 configuration with the weight decoder (ADR-0024)
+         "N16-wp": (PulsarConfig(w_pack=True), ["gemm_layers", "conv_layers", "network_random",
+                                                "ddr_wcet", "wfmt_layers", "network_wfmt"])}
 
 
 @pytest.mark.parametrize("name", list(TOP_CONFIGS) + list(EXTRA))

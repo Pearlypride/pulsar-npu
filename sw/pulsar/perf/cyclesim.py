@@ -119,6 +119,9 @@ def simulate(words: list[int], cfg: PulsarConfig,
     as_busy, as_act, as_x, as_y, as_mx, as_my = False, False, 0, 0, 0, 0
     inflight = act_inflight = 0
     arr_pipe: deque = deque([None] * (2 * n))   # act flag of rows on their way to WB0
+    # Weight decoder (ADR-0024): a burst lands wdec_latency cycles after its last beat.
+    wdec = cfg.wdec_latency
+    land_pipe: deque = deque([False] * wdec)
     # Probe only (no effect on timing): accumulate flag of the same rows, and of WB1.
     arr_acc: deque = deque([False] * (2 * n))
     as_acc = wb1_acc = False
@@ -202,6 +205,7 @@ def simulate(words: list[int], cfg: PulsarConfig,
         op = cw & 0xF
         is_mm = op in (Op.GEMM, Op.CONV)
         f_act = _f(cw, 5, 1)
+        is_cb = bool(wdec) and is_mm and bool(_f(cw, 124, 1))   # codebook tile: w_fmt >= 4
         f_wait, f_sig, f_chan = _f(cw, 5, 1), _f(cw, 6, 1), _f(cw, 8, 2)
         f_mx = _f(cw, 70, 12)
         f_my = 1 if op == Op.GEMM else _f(cw, 82, 12)
@@ -219,7 +223,8 @@ def simulate(words: list[int], cfg: PulsarConfig,
         pl_row_in = pl_iss and pl_tap_last
         pl_last_all = pl_row_in and pl_x == f_mx - 1 and pl_y == f_my - 1
         as_last = as_busy and as_x == as_mx - 1 and as_y == as_my - 1
-        take = slot is not None and (slot["bdone"] or burst_last_now) and (not as_busy or as_last)
+        land = land_pipe[0] if wdec else burst_last_now
+        take = slot is not None and (slot["bdone"] or land) and (not as_busy or as_last)
         c_pop = ((front == "IDLE" and q_valid and op == Op.SYNC and not f_wait and not f_sig)
                  or (front == "IDLE" and q_valid and op not in (Op.SYNC, Op.ACT, Op.POOL)
                      and not is_mm)
@@ -233,7 +238,8 @@ def simulate(words: list[int], cfg: PulsarConfig,
         cmp_idle = front == "IDLE" and not q_valid and drained
         p_row = as_busy
         p_wdata = front == "SYNC_WAIT" and not nz
-        p_wdrain = (front == "SYNC_DRAIN" and not drained) or front in ("ACT_WAIT", "DRAIN", "PRM")
+        p_wdrain = ((front == "SYNC_DRAIN" and not drained)
+                    or front in ("ACT_WAIT", "DRAIN", "PRM", "CB0", "CB1"))
         p_starve = front == "IDLE" and not q_valid
         arr = arr_pipe[0]
         wb0 = arr if arr is not None else (True if act_inj else pl_pipe[0])
@@ -405,7 +411,7 @@ def simulate(words: list[int], cfg: PulsarConfig,
                 elif op in (Op.ACT, Op.POOL):
                     nf = "DRAIN"
                 elif is_mm:
-                    nf = "ACT_WAIT" if f_act else "BURST_WAIT"
+                    nf = "ACT_WAIT" if f_act else ("CB0" if is_cb else "BURST_WAIT")
         elif front == "SYNC_WAIT":
             if nz:
                 nf = "SYNC_DRAIN" if f_sig else "IDLE"
@@ -414,7 +420,7 @@ def simulate(words: list[int], cfg: PulsarConfig,
                 nf = "IDLE"
         elif front == "ACT_WAIT":
             if not act_busy:
-                prm_k, prm_next, nf = 0, "BURST_WAIT", "PRM"
+                prm_k, prm_next, nf = 0, ("CB0" if is_cb else "BURST_WAIT"), "PRM"
         elif front == "DRAIN":
             if drained:
                 prm_k, act_i, nf = 0, 0, "PRM"
@@ -424,6 +430,10 @@ def simulate(words: list[int], cfg: PulsarConfig,
             if prm_k == 3:
                 nf = prm_next
             prm_k = (prm_k + 1) & 3
+        elif front == "CB0":
+            nf = "CB1"
+        elif front == "CB1":
+            nf = "BURST_WAIT"
         elif front == "BURST_WAIT":
             if burst_start:
                 beat_w = 1
@@ -456,10 +466,10 @@ def simulate(words: list[int], cfg: PulsarConfig,
         as_acc_now = as_acc
         if burst_start:
             new_slot = {"act": bool(f_act), "acc": bool(_f(cw, 4, 1)), "mx": f_mx, "my": f_my,
-                        "bdone": n == 1}
+                        "bdone": n == 1 and not wdec}
         elif take:
             new_slot = None
-        elif burst_last_now and slot is not None:
+        elif land and slot is not None:
             new_slot = dict(slot, bdone=True)
         else:
             new_slot = slot
@@ -493,6 +503,9 @@ def simulate(words: list[int], cfg: PulsarConfig,
             arr_acc.append(p_row and as_acc_now)
         arr_pipe.popleft()
         arr_pipe.append(as_act_now if p_row else None)
+        if wdec:
+            land_pipe.popleft()
+            land_pipe.append(burst_last_now)
         pp_pipe.popleft()
         pp_pipe.append(pp_in)
         wb1 = wb0

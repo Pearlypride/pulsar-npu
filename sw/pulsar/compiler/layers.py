@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from .. import wfmt
 from ..config import PulsarConfig
 from ..golden.array import wrap_array
 from ..golden.postproc import FUNC_LUT, FUNC_NONE, FUNC_RELU, quantize_multiplier, requant
@@ -81,6 +82,28 @@ def _params_rows(cfg: PulsarConfig, bias, mult, shift, zp, func) -> np.ndarray:
     return rows.astype("<u4").view(np.uint8).reshape(-1)
 
 
+def _weight_tiles(cfg: PulsarConfig, tiles: list, fmt: int, shifts, tables):
+    """Pack N x N tiles for WBUF (ADR-0024). ``tiles``: list of (pb, codes[N, N]) in WBUF
+    order — INT8 weights for format 0, else signed codes (integer formats) or table
+    indices (codebooks). Returns (WBUF rows [R, N] uint8, effective INT8 tiles, rows per
+    tile). shifts: one per tile (or None); tables: [pb][16] INT8 (codebooks)."""
+    n = cfg.n
+    assert fmt == 0 or cfg.w_pack, "packed weights need a W_PACK configuration"
+    rows, eff = [], []
+    for i, (pb, codes) in enumerate(tiles):
+        sh = 0 if shifts is None else int(np.asarray(shifts).reshape(-1)[i])
+        assert 0 <= sh <= wfmt.max_shift(fmt), "shift does not keep the weights inside INT8"
+        r = wfmt.pack_tile(codes, fmt)
+        rows.append(r)
+        eff.append(wfmt.decode_tile(r, n, fmt, sh, None if tables is None else tables[pb]))
+    return np.concatenate(rows), eff, wfmt.tile_rows(n, fmt)
+
+
+def _table_rows(cfg: PulsarConfig, table) -> np.ndarray:
+    """The codebook row of a parameter set (PBUF row p_addr + 3) as raw bytes."""
+    return wfmt.table_row(table, cfg.n).astype("<u4").view(np.uint8)
+
+
 @dataclass
 class LayerProgram:
     program: Program
@@ -121,14 +144,21 @@ def _quant_params(scale, n_out: int):
 
 # ----------------------------------------------------------------------------- GEMM
 def gemm_program(cfg: PulsarConfig, a: np.ndarray, w: np.ndarray, bias, scale, zp_out: int = 0,
-                 func: str = "none", lut=None, dram_size: int = 1 << 20) -> LayerProgram:
-    """Y[M, P] = requant(A[M, K] @ W[K, P] + bias); M <= acc_rows, everything resident."""
+                 func: str = "none", lut=None, dram_size: int = 1 << 20, w_fmt: int = 0,
+                 w_shift=None, w_table=None) -> LayerProgram:
+    """Y[M, P] = requant(A[M, K] @ W[K, P] + bias); M <= acc_rows, everything resident.
+
+    Packed weights (ADR-0024): ``w`` holds the codes of format ``w_fmt``, ``w_shift`` the
+    shift of every tile ([pt, kt]) and ``w_table`` one 16-entry table per output block
+    ([pt, 16], entry 0 must be 0 so that padding decodes to zero)."""
     n, bb = cfg.n, cfg.beat_bytes
     m, k = a.shape
     p = w.shape[1]
     kt, pt = -(-k // n), -(-p // n)
-    assert m <= cfg.acc_rows and m * kt <= cfg.abuf_rows and kt * pt * n <= cfg.wbuf_rows
-    assert 3 * pt <= cfg.pbuf_rows
+    cb = wfmt.is_codebook(w_fmt)
+    prow = 4 if cb else 3                         # parameter rows per output block
+    assert m <= cfg.acc_rows and m * kt <= cfg.abuf_rows
+    assert prow * pt <= cfg.pbuf_rows
     mult, shift = _quant_params(scale, p)
     fn = _FUNCS[func]
     img = DramImage(dram_size)
@@ -141,15 +171,24 @@ def gemm_program(cfg: PulsarConfig, a: np.ndarray, w: np.ndarray, bias, scale, z
 
     # A in K-block-outer order: row (kb, m); W tiles (pb, kb)
     a_rows = np.concatenate([a_pad[:, kb * n:(kb + 1) * n] for kb in range(kt)])
-    w_rows = np.concatenate([w_pad[kb * n:(kb + 1) * n, pb * n:(pb + 1) * n]
-                             for pb in range(pt) for kb in range(kt)])
+    tiles = [(pb, w_pad[kb * n:(kb + 1) * n, pb * n:(pb + 1) * n])
+             for pb in range(pt) for kb in range(kt)]
+    w_rows, w_eff_tiles, trows = _weight_tiles(cfg, tiles, w_fmt, w_shift, w_table)
+    assert len(w_rows) <= cfg.wbuf_rows
+    w_eff = np.zeros_like(w_pad)
+    for (pb, _), (i, e) in zip(tiles, enumerate(w_eff_tiles)):
+        kb = i % kt
+        w_eff[kb * n:(kb + 1) * n, pb * n:(pb + 1) * n] = e
+    sh_of = (lambda i: 0) if w_shift is None else (lambda i: int(np.asarray(w_shift).reshape(-1)[i]))
     a_addr = img.alloc(len(a_rows) * bb)
     img.put(a_addr, _rows_to_beats(a_rows, bb))
     w_addr = img.alloc(len(w_rows) * bb)
     img.put(w_addr, _rows_to_beats(w_rows, bb))
     p_bytes = np.concatenate([
-        _params_rows(cfg, pad(bias)[pb * n:(pb + 1) * n], pad(mult, 1 << 23)[pb * n:(pb + 1) * n],
-                     pad(shift, 24)[pb * n:(pb + 1) * n], np.full(n, zp_out), fn)
+        np.concatenate([_params_rows(cfg, pad(bias)[pb * n:(pb + 1) * n],
+                                     pad(mult, 1 << 23)[pb * n:(pb + 1) * n],
+                                     pad(shift, 24)[pb * n:(pb + 1) * n], np.full(n, zp_out), fn)]
+                       + ([_table_rows(cfg, w_table[pb])] if cb else []))
         for pb in range(pt)])
     p_addr = img.alloc(len(p_bytes))
     img.put(p_addr, p_bytes)
@@ -158,7 +197,7 @@ def gemm_program(cfg: PulsarConfig, a: np.ndarray, w: np.ndarray, bias, scale, z
     prog = Program()
     prog += [Load(Buf.W, 0, w_addr, seg_rows=len(w_rows)),
              Load(Buf.A, 0, a_addr, seg_rows=len(a_rows)),
-             Load(Buf.P, 0, p_addr, seg_rows=3 * pt)]
+             Load(Buf.P, 0, p_addr, seg_rows=prow * pt)]
     if lut is not None:
         l_addr = img.alloc(256)
         img.put(l_addr, np.asarray(lut, np.int64).astype(np.int8).view(np.uint8))
@@ -168,8 +207,9 @@ def gemm_program(cfg: PulsarConfig, a: np.ndarray, w: np.ndarray, bias, scale, z
         if pb >= 1:
             prog.append(Sync(Queue.COMPUTE, wait=True, chan=CH_O))  # single output buffer
         for kb in range(kt):
-            prog.append(Gemm(w_addr=(pb * kt + kb) * n, a_base=kb * m, acc_addr=0, m=m,
-                             acc=kb > 0, act=kb == kt - 1, p_addr=3 * pb))
+            prog.append(Gemm(w_addr=(pb * kt + kb) * trows, a_base=kb * m, acc_addr=0, m=m,
+                             acc=kb > 0, act=kb == kt - 1, p_addr=prow * pb,
+                             w_fmt=w_fmt, w_shift=sh_of(pb * kt + kb)))
         prog += [Sync(Queue.COMPUTE, signal=True, chan=CH_O),
                  Sync(Queue.DMA, wait=True, chan=CH_O),
                  Store(0, out_addr + pb * m * bb, seg_rows=m),
@@ -178,13 +218,14 @@ def gemm_program(cfg: PulsarConfig, a: np.ndarray, w: np.ndarray, bias, scale, z
 
     # Independent reference.
     # Padded output channels (p >= P) see acc = 0 with neutral parameters.
-    acc = wrap_array(np.asarray(a, np.int64) @ np.asarray(w, np.int64), 32)
+    acc = wrap_array(np.asarray(a, np.int64) @ w_eff[:k, :p], 32)
     acc_pad = np.zeros((m, pt * n), np.int64)
     acc_pad[:, :p] = acc
     y_pad = requant(acc_pad, pad(bias, 0), pad(mult, 1 << 23), pad(shift, 24), zp_out, fn, lut)
     y = y_pad[:, :p]
     exp = np.concatenate([_rows_to_beats(y_pad[:, pb * n:(pb + 1) * n], bb) for pb in range(pt)])
-    return LayerProgram(prog, img, out_addr, exp, {"y": y, "m": m, "k": k, "p": p})
+    return LayerProgram(prog, img, out_addr, exp, {"y": y, "m": m, "k": k, "p": p,
+                                                   "w_eff": w_eff[:k, :p]})
 
 
 # ----------------------------------------------------------------------------- CONV
@@ -221,12 +262,16 @@ def conv_reference(x, wt, bias, zp_a: int, spec: ConvSpec) -> np.ndarray:
 
 def conv_program(cfg: PulsarConfig, x: np.ndarray, wt: np.ndarray, bias, scale, spec: ConvSpec,
                  zp_a: int = 0, zp_out: int = 0, func: str = "relu", tile_h: int | None = None,
-                 nbuf: int = 2, dram_size: int = 1 << 22) -> LayerProgram:
+                 nbuf: int = 2, dram_size: int = 1 << 22, w_fmt: int = 0, w_shift=None,
+                 w_table=None) -> LayerProgram:
     """Quantized 2-D convolution with implicit im2col and nbuf-deep buffering (1 or 2).
 
     x: [H, W, C_in] int8 (zero point zp_a); wt: [kh, kw, C_in, C_out] int8 (symmetric);
     bias: [C_out] int32 in the real-zero domain. The output is written into a padded
     channel-block-outer tensor (pad = spec.pad, border = zp_out) ready for the next layer.
+
+    Packed weights (ADR-0024): ``wt`` holds the codes of format ``w_fmt``, ``w_shift`` the
+    shift of every tile ([cbo, kh, kw, cbi]), ``w_table`` one table per output block.
     """
     assert nbuf in (1, 2)
     n, bb = cfg.n, cfg.beat_bytes
@@ -246,8 +291,25 @@ def conv_program(cfg: PulsarConfig, x: np.ndarray, wt: np.ndarray, bias, scale, 
     a_bank, o_bank = tih * wp * cbi, tile_h * ow
     assert nbuf * a_bank <= cfg.abuf_rows and nbuf * o_bank <= cfg.acc_rows, "tile too large"
     n_wtiles = cbo * kh * kw * cbi
-    assert n_wtiles * n <= cfg.wbuf_rows, "layer weights do not fit WBUF (stage-4 tiling)"
-    assert 3 * cbo <= cfg.pbuf_rows
+    cb_fmt = wfmt.is_codebook(w_fmt)
+    prow = 4 if cb_fmt else 3
+    assert n_wtiles * wfmt.tile_rows(n, w_fmt) <= cfg.wbuf_rows, \
+        "layer weights do not fit WBUF (stage-4 tiling)"
+    assert prow * cbo <= cfg.pbuf_rows
+
+    # Weight tiles in WBUF order; the effective INT8 weights feed everything below.
+    wpad = np.zeros((kh, kw, cbi * n, cbo * n), np.int64)
+    wpad[:, :, :spec.c_in, :spec.c_out] = np.asarray(wt, np.int64)
+    order = [(pb, ky, kx, cb) for pb in range(cbo) for ky in range(kh) for kx in range(kw)
+             for cb in range(cbi)]
+    w_rows, w_eff_tiles, trows = _weight_tiles(
+        cfg, [(pb, wpad[ky, kx, cb * n:(cb + 1) * n, pb * n:(pb + 1) * n])
+              for pb, ky, kx, cb in order], w_fmt, w_shift, w_table)
+    weff = np.zeros_like(wpad)
+    for (pb, ky, kx, cb), e in zip(order, w_eff_tiles):
+        weff[ky, kx, cb * n:(cb + 1) * n, pb * n:(pb + 1) * n] = e
+    wt = weff[:, :, :spec.c_in, :spec.c_out]
+    sh_of = (lambda i: 0) if w_shift is None else (lambda i: int(np.asarray(w_shift).reshape(-1)[i]))
 
     # Fold the activation zero point into the bias (ADR-0007 / architecture §3).
     wt64 = np.asarray(wt, np.int64)
@@ -264,19 +326,16 @@ def conv_program(cfg: PulsarConfig, x: np.ndarray, wt: np.ndarray, bias, scale, 
     x_addr = img.alloc(len(x_rows) * bb)
     img.put(x_addr, _rows_to_beats(x_rows, bb))
 
-    wpad = np.zeros((kh, kw, cbi * n, cbo * n), np.int64)
-    wpad[:, :, :spec.c_in, :spec.c_out] = wt64
-    w_rows = np.concatenate([wpad[ky, kx, cb * n:(cb + 1) * n, pb * n:(pb + 1) * n]
-                             for pb in range(cbo) for ky in range(kh) for kx in range(kw)
-                             for cb in range(cbi)])
     w_addr = img.alloc(len(w_rows) * bb)
     img.put(w_addr, _rows_to_beats(w_rows, bb))
 
     padv = lambda v, fill: np.concatenate([np.asarray(v), np.full(cbo * n - spec.c_out, fill)])  # noqa
     b_, m_, s_ = padv(bias_eff, 0), padv(mult, 1 << 23), padv(shift, 24)
-    p_bytes = np.concatenate([_params_rows(cfg, b_[pb * n:(pb + 1) * n], m_[pb * n:(pb + 1) * n],
-                                           s_[pb * n:(pb + 1) * n], np.full(n, zp_out), fn)
-                              for pb in range(cbo)])
+    p_bytes = np.concatenate([
+        np.concatenate([_params_rows(cfg, b_[pb * n:(pb + 1) * n], m_[pb * n:(pb + 1) * n],
+                                     s_[pb * n:(pb + 1) * n], np.full(n, zp_out), fn)]
+                       + ([_table_rows(cfg, w_table[pb])] if cb_fmt else []))
+        for pb in range(cbo)])
     p_addr = img.alloc(len(p_bytes))
     img.put(p_addr, p_bytes)
 
@@ -288,7 +347,7 @@ def conv_program(cfg: PulsarConfig, x: np.ndarray, wt: np.ndarray, bias, scale, 
     tiles = [(oy0, min(tile_h, oh - oy0)) for oy0 in range(0, oh, tile_h)]
     prog = Program()
     prog += [Load(Buf.W, 0, w_addr, seg_rows=len(w_rows)),
-             Load(Buf.P, 0, p_addr, seg_rows=3 * cbo),
+             Load(Buf.P, 0, p_addr, seg_rows=prow * cbo),
              Sync(Queue.DMA, signal=True, chan=CH_W)]
 
     def load_tile(t: int) -> list:
@@ -317,11 +376,11 @@ def conv_program(cfg: PulsarConfig, x: np.ndarray, wt: np.ndarray, bias, scale, 
             ktiles = [(ky, kx, cb) for ky in range(kh) for kx in range(kw) for cb in range(cbi)]
             for j, (ky, kx, cb) in enumerate(ktiles):
                 wt_idx = ((pb * kh + ky) * kw + kx) * cbi + cb
-                prog.append(Conv(w_addr=wt_idx * n,
+                prog.append(Conv(w_addr=wt_idx * trows, w_fmt=w_fmt, w_shift=sh_of(wt_idx),
                                  a_base=a_base0 + cb * tih * wp + ky * wp + kx,
                                  a_stride_x=s, a_stride_y=s * wp, m_x=ow, m_y=th,
                                  acc_addr=acc_addr, acc=j > 0, act=j == len(ktiles) - 1,
-                                 p_addr=3 * pb))
+                                 p_addr=prow * pb))
             prog += [Sync(Queue.COMPUTE, signal=True, chan=CH_O),
                      Sync(Queue.DMA, wait=True, chan=CH_O),
                      Store(acc_addr, y_addr + ((pb * ohp + oy0 + pd) * owp + pd) * bb,

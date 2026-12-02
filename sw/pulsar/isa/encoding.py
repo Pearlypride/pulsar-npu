@@ -24,6 +24,10 @@ Bit layout (bit 0 = LSB of the little-endian 16-byte word):
            [93:82] m_y            output rows (>= 1)
            [109:94] acc_addr      ACC / OBUF row of output pixel 0 (dense, M rows)
            [121:110] p_addr       PBUF row of the post-processing parameter set
+  GEMM/CONV (ADR-0024, only on hardware built with W_PACK; zero = INT8)
+           [124:122] w_fmt        weight format: 0 INT8, 1 INT4, 2 INT3, 3 INT2,
+                                  4 / 5 / 6 codebook with 4 / 3 / 2-bit indices
+           [127:125] w_shift      left shift of the integer formats (group scale)
   POOL     [4]     sum            0: max over the window, 1: sum (INT32)
            [5]     act            result -> post-processing -> OBUF (else raw -> ACC)
            [21:6]  tap_dy         ABUF row step between kernel rows (kernel columns: +1)
@@ -76,7 +80,8 @@ _DMA_FIELDS = {"buf": (4, 3), "spad_addr": (8, 16), "dram_addr": (24, 32),
                "seg_count": (56, 16), "seg_rows": (72, 16), "dram_stride": (88, 32)}
 _CMP_FIELDS = {"acc": (4, 1), "act": (5, 1), "w_addr": (6, 16), "a_base": (22, 16),
                "a_stride_x": (38, 16), "a_stride_y": (54, 16), "m_x": (70, 12),
-               "m_y": (82, 12), "acc_addr": (94, 16), "p_addr": (110, 12)}
+               "m_y": (82, 12), "acc_addr": (94, 16), "p_addr": (110, 12),
+               "w_fmt": (122, 3), "w_shift": (125, 3)}
 _POOL_FIELDS = {"sum": (4, 1), "act": (5, 1), "tap_dy": (6, 16), "a_base": (22, 16),
                 "a_stride_x": (38, 16), "a_stride_y": (54, 16), "m_x": (70, 12),
                 "m_y": (82, 12), "acc_addr": (94, 16), "p_addr": (110, 12),
@@ -132,6 +137,8 @@ class Conv:
     acc: bool = False
     act: bool = False
     p_addr: int = 0
+    w_fmt: int = 0      # weight format (pulsar.wfmt.Fmt); 0 = INT8
+    w_shift: int = 0    # left shift of the integer formats
     op = Op.CONV
 
 
@@ -145,6 +152,8 @@ class Gemm:
     acc: bool = False
     act: bool = False
     p_addr: int = 0
+    w_fmt: int = 0
+    w_shift: int = 0
     op = Op.GEMM
 
 
@@ -207,6 +216,7 @@ def encode(i: Instruction) -> int:
         return _pack(i.op, _CMP_FIELDS, v)
     if i.op == Op.ACT:
         m = v.pop("m")
+        v.update(w_fmt=0, w_shift=0)
         if not 1 <= m < 4096:
             raise ValueError("ACT.m must be in [1, 4095]")
         v.update(m_x=m, m_y=1)
@@ -235,7 +245,8 @@ def decode(word: int) -> Instruction:
     if op == Op.GEMM:
         f = _unpack(word, _CMP_FIELDS)
         return Gemm(w_addr=f["w_addr"], a_base=f["a_base"], acc_addr=f["acc_addr"], m=f["m_x"],
-                    acc=bool(f["acc"]), act=bool(f["act"]), p_addr=f["p_addr"])
+                    acc=bool(f["acc"]), act=bool(f["act"]), p_addr=f["p_addr"],
+                    w_fmt=f["w_fmt"], w_shift=f["w_shift"])
     if op == Op.ACT:
         f = _unpack(word, _CMP_FIELDS)
         return Act(acc_addr=f["acc_addr"], m=f["m_x"] * max(f["m_y"], 1), p_addr=f["p_addr"])
@@ -256,7 +267,8 @@ def as_conv(i: Conv | Gemm | Act) -> Conv:
         return i
     if isinstance(i, Gemm):
         return Conv(w_addr=i.w_addr, a_base=i.a_base, acc_addr=i.acc_addr, m_x=i.m, m_y=1,
-                    a_stride_x=1, a_stride_y=0, acc=i.acc, act=i.act, p_addr=i.p_addr)
+                    a_stride_x=1, a_stride_y=0, acc=i.acc, act=i.act, p_addr=i.p_addr,
+                    w_fmt=i.w_fmt, w_shift=i.w_shift)
     raise TypeError(i)
 
 
