@@ -146,8 +146,8 @@ the decoder.
   automatic mixed choice; uniform INT4 on ResNet-18 loses accuracy with it (measured on
   Imagenette, `benchmarks/results/wfmt.md`), and INT3 / INT2 / ternary lose much more.
   The automatic choice exists for exactly this: it keeps the sensitive layers wide.
-- **Next step, not in this stage: GPTQ and AdaRound.** Both choose the rounding of each
-  weight from calibration activations instead of rounding to nearest (GPTQ: column by
+- **Next step, not in this stage: GPTQ and AdaRound.** (GPTQ was added in stage 10,
+  ADR-0025.) Both choose the rounding of each weight from calibration activations instead of rounding to nearest (GPTQ: column by
   column with the inverse Hessian of the layer input; AdaRound: a learned rounding per
   layer). They are the standard way to make 4-bit weights usable without retraining and
   GPTQ is what a 4-bit LLM path needs anyway. They only change the codes the compiler

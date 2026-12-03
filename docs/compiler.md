@@ -61,12 +61,13 @@ weights while the current layer computes.
 - Phase-B board (QMTECH, DDR3 via LiteDRAM): `predict(cm, LiteDramState(...))` or
   `litedram_phases(cm)` — the cycle-exact LiteDRAM model (ADR-0019).
 
-## Weight formats below 8 bits (stage 9)
+## Weight formats below 8 bits (stages 9 and 10)
 
-INT4 / INT3 / INT2 weights, codebooks and the automatic per-layer choice under a memory
-or accuracy budget: [weight-formats.md](weight-formats.md).
+INT4 / INT3 / INT2 weights, codebooks, the automatic per-layer choice under a memory
+or accuracy budget, and GPTQ (weight codes chosen on calibration data, ADR-0025):
+[weight-formats.md](weight-formats.md).
 
 ## Prepared for PULSAR v2 (LLMs)
 
 GEMV backend per layer, long-lived DRAM regions for a KV
-cache — see ADR-0010.
+cache — see ADR-0010; what a transformer needs beyond that — ADR-0026 (analysis).

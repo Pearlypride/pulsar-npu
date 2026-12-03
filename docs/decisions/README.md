@@ -33,6 +33,8 @@ never deleted — a reversed decision gets a new ADR with status *Superseded by*
 | 0022 | [Reset policy: no write before reset, reviewed unreset registers, random-initial-state regression](0022-reset-policy.md) | Accepted |
 | 0023 | [Cloud worker: disposable spot instance, persistent data volume, three guards](0023-cloud-worker.md) | Accepted |
 | 0024 | [Weight formats below 8 bits: packed tiles, fixed-latency decoder, per-layer choice in the compiler](0024-sub-8-bit-weight-formats.md) | Accepted |
+| 0025 | [GPTQ in the compiler: codes chosen on the layer output, format and hardware unchanged](0025-gptq.md) | Accepted |
+| 0026 | [The way to a transformer / LLM: what GPTQ and the packed weights cover, what the hardware lacks](0026-llm-path.md) | Proposed |
 
 Candidates (not written yet): GEMV / batch-1 mode and INT8 packing in DSP48E2 (stage 5),
 16-bit requantization multiplier, accumulate across K tiles inside the array (energy),

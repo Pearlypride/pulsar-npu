@@ -78,22 +78,56 @@ cm = compile_network(qnet, cfg)                                    # packed weig
     collapsed ResNet-18 on real images, so do not assume it helps.
   - Choose the variant (none / local / sequential) on held-out training data, never on
     the test set. The benchmarks do this and print the choice.
-- Quantization is post-training and simple (round to nearest with a clipping search).
-  Uniform INT4 on ResNet-18 loses accuracy; INT3, INT2 and ternary lose more. The
-  automatic choice keeps the sensitive layers wide. GPTQ / AdaRound are the next step
-  (ADR-0024).
+- Quantization is post-training. The default is rounding to nearest with a clipping
+  search; with it uniform INT4 on ResNet-18 loses accuracy and INT3 / INT2 do not work.
+  **GPTQ** (next section) chooses the codes on calibration data instead.
 - **Weight bytes** in the reports = packed tiles (padded to N channels) + codebooks, each
   counted as the whole parameter row it occupies (4 N bytes per block). The group shift
   costs no memory: it is 3 bits of the tile's instruction.
 
+## GPTQ (stage 10, ADR-0025)
+
+```python
+from pulsar.wfmt.gptq import collect_hessians
+
+hs = collect_hessians(net, xs)                    # once per network: INT8 net, calibration inputs
+net4 = apply_formats(net, uniform_formats(net, "INT4"), cfg.n, hs, method="gptq")
+sel, qnet = choose_formats(net, xs, cfg.n, labels=labels, max_drop=0.01,
+                           hessians=hs, method="gptq")
+```
+
+- GPTQ picks the code of every weight so that the **output of the layer** on the
+  calibration inputs stays close, not the weight itself: it goes through the input
+  features one by one, rounds, and moves the rounding error onto the features not yet
+  rounded (inverse Hessian of the layer input).
+- It changes **weight codes only** (and, for codebooks, the table values; the
+  per-channel multiplier is refitted). Format, groups, shifts, program, weight bytes,
+  cycles and the latency bound are those of the rounded network. The benchmarks and the
+  RTL tests assert this.
+- One set of Hessians (taken on the INT8 network) serves every format and the automatic
+  choice.
+- Deterministic: no random numbers; the same network and calibration set give the same
+  image byte for byte with any number of processes.
+- Bias correction still follows, chosen per method and per format on held-out training
+  data (the sequential variant helps some formats and collapses others).
+- Cost: compile time (ResNet-18: about two minutes for the Hessians on 500 images and
+  under a minute per uniform format on 64 cores) and a calibration set.
+- AdaRound is not implemented: GPTQ reached the stage target (ADR-0025).
+
 ## Tests
 
+- `sw/tests/test_gptq.py`: Hessians, codes in range and same shifts as rounding, layer
+  error not above rounding, golden machine against the reference, bytewise determinism
+  with one and two processes, same program length / bytes / cycles as rounding.
 - `sw/tests/test_wfmt.py`: packing, quantizers, golden machine against the reference on
   every format, mixed networks, the budget and determinism of the choice.
 - `sim/top/test_top.py`, configurations `N4-wp`, `N8-wp`, `N16-wp`:
   - `wfmt_layers` — every format on GEMM and convolutions, random codes with corner values;
   - `network_wfmt` — a different format in every layer, each format alone, a residual
-    network, and the DDR latency bound at random refresh phases;
+    network, and the DDR latency bound at random refresh phases; the same networks with
+    GPTQ weights must take exactly the cycles of the rounded ones;
+  - `resnet_gptq_layers` (`make rtl-gptq`, N = 16) — real ResNet-18 layers with GPTQ
+    weights and real activations: RTL = golden machine, cycles within the bound;
   - all older tests also run through the decoder with INT8 tiles.
 - `make test-random-init-ci` includes `N4-wp` (random initial state).
 - `make synth-wfmt`: Yosys estimates with and without the decoder.

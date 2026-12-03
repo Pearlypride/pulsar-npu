@@ -175,12 +175,15 @@ The Lab is laid out to be shown and recorded, on the same data:
   Plans, market context and illustrations are labelled as such; the comparison slides carry
   their sources in the speaker notes.
 
-## Weight formats (stage 9)
+## Weight formats (stages 9 and 10)
 
 The Lab tab has a **Weight formats** section fed by `benchmarks/results/wfmt.json`
 (`benchmarks/wfmt_eval.py`, [weight-formats.md](weight-formats.md)):
 - one card per model, one row per format (INT8, INT4, INT3, INT2, codebooks, ternary, the
   automatic choices): accuracy or agreement with INT8, weight bytes, predicted cycles;
+- where GPTQ was measured (stage 10) the accuracy has two columns, **rounding** and
+  **GPTQ**, in the same row: bytes and cycles are the same for both. The automatic
+  choices made with GPTQ are rows of their own, marked "· GPTQ";
 - a strip with the bits per weight of every layer; the tooltip names the layer and format;
 - the Yosys estimate of the decoder's logic cost.
 
