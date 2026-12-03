@@ -566,17 +566,28 @@ class Collector:
             if not res:
                 continue
             names = next(iter(res.get("configs", {}).values()), {}).get("layers", {})
-            rows = []
+            rows, by = [], {}
+            gptq = " + GPTQ"                    # same format, codes chosen by GPTQ (ADR-0025)
             for r in res["rows"]:
+                auto = r.get("layers") is not None
+                twin = by.get(r["format"][:-len(gptq)]) if r["format"].endswith(gptq) else None
+                if twin is not None and not auto:     # one line per format, two accuracy columns
+                    twin["gptq"] = {"accuracy": r.get("accuracy"), "agree": r["agree_int8"],
+                                    "nmse": r["nmse"]}
+                    continue
                 fm = r.get("layers") or {n: r.get("uniform") or r["format"] for n in names}
-                rows.append({"format": r["format"], "accuracy": r.get("accuracy"),
-                             "agree": r["agree_int8"], "nmse": r["nmse"],
-                             "bytes": r["weight_bytes"], "cycles": r["cycles"],
-                             "bound": r.get("bound_cycles"), "auto": r.get("layers") is not None,
-                             "layers": [[n, f, self.WFMT_BITS.get(f, 8)] for n, f in fm.items()]})
+                row = {"format": r["format"], "accuracy": r.get("accuracy"),
+                       "agree": r["agree_int8"], "nmse": r["nmse"],
+                       "bytes": r["weight_bytes"], "cycles": r["cycles"],
+                       "bound": r.get("bound_cycles"), "auto": auto,
+                       "method": r.get("method") or ("none" if r["format"] == "INT8" else "rounding"),
+                       "layers": [[n, f, self.WFMT_BITS.get(f, 8)] for n, f in fm.items()]}
+                rows.append(row)
+                by[r["format"]] = row
             models.append({"key": key, "name": res["model"], "test_images": res["test_images"],
                            "dataset": res.get("dataset"), "fp32": res.get("fp32_accuracy"),
                            "bias_mode": res.get("bias_correction_chosen"),
+                           "has_gptq": any("gptq" in r or r["method"] == "gptq" for r in rows),
                            "calibration_images": res["calibration_images"], "rows": rows,
                            "no_decoder": res.get("int8_no_decoder", {})})
         return {"quick": bool(d.get("quick")), "models": models, "synth": d.get("synth") or []}

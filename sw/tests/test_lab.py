@@ -179,11 +179,17 @@ def test_collector_wfmt(tmp_path):
     (res / "wfmt.json").write_text(json.dumps({"quick": True, "synth": [{"N": 16, "W_PACK": 1}], "mnist": {
         "model": "MNIST-CNN", "test_images": 5, "calibration_images": 2,
         "rows": [row("INT8", accuracy=0.9), row("INT4", accuracy=0.8),
-                 row("AUTO (weights <= 30 % of INT8)", {"a": "CB3", "b": "TERN"}, accuracy=0.7)],
+                 row("AUTO (weights <= 30 % of INT8)", {"a": "CB3", "b": "TERN"}, accuracy=0.7),
+                 row("INT4 + GPTQ", accuracy=0.85, method="gptq"),
+                 row("AUTO (weights <= 30 % of INT8) + GPTQ", {"a": "INT2", "b": "CB3"},
+                     accuracy=0.75, method="gptq")],
         "int8_no_decoder": {"cycles": 9}, "configs": {"x": {"layers": {"a": "CB3", "b": "TERN"}}}}}))
     w = Collector(tmp_path).wfmt()
     m = w["models"][0]
-    assert w["quick"] and w["synth"] and m["name"] == "MNIST-CNN" and len(m["rows"]) == 3
+    assert w["quick"] and w["synth"] and m["name"] == "MNIST-CNN" and len(m["rows"]) == 4
+    # GPTQ (stage 10): a uniform row joins its rounding twin, an automatic one stays a row
+    assert m["has_gptq"] and m["rows"][1]["gptq"]["accuracy"] == 0.85 and "gptq" not in m["rows"][0]
+    assert m["rows"][3]["method"] == "gptq" and m["rows"][3]["layers"][0] == ["a", "INT2", 2]
     assert m["rows"][1]["layers"] == [["a", "INT4", 4], ["b", "INT4", 4]] and not m["rows"][1]["auto"]
     assert m["rows"][2]["layers"] == [["a", "CB3", 3], ["b", "TERN", 2]] and m["rows"][2]["auto"]
     assert m["no_decoder"]["cycles"] == 9

@@ -772,10 +772,11 @@ function renderMetrics() {
   }
 }
 
-// Weight formats (stage 9, ADR-0024): one card per model, one row per format; the strip
+// Weight formats (stages 9 and 10, ADR-0024 / 0025): one card per model, one row per format; the strip
 // shows the bits of every layer (the digit is the bit width, the tooltip names the layer).
 const WF_ALPHA = {8: 1, 4: 0.62, 3: 0.44, 2: 0.28};
 function wfLabel(f) {
+  if (f.endsWith(" + GPTQ")) return wfLabel(f.slice(0, -7)) + " · GPTQ";
   if (f.endsWith(" (no bias correction)")) return wfLabel(f.slice(0, -21)) + " · " + t("lab.wfmt.no_bc");
   if (f.endsWith(" (sequential bias correction)")) return wfLabel(f.slice(0, -29)) + " · " + t("lab.wfmt.seq_bc");
   let m = /^AUTO \(weights <= (\d+) % of INT8\)$/.exec(f);
@@ -797,14 +798,14 @@ function renderWfmt() {
     const b8 = m.rows[0].bytes, c8 = m.rows[0].cycles, acc = m.rows[0].accuracy != null;
     return `<div class="card"><h3>${esc(m.name)} ${W.quick ? chip("warn", "●", t("lab.wfmt.quick")) : ""}</h3>
       <div class="sub" style="margin-bottom:8px">${t(m.key === "imagenette" ? "lab.wfmt.note_imagenette" : acc ? "lab.wfmt.note_acc" : "lab.wfmt.note_agree", {n: fmt(m.test_images), c: fmt(m.calibration_images), fp: m.fp32 == null ? "" : fmt(100 * m.fp32, 2)})}</div>
-      <div style="overflow-x:auto"><table class="wf"><tr><th>${t("lab.wfmt.col_fmt")}</th><th class="num">${t(acc ? "lab.wfmt.col_acc" : "lab.wfmt.col_agree")}</th>
+      <div style="overflow-x:auto"><table class="wf"><tr><th>${t("lab.wfmt.col_fmt")}</th><th class="num">${t(acc ? "lab.wfmt.col_acc" : "lab.wfmt.col_agree")}${m.has_gptq ? "<br><span class=\"sub\">" + t("lab.wfmt.col_round") + "</span>" : ""}</th>${m.has_gptq ? `<th class="num">${t(acc ? "lab.wfmt.col_acc" : "lab.wfmt.col_agree")}<br><span class="sub">GPTQ</span></th>` : ""}
         <th>${t("lab.wfmt.col_bytes")}</th><th class="num">${t("lab.wfmt.col_cycles")}</th><th>${t("lab.wfmt.col_layers")}</th></tr>${
       m.rows.map((r) => `<tr><td>${r.auto ? "<b>" + esc(wfLabel(r.format)) + "</b>" : esc(wfLabel(r.format))}</td>
-        <td class="num">${pct(acc ? r.accuracy : r.agree)}</td>
+        <td class="num">${r.method === "gptq" ? "—" : pct(acc ? r.accuracy : r.agree)}</td>${m.has_gptq ? `<td class="num">${r.method === "gptq" ? "<b>" + pct(acc ? r.accuracy : r.agree) + "</b>" : r.gptq ? "<b>" + pct(acc ? r.gptq.accuracy : r.gptq.agree) + "</b>" : "—"}</td>` : ""}
         <td><span class="wf-bar"><i style="width:${Math.max(2, Math.round(100 * r.bytes / b8))}%"></i></span> <span class="num">${fmt(r.bytes)}</span> <span class="sub">${fmt(100 * r.bytes / b8, 1)} %</span></td>
         <td class="num">${fmt(r.cycles)} <span class="sub">${(r.cycles >= c8 ? "+" : "−") + fmt(Math.abs(100 * (r.cycles / c8 - 1)), 2)} %</span></td>
         <td>${wfStrip(r.layers)}</td></tr>`).join("")}</table></div>
-      <div class="sub" style="margin-top:8px">${t("lab.wfmt.legend")}${m.no_decoder?.cycles ? " " + t("lab.wfmt.no_decoder", {c: fmt(m.no_decoder.cycles), d: fmt(c8 - m.no_decoder.cycles)}) : ""}</div></div>`;
+      <div class="sub" style="margin-top:8px">${m.has_gptq ? t("lab.wfmt.gptq_note") + " " : ""}${t("lab.wfmt.legend")}${m.no_decoder?.cycles ? " " + t("lab.wfmt.no_decoder", {c: fmt(m.no_decoder.cycles), d: fmt(c8 - m.no_decoder.cycles)}) : ""}</div></div>`;
   }).join("")}${(W.synth || []).length ? `<div class="card"><h3>${t("lab.wfmt.synth")}</h3>
       <table><tr><th class="num">N</th><th>${t("lab.wfmt.decoder")}</th><th class="num">LUT</th><th class="num">FF</th><th class="num">DSP</th></tr>${
       W.synth.map((r) => `<tr><td class="num">${r.N}</td><td>${r.W_PACK ? t("lab.wfmt.yes") : t("lab.wfmt.no")}</td><td class="num">${fmt(r.LUT)}</td><td class="num">${fmt(r.FF)}</td><td class="num">${fmt(r.DSP)}</td></tr>`).join("")}</table>
