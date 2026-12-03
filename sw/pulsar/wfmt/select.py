@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -36,12 +37,54 @@ DEFAULT_CANDIDATES = ("INT8", "INT4", "CB4", "INT3", "CB3", "INT2", "CB2")
 
 
 # ----------------------------------------------------------------------------- formats
-def apply_formats(net: Network, formats: dict, n: int, **opts) -> Network:
+def apply_formats(net: Network, formats: dict, n: int, hessians: dict | None = None,
+                  memo: dict | None = None, **opts) -> Network:
     """A copy of the network with the named convolutions in the given formats
-    ({layer name: "INT4" | "CB3" | "TERN" | ...}; layers not named stay as they are)."""
-    layers = [quantize_layer(L, formats[L.name], n, **opts)
-              if isinstance(L, ConvLayer) and L.name in formats else L for L in net.layers]
+    ({layer name: "INT4" | "CB3" | "TERN" | ...}; layers not named stay as they are).
+    ``method="gptq"`` needs ``hessians`` ({layer name: gptq.Hessian}).
+    ``memo``: a dict the caller keeps between calls with the same network, hessians and
+    options; a layer already quantized to a format is taken from it (a layer's result
+    does not depend on the formats of the other layers)."""
+    hs = hessians or {}
+
+    def one(L):
+        key = (L.name, formats[L.name])
+        if memo is not None and key in memo:
+            return memo[key]
+        q = quantize_layer(L, formats[L.name], n, hess=hs.get(L.name), **opts)
+        if memo is not None:
+            memo[key] = q
+        return q
+
+    layers = [one(L) if isinstance(L, ConvLayer) and L.name in formats else L
+              for L in net.layers]
     return replace(net, layers=layers)
+
+
+def _quant_job(args):
+    li, fmt = args
+    L = _JOB["net"].layers[li]
+    return quantize_layer(L, fmt, _JOB["n"], hess=(_JOB["hess"] or {}).get(L.name),
+                          **_JOB["opts"])
+
+
+def quantize_all(net: Network, n: int, formats, hessians: dict | None = None,
+                 workers: int | None = None, **opts) -> dict:
+    """Every convolution in every one of ``formats``, in parallel: the ``memo`` dict for
+    ``apply_formats`` / ``sensitivity`` / ``choose_formats`` (same options)."""
+    jobs = [(li, f) for li, L in enumerate(net.layers) if isinstance(L, ConvLayer)
+            for f in formats if f != "INT8"]
+    _JOB.update(net=net, n=n, hess=hessians, opts=opts)
+    workers = workers or int(os.environ.get("PULSAR_WFMT_JOBS", "0")) or os.cpu_count() or 1
+    if workers > 1 and len(jobs) > 1:
+        import multiprocessing
+        from concurrent.futures import ProcessPoolExecutor
+        with ProcessPoolExecutor(max_workers=min(workers, len(jobs)),
+                                 mp_context=multiprocessing.get_context("fork")) as pool:
+            res = list(pool.map(_quant_job, jobs))
+    else:
+        res = [_quant_job(j) for j in jobs]
+    return {(net.layers[li].name, f): q for (li, f), q in zip(jobs, res)}
 
 
 def uniform_formats(net: Network, fmt: str, skip: tuple = ()) -> dict:
@@ -170,7 +213,10 @@ _JOB: dict = {}
 def _sens_job(args):
     li, fmt = args
     cal, n, opts = _JOB["cal"], _JOB["n"], _JOB["opts"]
-    L = quantize_layer(cal.net.layers[li], fmt, n, **opts)
+    known = (_JOB["memo"] or {}).get((cal.net.layers[li].name, fmt))
+    L = L0 = known or quantize_layer(cal.net.layers[li], fmt, n,
+                                     hess=(_JOB["hess"] or {}).get(cal.net.layers[li].name),
+                                     **opts)
     if _JOB["bias"]:                             # alone, the layer sees the INT8 inputs
         k = {t.y.name: j for j, t in enumerate(cal.net.layers)}.get(L.x.name, -1)
         xin = [cal.xs[i] if k < 0 else cal.base[i][k] for i in range(len(cal.xs))]
@@ -178,18 +224,22 @@ def _sens_job(args):
     layers = list(cal.net.layers)
     layers[li] = L
     sc = cal.score(replace(cal.net, layers=layers), start=li)
-    return li, fmt, weight_bytes(L, n), sc.nmse, L.wq.meta["weight_nmse"]
+    return (li, fmt, weight_bytes(L, n), sc.nmse, L.wq.meta["weight_nmse"],
+            L0 if _JOB["keep"] and known is None else None)
 
 
 def sensitivity(cal: Calibration, n: int, candidates=DEFAULT_CANDIDATES, skip: tuple = (),
-                workers: int | None = None, bias_correction: bool = True, **opts) -> dict:
+                workers: int | None = None, bias_correction: bool = True,
+               hessians: dict | None = None, memo: dict | None = None, **opts) -> dict:
     """{layer name: [{"fmt", "bytes", "nmse", "weight_nmse"}, ...]} in candidate order;
-    INT8 is always the first entry."""
+    INT8 is always the first entry. ``memo`` (a dict) receives every quantized layer,
+    keyed as in ``apply_formats``, so that the mixes need not quantize them again."""
     net = cal.net
     cands = [c for c in candidates if c != "INT8"]
     convs = [k for k, L in enumerate(net.layers) if isinstance(L, ConvLayer) and L.name not in skip]
     jobs = [(li, f) for li in convs for f in cands]
-    _JOB.update(cal=cal, n=n, opts=opts, bias=bias_correction)
+    _JOB.update(cal=cal, n=n, opts=opts, bias=bias_correction, hess=hessians,
+                keep=memo is not None, memo=memo)
     workers = workers or int(os.environ.get("PULSAR_WFMT_JOBS", "0")) or os.cpu_count() or 1
     if workers > 1 and len(jobs) > 1:
         import multiprocessing
@@ -201,7 +251,9 @@ def sensitivity(cal: Calibration, n: int, candidates=DEFAULT_CANDIDATES, skip: t
         res = [_sens_job(j) for j in jobs]
     table = {net.layers[li].name: [{"fmt": "INT8", "bytes": weight_bytes(net.layers[li], n, "INT8"),
                                     "nmse": 0.0, "weight_nmse": 0.0}] for li in convs}
-    for li, f, nbytes, nmse, wn in res:
+    for li, f, nbytes, nmse, wn, q in res:
+        if memo is not None and q is not None:
+            memo[(net.layers[li].name, f)] = q
         table[net.layers[li].name].append({"fmt": f, "bytes": nbytes, "nmse": nmse,
                                            "weight_nmse": wn})
     return table
@@ -302,8 +354,10 @@ class Selection:
 def choose_formats(net: Network, xs: list, n: int, *, labels=None, max_bytes: int | None = None,
                    max_drop: float | None = None, candidates=DEFAULT_CANDIDATES,
                    skip: tuple = (), workers: int | None = None, table: dict | None = None,
+                   memo: dict | None = None,
                    cal: Calibration | None = None, bias_correction: bool = True,
-                   bias_sequential: bool = False, **opts) -> tuple[Selection, Network]:
+                   bias_sequential: bool = False, hessians: dict | None = None,
+                   **opts) -> tuple[Selection, Network]:
     """Pick a format for every convolution under a budget. Returns the selection and the
     quantized network.
 
@@ -315,9 +369,18 @@ def choose_formats(net: Network, xs: list, n: int, *, labels=None, max_bytes: in
                (``bias_correct``), in the sensitivity runs and in the result.
     Both: the max_drop prefix (smallest memory at the allowed loss); ``meets_bytes`` says
     whether the memory budget was reached. Neither: every layer to its last hull point."""
+    import time
+    trace = bool(os.environ.get("PULSAR_WFMT_TRACE"))    # timings of the steps on stderr
+    t_ = time.time()
     cal = cal or Calibration(net, xs, labels)
-    table = table or sensitivity(cal, n, candidates, skip, workers, bias_correction, **opts)
+    had_table = table is not None
+    memo = {} if memo is None else memo    # quantized layers, shared by the measured mixes
+    table = table or sensitivity(cal, n, candidates, skip, workers, bias_correction,
+                                 hessians, memo, **opts)
     moves = move_sequence(table)
+    if trace:
+        print(f"wfmt: sensitivity {'given' if had_table else f'{time.time() - t_:.0f} s'}, "
+              f"{len(moves)} moves", file=sys.stderr, flush=True)
     convs = [L.name for L in net.layers if isinstance(L, ConvLayer)]
     b8 = sum(weight_bytes(L, n, "INT8") for L in net.layers if isinstance(L, ConvLayer))
 
@@ -332,12 +395,19 @@ def choose_formats(net: Network, xs: list, n: int, *, labels=None, max_bytes: in
     def measure(k: int):
         if k not in cache:
             f = formats_at(k)
-            qn = apply_formats(net, {a: b for a, b in f.items() if b != "INT8"}, n, **opts)
+            ta = time.time()
+            qn = apply_formats(net, {a: b for a, b in f.items() if b != "INT8"}, n, hessians,
+                               memo, **opts)
+            tb = time.time()
             if bias_correction:
                 qn = bias_correct(qn, cal.xs, cal.base, sequential=bias_sequential)
+            tc = time.time()
             first = next((i for i, L in enumerate(qn.layers)
                           if isinstance(L, ConvLayer) and L.wq is not None), len(qn.layers))
             cache[k] = (qn, cal.score(qn, start=first))
+            if trace:
+                print(f"wfmt: mix {k}/{len(moves)}: weights {tb - ta:.0f} s, bias {tc - tb:.0f} s, "
+                      f"score {time.time() - tc:.0f} s", file=sys.stderr, flush=True)
         return cache[k]
 
     saved = np.cumsum([0] + [m[2] for m in moves])

@@ -240,10 +240,14 @@ def quantize_codebook(wf: np.ndarray, fmt: Fmt, n: int, cb_group: int = 1, seed:
 
 
 def quantize_layer(layer, fmt, n: int, *, scale_group: str = "tile", cb_group: int = 1,
-                   seed: int = 0):
+                   seed: int = 0, method: str = "round", hess=None, gptq: dict | None = None):
     """A copy of a ConvLayer with its weights in format ``fmt`` (a Fmt, or "TERN"):
     effective INT8 weights, new per-channel scales, the bias moved to the new accumulator
-    scale, and ``wq`` set. ``Fmt.INT8`` returns the layer unchanged."""
+    scale, and ``wq`` set. ``Fmt.INT8`` returns the layer unchanged.
+
+    method "round": rounding to nearest (this module). "gptq": the same scales, shifts
+    and table size, codes chosen by GPTQ on the layer's calibration Hessian ``hess``
+    (``gptq.collect_hessians``; ``gptq``: solver options). ADR-0025."""
     ternary = isinstance(fmt, str) and fmt.upper() == "TERN"
     if not ternary:
         fmt = Fmt[fmt.upper()] if isinstance(fmt, str) else Fmt(fmt)
@@ -258,6 +262,18 @@ def quantize_layer(layer, fmt, n: int, *, scale_group: str = "tile", cb_group: i
         wq, w8, s = quantize_codebook(wf, fmt, n, cb_group, seed, fallback_scale=s0)
     else:
         wq, w8, s = quantize_int(wf, fmt, n, scale_group, s0)
+    if method == "gptq":
+        from .gptq import gptq_weights
+        if hess is None:
+            raise ValueError(f"GPTQ needs the calibration Hessian of layer {base.name}")
+        codes, tables, w8, s_new, info = gptq_weights(wf, hess, wq, s, n, **(gptq or {}))
+        # a channel whose scale cannot be kept (no weight left) keeps the INT8 scale
+        s = np.where(np.isfinite(s_new) & (s_new > 0), s_new, s)
+        wq = replace(wq, codes=_pad(codes, n), tables=tables,
+                     meta={**wq.meta, "method": "gptq", **info})
+        assert w8.min() >= -128 and w8.max() <= 127
+    elif method != "round":
+        raise ValueError(f"method {method!r}: round | gptq")
     bias = np.rint(np.asarray(base.bias, np.float64) * s0 / s)
     bias = np.clip(bias, -(2 ** 31 - 1), 2 ** 31 - 1).astype(np.int64)   # INT32 accumulator
     den = float((wf ** 2).sum())
