@@ -81,7 +81,7 @@ SV_SRCS := $(sort $(shell find $(ROOT)/rtl $(ROOT)/fpga -type f \( -name '*.sv' 
 BOARD_DIR := $(ROOT)/fpga/qmtech_xc7a100t
 
 
-.PHONY: models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local asic asic-local
+.PHONY: models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
 .PHONY: lab lab-vendor lab-pdf help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
         test test-sw test-rtl test-rtl-local test-random-init test-random-init-local test-random-init-ci \
         reset-audit synth synth-wfmt synth-wfmt-local ci ci-local clean distclean
@@ -215,13 +215,14 @@ ci: ## Everything CI runs (on the cloud worker; CLOUD=0 here)
 	$(call cloud,ci-local)
 ci-local: spdx-check lint fmt-check reset-audit test test-random-init-ci synth
 
+IMAGENETTE_ARGS ?=   # --quick: small sets, a smoke test (writes wfmt_imagenette_quick.json)
 bench-imagenette: ## ResNet-18 with packed weights: real top-1 on Imagenette (downloads 340 MB; cloud worker)
 	$(call cloud_heavy,bench-imagenette-local)
 bench-imagenette-local:
 	$(PYTHON) -m pip install -q pillow
 	PULSAR_IMAGENETTE=$(BUILD_DIR)/datasets/imagenette2-320 \
 	PULSAR_IMAGENETTE_MODEL=$(BUILD_DIR)/datasets/resnet18_imagenette_int8.onnx \
-	  $(PYTHON) $(ROOT)/benchmarks/wfmt_imagenette.py
+	  $(PYTHON) $(ROOT)/benchmarks/wfmt_imagenette.py $(IMAGENETTE_ARGS)
 	$(PYTHON) $(ROOT)/benchmarks/wfmt_eval.py --report-only
 
 models: ## Build MNIST-CNN and ResNet-18 INT8 models (downloads data/weights; needs torch)
@@ -252,7 +253,7 @@ latency-local:
 # to the cycle model and inside the latency bound (ADR-0024). WFMT_LATENCY_FMTS, _IMAGES.
 # Formats run one after another; the images of a format are split over LATENCY_SHARDS
 # simulations in parallel (default: one per two cores, at most 16).
-WFMT_LATENCY_FMTS   ?= INT8 INT4 CB4 INT2
+WFMT_LATENCY_FMTS   ?= INT8 INT4 CB4 INT2 INT4-GPTQ CB4-GPTQ INT2-GPTQ
 WFMT_LATENCY_IMAGES ?= 300
 LATENCY_SHARDS      ?= $(shell n=$$(( $$(nproc) / 2 )); [ $$n -gt 16 ] && n=16; [ $$n -lt 1 ] && n=1; echo $$n)
 latency-wfmt: ## MNIST with packed weights: RTL latency runs on the DDR model (cloud worker)
@@ -262,6 +263,13 @@ latency-wfmt-local:
 	  MNIST_LATENCY_FMT=$$f MNIST_LATENCY_IMAGES=$(WFMT_LATENCY_IMAGES) \
 	  MNIST_LATENCY_SHARDS=$(LATENCY_SHARDS) \
 	    $(PYTEST) $(ROOT)/sim/top/test_top.py::test_mnist_latency -q -n $(LATENCY_SHARDS) || exit 1; done
+	$(PYTHON) $(ROOT)/benchmarks/wfmt_eval.py --report-only
+
+rtl-gptq: ## ResNet-18 layers with GPTQ weights on the W_PACK RTL (after bench-imagenette; cloud worker)
+	$(call cloud_heavy,rtl-gptq-local)
+rtl-gptq-local:
+	RESNET_GPTQ_SAMPLE=$(BUILD_DIR)/wfmt_gptq_sample.pkl \
+	  $(PYTEST) $(ROOT)/sim/top/test_top.py::test_resnet_gptq_layers -q
 	$(PYTHON) $(ROOT)/benchmarks/wfmt_eval.py --report-only
 
 asic: ## OpenLane 2 + sky130 run of asic/$(ASIC_DESIGN) (array4, top4, pe1; Docker; cloud worker)

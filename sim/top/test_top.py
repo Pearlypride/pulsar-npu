@@ -604,9 +604,26 @@ async def mnist_latency(dut):
     await tb.start(1 << 21, KV260_DDR)
     net = load_qdq(str(model), "mnist")
     wf = os.environ.get("MNIST_LATENCY_FMT", "")      # packed weights (W_PACK build)
-    if wf:
+    if wf:                                            # "INT4", or "INT4-GPTQ" (ADR-0025)
         from pulsar.wfmt.select import apply_formats, uniform_formats
-        net = apply_formats(net, uniform_formats(net, wf), tb.cfg.n)
+        fmt, _, how = wf.partition("-")
+        opts = {}
+        if how == "GPTQ":       # Hessians on the first 1000 training images, as in wfmt_eval
+            from pulsar.wfmt.gptq import collect_hessians
+            tr = np.frombuffer(gzip.open(data.with_name("train-images-idx3-ubyte.gz")).read(),
+                               np.uint8, offset=16).reshape(-1, 28, 28, 1)[:1000]
+            hs = collect_hessians(net, [net.input.quantize(x.astype(np.float32) / 255.0)
+                                        for x in tr], workers=1)
+            opts = {"hessians": hs, "method": "gptq"}
+        rounded = apply_formats(net, uniform_formats(net, fmt), tb.cfg.n)
+        net = apply_formats(net, uniform_formats(net, fmt), tb.cfg.n, **opts)
+        if opts:                # GPTQ changes weight values only: same program, same cycles
+            a = compile_network(rounded, tb.cfg, dram_size=1 << 21)
+            b = compile_network(net, tb.cfg, dram_size=1 << 21)
+            assert len(a.words) == len(b.words) and not np.array_equal(a.dram.data, b.dram.data)
+            for t in (KV260_DDR, KV260_DDR.ideal(), KV260_DDR.wcet()):
+                assert simulate(a.words, tb.cfg, t, a.prog_addr).cycles == \
+                    simulate(b.words, tb.cfg, t, b.prog_addr).cycles
     cm = compile_network(net, tb.cfg, dram_size=1 << 21)
     bound = simulate(cm.words, tb.cfg, KV260_DDR.wcet(), cm.prog_addr).cycles
     imgs = np.frombuffer(gzip.open(data).read(), np.uint8, offset=16).reshape(-1, 28, 28, 1)
@@ -750,6 +767,36 @@ async def network_wfmt(dut):
     xq = tb.rng.integers(-128, 128, (net.input.h, net.input.w, net.input.c))
     perf, _, _ = await tb.run_compiled(cm, xq, "wfmt resnet INT4")
     rows["resnet-INT4"] = {"cycles": perf["cycles"], "weight_bytes": cm.stats["weight_bytes"]}
+    # GPTQ weights (ADR-0025): other codes in the same formats. The RTL must give the exact
+    # output and the cycle count of the rounded network (the timing has no data in it).
+    from pulsar.wfmt.gptq import collect_hessians
+
+    def calib(net_, count):
+        r = np.random.default_rng(11)
+        out = []
+        for _ in range(count):
+            x = r.normal(0, 40, (net_.input.h, net_.input.w, 1)) + r.normal(0, 25, (1, 1, net_.input.c)) \
+                + r.normal(0, 12, (net_.input.h, net_.input.w, net_.input.c))
+            out.append(np.clip(np.rint(x), -128, 127).astype(np.int64))
+        return out
+    hs = collect_hessians(base, calib(base, 8), workers=1)
+    for label in ("mixed", "INT4", "CB3", "INT2"):
+        fm = {k: v for k, v in plans[label].items() if v != "INT8"}
+        net = apply_formats(base, fm, n, hs, method="gptq")
+        assert any(not np.array_equal(a.w, b.w)
+                   for a, b in zip(net.layers, apply_formats(base, fm, n).layers))
+        cm = compile_network(net, tb.cfg, dram_size=1 << 21)
+        xq = tb.rng.integers(-128, 128, (net.input.h, net.input.w, net.input.c))
+        perf, _, _ = await tb.run_compiled(cm, xq, f"wfmt gptq {label}")
+        assert perf["cycles"] == rows[label]["cycles"], (label, perf["cycles"], rows[label])
+        rows[f"gptq-{label}"] = {"cycles": perf["cycles"], "weight_bytes": cm.stats["weight_bytes"]}
+    net = apply_formats(res, uniform_formats(res, "INT4"), n,
+                        collect_hessians(res, calib(res, 8), workers=1), method="gptq")
+    cm = compile_network(net, tb.cfg, dram_size=1 << 21)
+    xq = tb.rng.integers(-128, 128, (net.input.h, net.input.w, net.input.c))
+    perf, _, _ = await tb.run_compiled(cm, xq, "wfmt gptq resnet INT4")
+    assert perf["cycles"] == rows["resnet-INT4"]["cycles"]
+    rows["gptq-resnet-INT4"] = {"cycles": perf["cycles"], "weight_bytes": cm.stats["weight_bytes"]}
     # Latency bound under DDR (ADR-0012) with the decoder in the weight path.
     net = apply_formats(base, {k: v for k, v in plans["mixed"].items() if v != "INT8"}, n)
     cm = compile_network(net, tb.cfg, dram_size=1 << 21)
@@ -767,6 +814,40 @@ async def network_wfmt(dut):
                   max(seen), bound)
     with open("network_wfmt.json", "w") as f:
         json.dump(rows, f, indent=2)
+
+
+@cocotb.test()
+async def resnet_gptq_layers(dut):
+    """Opt-in (RESNET_GPTQ_SAMPLE=<file written by benchmarks/wfmt_imagenette.py>): real
+    ResNet-18 convolutions with GPTQ weights on the activations of a real image, on the
+    W_PACK RTL with the KV260 DDR model. Exact output and latency against the model
+    (run_compiled), the cycle count of the rounded weights, and the latency bound."""
+    import pickle
+    path = os.environ.get("RESNET_GPTQ_SAMPLE", "")
+    tb = TopTB(dut)
+    if not path or not os.path.exists(path) or not tb.cfg.w_pack or tb.cfg.n != 16:
+        dut._log.info("resnet_gptq_layers: skipped (set RESNET_GPTQ_SAMPLE, W_PACK N = 16)")
+        return
+    from pulsar.compiler.ir import Network
+    from pulsar.perf.axi_mem import KV260_DDR
+    await tb.start(1 << 23, KV260_DDR)
+    results = []
+    with open(path, "rb") as f:
+        sample = pickle.load(f)
+    for item in sample:
+        Lg, Lr, x = item["gptq"], item["rounded"], item["x"]
+        cm = compile_network(Network(Lg.name, [Lg]), tb.cfg, dram_size=1 << 23)
+        cr = compile_network(Network(Lr.name, [Lr]), tb.cfg, dram_size=1 << 23)
+        assert len(cm.words) == len(cr.words)
+        bound = simulate(cm.words, tb.cfg, KV260_DDR.wcet(), cm.prog_addr).cycles
+        assert bound == simulate(cr.words, tb.cfg, KV260_DDR.wcet(), cr.prog_addr).cycles
+        perf, rows, _ = await tb.run_compiled(cm, x, f"gptq {item['label']}")
+        assert perf["cycles"] <= bound
+        results.append({"layer": Lg.name, "format": item["label"], "cycles": perf["cycles"],
+                        "bound": bound, "weights_changed": int((Lg.w != Lr.w).sum()),
+                        "weights": int(Lg.w.size)})
+    with open("resnet_gptq_layers.json", "w") as f:
+        json.dump(results, f, indent=2)
 
 
 def tb_cfg_n() -> int:
@@ -827,6 +908,15 @@ def test_resnet18_full():
         pytest.skip("set RESNET18_FULL=1 to run")
     simlib.run("pulsar_top", "test_top", PulsarConfig().rtl_params(), block="top-resnet18",
                testcase="resnet18_full", extra_env={"PULSAR_P_RESNET18_FULL": "1"})
+
+
+def test_resnet_gptq_layers():
+    """Opt-in (RESNET_GPTQ_SAMPLE=<file>): ResNet-18 layers with GPTQ weights on the
+    W_PACK RTL (make rtl-gptq)."""
+    if not os.environ.get("RESNET_GPTQ_SAMPLE"):
+        pytest.skip("set RESNET_GPTQ_SAMPLE to run")
+    simlib.run("pulsar_top", "test_top", PulsarConfig(w_pack=True).rtl_params(),
+               block="top-resnet-gptq", testcase="resnet_gptq_layers")
 
 
 _LAT_SHARDS = int(os.environ.get("MNIST_LATENCY_SHARDS", "1"))
