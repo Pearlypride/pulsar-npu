@@ -4,7 +4,7 @@
 #
 # Cloud worker for the heavy work (stage 8d, ADR-0023, docs/cloud.md): make ci, the
 # random-initial-state regression, RTL latency runs, OpenLane, benchmarks. One disposable
-# x86 instance (c7a.4xlarge spot by default, on-demand when spot has no capacity), tagged
+# x86 instance (c7a.4xlarge, spot; on-demand only when asked with --ondemand), tagged
 # project=pulsar, plus one persistent gp3 data volume (checkout, toolchain, Docker with
 # the OpenLane image and the PDK, build cache). The instance is terminated on `down` and
 # when idle; the data volume keeps everything for the next `up`.
@@ -31,6 +31,13 @@
 #   smaller one with a message. A running worker of another size is replaced only when it
 #   is idle and the requested size can be launched; otherwise it is used as it is.
 #
+# Market: spot. When spot cannot serve a size (no capacity, quota) the next smaller size is
+#   tried on spot; if none starts, the command fails and says so. On-demand is used only
+#   with --ondemand (or PULSAR_CLOUD_ONDEMAND=1) before the subcommand: then it is the
+#   fallback, announced with its price, and that worker powers itself off after
+#   PULSAR_CLOUD_OD_MAX_HOURS (2) hours whatever runs. Nothing moves to on-demand silently,
+#   also not after an idle stop or a spot interruption (stage 11, ADR-0023 amendment).
+#
 # Guards (ADR-0023): the worker powers itself off after PULSAR_CLOUD_IDLE_MIN (20) minutes
 # without a job and after PULSAR_CLOUD_MAX_HOURS (8) hours whatever runs; a CloudWatch
 # alarm terminates it after 60 minutes below 3 % CPU if its own watchdog fails; `up`
@@ -38,10 +45,12 @@
 set -euo pipefail
 
 SIZE=${PULSAR_CLOUD_SIZE:-} SIZE_ASKED=${PULSAR_CLOUD_SIZE:+1}
+OD_OK=${PULSAR_CLOUD_ONDEMAND:-}; [ "$OD_OK" = 0 ] && OD_OK=""
 while [ $# -gt 0 ]; do
   case $1 in
     --size) SIZE=${2:?--size 4xl|8xl|16xl}; SIZE_ASKED=1; shift 2 ;;
     --size=*) SIZE=${1#*=}; SIZE_ASKED=1; shift ;;
+    --ondemand) OD_OK=1; shift ;;
     *) break ;;
   esac
 done
@@ -51,7 +60,8 @@ case $SIZE in 4xl|8xl|16xl) ;; *) echo "cloud: --size $SIZE: 4xl | 8xl | 16xl" >
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 export AWS_PROFILE=${AWS_PROFILE:-pulsar} AWS_REGION=${AWS_REGION:-us-east-1}
 TYPE=${PULSAR_CLOUD_TYPE:-c7a.${SIZE}arge}        # 4xl -> c7a.4xlarge, ...
-MARKET=${PULSAR_CLOUD_MARKET:-spot}              # spot (on-demand fallback) | on-demand
+MARKET=${PULSAR_CLOUD_MARKET:-spot}              # spot | on-demand (the latter needs --ondemand)
+OD_MAX_HOURS=${PULSAR_CLOUD_OD_MAX_HOURS:-2}     # an on-demand worker powers off after this
 DATA_GB=${PULSAR_CLOUD_DATA_GB:-80}
 ROOT_GB=16
 IDLE_MIN=${PULSAR_CLOUD_IDLE_MIN:-20}
@@ -65,7 +75,7 @@ UBUNTU_OWNER=099720109477                        # Canonical
 AMI_NAME='ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*'
 LOGIN=ubuntu
 KEY=$HOME/.ssh/pulsar_worker
-DIR=$ROOT/build/cloud
+DIR=${PULSAR_CLOUD_DIR:-$ROOT/build/cloud}
 STATE=$DIR/state.env
 TAG='{Key=project,Value=pulsar}'
 
@@ -74,13 +84,14 @@ mkdir -p "$DIR/jobs" "$DIR/ledger"
 [ -f "$STATE" ] && source "$STATE"
 VOL_ID=${VOL_ID:-} AZ=${AZ:-} SG_ID=${SG_ID:-} INSTANCE_ID=${INSTANCE_ID:-}
 RUN_MARKET=${RUN_MARKET:-} RUN_PRICE=${RUN_PRICE:-} LAUNCHED=${LAUNCHED:-} VOL_CREATED=${VOL_CREATED:-0}
-RUN_TYPE=${RUN_TYPE:-}
+RUN_TYPE=${RUN_TYPE:-} STEPPED_FROM=${STEPPED_FROM:-} STEPPED_AT=${STEPPED_AT:-0}
 
 say() { echo "cloud: $*" >&2; }
 die() { say "$*"; exit 1; }
 save_state() {
-  printf 'VOL_ID=%s\nVOL_CREATED=%s\nAZ=%s\nSG_ID=%s\nINSTANCE_ID=%s\nRUN_MARKET=%s\nRUN_PRICE=%s\nLAUNCHED=%s\nRUN_TYPE=%s\n' \
-    "$VOL_ID" "$VOL_CREATED" "$AZ" "$SG_ID" "$INSTANCE_ID" "$RUN_MARKET" "$RUN_PRICE" "$LAUNCHED" "$RUN_TYPE" > "$STATE"
+  printf 'VOL_ID=%s\nVOL_CREATED=%s\nAZ=%s\nSG_ID=%s\nINSTANCE_ID=%s\nRUN_MARKET=%s\nRUN_PRICE=%s\nLAUNCHED=%s\nRUN_TYPE=%s\nSTEPPED_FROM=%s\nSTEPPED_AT=%s\n' \
+    "$VOL_ID" "$VOL_CREATED" "$AZ" "$SG_ID" "$INSTANCE_ID" "$RUN_MARKET" "$RUN_PRICE" "$LAUNCHED" "$RUN_TYPE" \
+    "$STEPPED_FROM" "$STEPPED_AT" > "$STATE"
 }
 SSH_OPTS=(-i "$KEY" -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$DIR/known_hosts"
           -o ServerAliveInterval=30 -o ConnectTimeout=10 -o LogLevel=ERROR)
@@ -239,7 +250,8 @@ run_instances() {   # $1 market, $2 price, $3 on-demand price; prints the instan
 }
 can_launch() {   # can the account launch $TYPE at all? Sets WHY when it cannot.
   local v qs qo; v=$(vcpus "$TYPE"); qs=$(quota "$QUOTA_SPOT"); qo=$(quota "$QUOTA_OD")
-  if [ "$qo" -lt "$v" ] && { [ "$MARKET" != spot ] || [ "$qs" -lt "$v" ]; }; then
+  if { [ "$MARKET" = spot ] && [ "$qs" -lt "$v" ] && [ -z "$OD_OK" ]; } ||
+     { [ "$qo" -lt "$v" ] && { [ "$MARKET" != spot ] || [ "$qs" -lt "$v" ]; }; }; then
     WHY="$TYPE needs $v vCPU; quotas: spot $qs, on-demand $qo (request an increase in Service Quotas)"
     return 1
   fi
@@ -256,13 +268,16 @@ can_launch() {   # can the account launch $TYPE at all? Sets WHY when it cannot.
     return 1
   fi
 }
-try_launch() {   # launch $TYPE: spot first, on-demand when spot cannot; 1 = not possible (WHY)
+try_launch() {   # launch $TYPE on spot; on-demand only with --ondemand; 1 = not possible (WHY)
   local od sp err v qs qo
   v=$(vcpus "$TYPE"); qs=$(quota "$QUOTA_SPOT"); qo=$(quota "$QUOTA_OD")
   od=$(od_price "$TYPE")
   RUN_MARKET=$MARKET
   if [ "$MARKET" = spot ] && [ "$qs" -lt "$v" ]; then
-    say "$TYPE needs $v vCPU, the spot quota is $qs: on-demand"; RUN_MARKET=on-demand
+    if [ -z "$OD_OK" ]; then
+      WHY="$TYPE needs $v vCPU, the spot quota is $qs (on-demand only with --ondemand)"; return 1
+    fi
+    say "$TYPE needs $v vCPU, the spot quota is $qs"; RUN_MARKET=on-demand
   fi
   if [ "$RUN_MARKET" = spot ]; then
     sp=$(spot_price "$TYPE" "$AZ"); RUN_PRICE=${sp:-$od}
@@ -271,13 +286,20 @@ try_launch() {   # launch $TYPE: spot first, on-demand when spot cannot; 1 = not
       if grep -q UnauthorizedOperation <<< "$err"; then WHY="the IAM policy does not allow $TYPE"; return 1; fi
       grep -qE 'InsufficientInstanceCapacity|SpotMaxPriceTooLow|MaxSpotInstanceCountExceeded|VcpuLimitExceeded|capacity' <<< "$err" ||
         die "launch failed: $err"
-      say "no spot for $TYPE ($(grep -oE '\(([A-Za-z]+)\)' <<< "$err" | head -1)): on-demand at \$$od/h"
+      if [ -z "$OD_OK" ]; then
+        WHY="no spot for $TYPE $(grep -oE '\(([A-Za-z]+)\)' <<< "$err" | head -1) (on-demand only with --ondemand)"
+        return 1
+      fi
+      say "no spot for $TYPE ($(grep -oE '\(([A-Za-z]+)\)' <<< "$err" | head -1))"
       RUN_MARKET=on-demand
     fi
   fi
   if [ "$RUN_MARKET" = on-demand ]; then
+    [ -n "$OD_OK" ] || die "on-demand needs --ondemand (PULSAR_CLOUD_MARKET=on-demand alone is not enough)"
     if [ "$qo" -lt "$v" ]; then WHY="$TYPE needs $v vCPU on-demand, the quota is $qo"; return 1; fi
     RUN_PRICE=$od
+    [ "$OD_MAX_HOURS" -lt "$MAX_HOURS" ] && MAX_HOURS=$OD_MAX_HOURS
+    say "WARNING: ON-DEMAND $TYPE at \$$od/h (asked with --ondemand); it powers itself off after $MAX_HOURS h, at most \$$(python3 -c "print(round($od*$MAX_HOURS,2))")"
     if ! INSTANCE_ID=$(run_instances on-demand "$od" "$od" 2> "$DIR/launch.err"); then
       err=$(cat "$DIR/launch.err")
       grep -qE 'UnauthorizedOperation|VcpuLimitExceeded|InsufficientInstanceCapacity' <<< "$err" ||
@@ -297,13 +319,19 @@ launch() {
   ensure_network
   ensure_volume
   aws ec2 wait volume-available --volume-ids "$VOL_ID"   # a previous worker may still be letting go
-  local t ok=0
+  local t ok=0 first=""
+  STEPPED_FROM="" STEPPED_AT=0
   for t in $(size_order); do
     TYPE=$t WHY=""
+    [ -n "$first" ] || first=$t
     if try_launch; then ok=1; break; fi
     say "$WHY: stepping down"
   done
-  [ $ok = 1 ] || die "no worker size could be launched: $WHY"
+  # A smaller worker than asked: remember it, so that the next command asking for the same
+  # size keeps this worker instead of trading it for a size that was not available.
+  [ $ok = 1 ] && [ "$TYPE" != "$first" ] && STEPPED_FROM=$first STEPPED_AT=$(date +%s)
+  [ $ok = 1 ] || die "no worker could be launched: $WHY." \
+    "${OD_OK:+(on-demand was allowed)}${OD_OK:-Nothing was started. Retry later, or allow on-demand for this command: cloud.sh --ondemand ...}"
   RUN_TYPE=$TYPE
   LAUNCHED=$(date +%s); save_state
   say "launched $INSTANCE_ID: $TYPE ($(vcpus "$TYPE") vCPU) $RUN_MARKET at \$$RUN_PRICE/h in $AZ"
@@ -341,6 +369,10 @@ resize_if_asked() {   # a running worker of another size than the one asked for
            python3 -c 'import json,sys; print(json.load(sys.stdin).get("running_jobs", 1))' 2> /dev/null || echo 1)
   if [ "$busy" != 0 ]; then
     say "worker $INSTANCE_ID is a $cur with a job running: using it (asked for $want)"; TYPE=$cur; return
+  fi
+  if [ "$want" = "$STEPPED_FROM" ] && [ $(( $(date +%s) - STEPPED_AT )) -lt 3600 ]; then
+    say "keeping the running $cur: $want could not be launched $(( ($(date +%s) - STEPPED_AT) / 60 )) min ago"
+    TYPE=$cur; return
   fi
   WHY=""
   if ! can_launch; then say "$WHY: keeping the running $cur"; TYPE=$cur; return; fi

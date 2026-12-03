@@ -44,7 +44,7 @@ make latency CLOUD_SIZE=8xl                    # any heavy make target
 | `8xl` | c7a.8xlarge | 32 | 0.58 |
 | `16xl` | c7a.16xlarge | 64 | 0.94 |
 
-- Spot first, on-demand when spot cannot serve the request, as before.
+- Spot only, unless the command says `--ondemand` (section "Spot and on-demand").
 - **Stepping down:** a size the account cannot launch (vCPU quota, IAM policy) is replaced
   by the next smaller one, with a message that says why.
 - **A running worker of another size** is replaced only when it is idle and the requested
@@ -56,17 +56,14 @@ make latency CLOUD_SIZE=8xl                    # any heavy make target
   latency runs are split into parallel simulations (`LATENCY_SHARDS`), the Yosys sweep runs
   its configurations side by side. Everything else stays on `4xl`.
 - **Quotas, us-east-1, read on 2026-12-02:** 64 vCPU for spot (raised from 32 that day),
-  16 vCPU on-demand (an increase to 96 is requested). So `8xl` and `16xl` run on spot only;
-  when spot cannot serve them, the on-demand fallback is `4xl`. The IAM policy needs
+  16 vCPU on-demand (an increase to 96 is requested). So `8xl` and `16xl` run on spot only. The IAM policy needs
   version 3 for the two larger types; until it is applied every request steps down to `4xl`.
 
 ## The machine
 
 - **Instance:** `c7a.4xlarge` (16 cores, 32 GiB, x86), Ubuntu 24.04, us-east-1, tagged
   `project=pulsar`.
-  - Spot is the default. When spot has no capacity, `cloud.sh` launches on-demand and says
-    so.
-  - `PULSAR_CLOUD_MARKET=on-demand` forces on-demand.
+  - Spot. On-demand only with `--ondemand` (section "Spot and on-demand").
   - `PULSAR_CLOUD_TYPE=c7i.4xlarge` picks the other allowed type; `--size` picks a larger
     c7a (section "Worker size").
 - **The instance is disposable.** `down`, and every guard, terminate it.
@@ -121,8 +118,27 @@ about $1.1. Since then they count the gross cost (`IncludeCredit` and `IncludeRe
 so both figures are real. AWS Budgets lags by hours; the ledger does not.
 
 A spot interruption gives two minutes' notice. The watchdog writes it into the running job's
-log, and the job ends without an exit code: run it again. `cloud.sh` tries spot first and
-falls back to on-demand.
+log, and the job ends without an exit code: run it again.
+
+## Spot and on-demand
+
+Since stage 11 the worker never moves to on-demand by itself. In stage 10 it did: after an
+idle stop the next command found no spot capacity, launched a c7a.16xlarge on-demand at
+$3.28/h with one line of output, and that went unnoticed for 82 minutes (about $4.5).
+
+- **Default: spot only.** When spot cannot serve the asked size (no capacity, spot quota), the
+  next smaller size is tried on spot. When no size starts, the command fails with
+  "Nothing was started" and launches nothing. The same after an idle stop or a spot
+  interruption.
+- **`--ondemand`** before the subcommand (or `PULSAR_CLOUD_ONDEMAND=1`) allows on-demand as the
+  fallback for that command: `scripts/cloud.sh --ondemand make ci`. The launch prints
+  `WARNING: ON-DEMAND <type> at $<price>/h` with the most it can cost, and that worker powers
+  itself off after `PULSAR_CLOUD_OD_MAX_HOURS` (2) hours whatever runs.
+- `PULSAR_CLOUD_MARKET=on-demand` (on-demand without trying spot) also needs `--ondemand`.
+- A worker that came out smaller than asked is kept for an hour when the same size is asked
+  again (it is not traded for a size that had no capacity a moment ago).
+- Test: `sw/tests/test_cloud.py` runs `cloud.sh` against a fake `aws` and checks that no
+  on-demand launch is attempted without the flag.
 
 ## Cost (estimate)
 

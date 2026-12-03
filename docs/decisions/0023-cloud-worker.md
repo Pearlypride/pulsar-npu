@@ -207,3 +207,19 @@ The owner raised the limits ($50 a step without asking, $500 a month, F2 still o
   spot raised from 32 to 64 vCPU, on-demand 16 vCPU (96 requested) — until then `8xl` and
   `16xl` are spot only and the on-demand fallback is `4xl`.
 - The month fuse in `cloud.sh` is $500.
+
+## Amendment, 2026-12-04 (stage 11): no silent on-demand
+
+In stage 10 the fallback "on-demand when spot has no capacity" launched a c7a.16xlarge at
+$3.28/h after an idle stop; it ran 82 minutes (about $4.5) before it was noticed. The owner's
+rule since then: spot by default, on-demand only when asked.
+
+- Without `--ondemand` (or `PULSAR_CLOUD_ONDEMAND=1`) `cloud.sh` launches spot only: it steps
+  down through the smaller sizes on spot and, when none starts, fails without launching.
+- With `--ondemand` the fallback is announced (`WARNING: ON-DEMAND`, price, maximum cost)
+  and the machine powers itself off after 2 hours (`PULSAR_CLOUD_OD_MAX_HOURS`).
+- A stepped-down worker is kept for an hour when the same larger size is asked again.
+  Without this the next command terminated the worker it had just got and found nothing.
+- `sw/tests/test_cloud.py`: `cloud.sh` against a fake `aws`.
+- Cost of the rule: on 2026-12-04 us-east-1a had no c7a / c7i spot capacity for about an
+  hour; the commands failed and were retried. The data volume pins the worker to one zone.
