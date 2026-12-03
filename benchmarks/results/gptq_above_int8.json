@@ -1,0 +1,324 @@
+{
+  "model": "ResNet-18, ImageNet-pretrained; INT8 by ONNX Runtime, calibrated on Imagenette training images",
+  "format": "INT4 + GPTQ, uniform",
+  "quick": false,
+  "calibration_images": 100,
+  "hessian_images": 500,
+  "datasets": {
+    "Imagenette": {
+      "images": 3925,
+      "fp32_accuracy": 0.7798726114649681,
+      "fp32_predicts_calibration_class": 0.780891719745223,
+      "std_error_pp": 0.652367221410675,
+      "rows": [
+        {
+          "network": "INT8",
+          "accuracy": 0.7880254777070064,
+          "predicts_calibration_class": 0.7892993630573248
+        },
+        {
+          "network": "stage 10 | none",
+          "accuracy": 0.7628025477707007,
+          "predicts_calibration_class": 0.7643312101910829,
+          "mcnemar_vs_int8": {
+            "only_first_right": 222,
+            "only_second_right": 123,
+            "p_value": 1.0879504874471457e-07
+          },
+          "calibration": "stage 10",
+          "bias_correction": "none"
+        },
+        {
+          "network": "stage 10 | local",
+          "accuracy": 0.7959235668789809,
+          "predicts_calibration_class": 0.7974522292993631,
+          "mcnemar_vs_int8": {
+            "only_first_right": 75,
+            "only_second_right": 106,
+            "p_value": 0.025483292434829635
+          },
+          "calibration": "stage 10",
+          "bias_correction": "local"
+        },
+        {
+          "network": "stage 10 | sequential",
+          "accuracy": 0.8050955414012739,
+          "predicts_calibration_class": 0.8068789808917197,
+          "mcnemar_vs_int8": {
+            "only_first_right": 93,
+            "only_second_right": 160,
+            "p_value": 3.0178753363674265e-05
+          },
+          "calibration": "stage 10",
+          "bias_correction": "sequential"
+        },
+        {
+          "network": "seed 1 | none",
+          "accuracy": 0.7735031847133758,
+          "predicts_calibration_class": 0.7755414012738854,
+          "mcnemar_vs_int8": {
+            "only_first_right": 191,
+            "only_second_right": 134,
+            "p_value": 0.0018501789654930439
+          },
+          "calibration": "seed 1",
+          "bias_correction": "none"
+        },
+        {
+          "network": "seed 1 | local",
+          "accuracy": 0.7979617834394904,
+          "predicts_calibration_class": 0.7997452229299363,
+          "mcnemar_vs_int8": {
+            "only_first_right": 75,
+            "only_second_right": 114,
+            "p_value": 0.005566130513722016
+          },
+          "calibration": "seed 1",
+          "bias_correction": "local"
+        },
+        {
+          "network": "seed 1 | sequential",
+          "accuracy": 0.8096815286624204,
+          "predicts_calibration_class": 0.8112101910828026,
+          "mcnemar_vs_int8": {
+            "only_first_right": 84,
+            "only_second_right": 169,
+            "p_value": 9.833042945424506e-08
+          },
+          "calibration": "seed 1",
+          "bias_correction": "sequential"
+        },
+        {
+          "network": "seed 2 | none",
+          "accuracy": 0.7791082802547771,
+          "predicts_calibration_class": 0.780891719745223,
+          "mcnemar_vs_int8": {
+            "only_first_right": 172,
+            "only_second_right": 137,
+            "p_value": 0.052913418774489955
+          },
+          "calibration": "seed 2",
+          "bias_correction": "none"
+        },
+        {
+          "network": "seed 2 | local",
+          "accuracy": 0.7921019108280255,
+          "predicts_calibration_class": 0.794140127388535,
+          "mcnemar_vs_int8": {
+            "only_first_right": 89,
+            "only_second_right": 105,
+            "p_value": 0.2814765790638706
+          },
+          "calibration": "seed 2",
+          "bias_correction": "local"
+        },
+        {
+          "network": "seed 2 | sequential",
+          "accuracy": 0.7956687898089172,
+          "predicts_calibration_class": 0.7977070063694267,
+          "mcnemar_vs_int8": {
+            "only_first_right": 110,
+            "only_second_right": 140,
+            "p_value": 0.06642115124004332
+          },
+          "calibration": "seed 2",
+          "bias_correction": "sequential"
+        },
+        {
+          "network": "seed 3 | none",
+          "accuracy": 0.7834394904458599,
+          "predicts_calibration_class": 0.7852229299363057,
+          "mcnemar_vs_int8": {
+            "only_first_right": 179,
+            "only_second_right": 161,
+            "p_value": 0.3565704926911357
+          },
+          "calibration": "seed 3",
+          "bias_correction": "none"
+        },
+        {
+          "network": "seed 3 | local",
+          "accuracy": 0.7951592356687898,
+          "predicts_calibration_class": 0.7969426751592357,
+          "mcnemar_vs_int8": {
+            "only_first_right": 75,
+            "only_second_right": 103,
+            "p_value": 0.042694346854409676
+          },
+          "calibration": "seed 3",
+          "bias_correction": "local"
+        },
+        {
+          "network": "seed 3 | sequential",
+          "accuracy": 0.8056050955414013,
+          "predicts_calibration_class": 0.8078980891719745,
+          "mcnemar_vs_int8": {
+            "only_first_right": 84,
+            "only_second_right": 153,
+            "p_value": 8.719288711338135e-06
+          },
+          "calibration": "seed 3",
+          "bias_correction": "sequential"
+        }
+      ]
+    },
+    "Imagewoof": {
+      "images": 3929,
+      "fp32_accuracy": 0.7604988546703996,
+      "fp32_predicts_calibration_class": 0.0005090353779587681,
+      "std_error_pp": 0.6725045758067968,
+      "rows": [
+        {
+          "network": "INT8",
+          "accuracy": 0.7688979384067193,
+          "predicts_calibration_class": 0.0005090353779587681
+        },
+        {
+          "network": "stage 10 | none",
+          "accuracy": 0.6846525833545432,
+          "predicts_calibration_class": 0.00025451768897938407,
+          "mcnemar_vs_int8": {
+            "only_first_right": 439,
+            "only_second_right": 108,
+            "p_value": 2.620596315700734e-48
+          },
+          "calibration": "stage 10",
+          "bias_correction": "none"
+        },
+        {
+          "network": "stage 10 | local",
+          "accuracy": 0.7414100279969458,
+          "predicts_calibration_class": 0.00025451768897938407,
+          "mcnemar_vs_int8": {
+            "only_first_right": 176,
+            "only_second_right": 68,
+            "p_value": 3.2680278663907625e-12
+          },
+          "calibration": "stage 10",
+          "bias_correction": "local"
+        },
+        {
+          "network": "stage 10 | sequential",
+          "accuracy": 0.714431152965131,
+          "predicts_calibration_class": 0.0015271061338763044,
+          "mcnemar_vs_int8": {
+            "only_first_right": 290,
+            "only_second_right": 76,
+            "p_value": 1.4520879666245559e-30
+          },
+          "calibration": "stage 10",
+          "bias_correction": "sequential"
+        },
+        {
+          "network": "seed 1 | none",
+          "accuracy": 0.7032323746500382,
+          "predicts_calibration_class": 0.0005090353779587681,
+          "mcnemar_vs_int8": {
+            "only_first_right": 373,
+            "only_second_right": 115,
+            "p_value": 8.068936865778109e-33
+          },
+          "calibration": "seed 1",
+          "bias_correction": "none"
+        },
+        {
+          "network": "seed 1 | local",
+          "accuracy": 0.7462458640875541,
+          "predicts_calibration_class": 0.0005090353779587681,
+          "mcnemar_vs_int8": {
+            "only_first_right": 185,
+            "only_second_right": 96,
+            "p_value": 1.206357066662218e-07
+          },
+          "calibration": "seed 1",
+          "bias_correction": "local"
+        },
+        {
+          "network": "seed 1 | sequential",
+          "accuracy": 0.7200305421226775,
+          "predicts_calibration_class": 0.0010180707559175363,
+          "mcnemar_vs_int8": {
+            "only_first_right": 276,
+            "only_second_right": 84,
+            "p_value": 5.253523048411702e-25
+          },
+          "calibration": "seed 1",
+          "bias_correction": "sequential"
+        },
+        {
+          "network": "seed 2 | none",
+          "accuracy": 0.6818528887757699,
+          "predicts_calibration_class": 0.00025451768897938407,
+          "mcnemar_vs_int8": {
+            "only_first_right": 438,
+            "only_second_right": 96,
+            "p_value": 3.5768856445290174e-53
+          },
+          "calibration": "seed 2",
+          "bias_correction": "none"
+        },
+        {
+          "network": "seed 2 | local",
+          "accuracy": 0.7378467803512344,
+          "predicts_calibration_class": 0.0005090353779587681,
+          "mcnemar_vs_int8": {
+            "only_first_right": 200,
+            "only_second_right": 78,
+            "p_value": 1.6067666766412547e-13
+          },
+          "calibration": "seed 2",
+          "bias_correction": "local"
+        },
+        {
+          "network": "seed 2 | sequential",
+          "accuracy": 0.7101043522524816,
+          "predicts_calibration_class": 0.0007635530669381522,
+          "mcnemar_vs_int8": {
+            "only_first_right": 306,
+            "only_second_right": 75,
+            "p_value": 3.2512755831663364e-34
+          },
+          "calibration": "seed 2",
+          "bias_correction": "sequential"
+        },
+        {
+          "network": "seed 3 | none",
+          "accuracy": 0.6734538050394503,
+          "predicts_calibration_class": 0.00025451768897938407,
+          "mcnemar_vs_int8": {
+            "only_first_right": 481,
+            "only_second_right": 106,
+            "p_value": 5.3876552441671155e-58
+          },
+          "calibration": "seed 3",
+          "bias_correction": "none"
+        },
+        {
+          "network": "seed 3 | local",
+          "accuracy": 0.7431916518198015,
+          "predicts_calibration_class": 0.0005090353779587681,
+          "mcnemar_vs_int8": {
+            "only_first_right": 190,
+            "only_second_right": 89,
+            "p_value": 1.4284324666901793e-09
+          },
+          "calibration": "seed 3",
+          "bias_correction": "local"
+        },
+        {
+          "network": "seed 3 | sequential",
+          "accuracy": 0.7253754135912446,
+          "predicts_calibration_class": 0.0017816238228556885,
+          "mcnemar_vs_int8": {
+            "only_first_right": 257,
+            "only_second_right": 86,
+            "p_value": 6.372222082041145e-21
+          },
+          "calibration": "seed 3",
+          "bias_correction": "sequential"
+        }
+      ]
+    }
+  },
+  "seconds": 4836.18673491478
+}

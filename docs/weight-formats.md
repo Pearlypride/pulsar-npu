@@ -114,6 +114,28 @@ sel, qnet = choose_formats(net, xs, cfg.n, labels=labels, max_drop=0.01,
   under a minute per uniform format on 64 cores) and a calibration set.
 - AdaRound is not implemented: GPTQ reached the stage target (ADR-0025).
 
+### What the accuracy holds for (stage 11)
+
+`make gptq-check` (`benchmarks/gptq_above_int8.py`) checked the stage-10 rows that are above
+INT8, with four calibration sets, McNemar's paired test and an independent sample
+(Imagewoof: ten ImageNet classes the calibration never saw). Measured, ResNet-18, uniform
+INT4 + GPTQ against INT8:
+
+| validation images | no bias correction | local | sequential |
+|---|---:|---:|---:|
+| Imagenette (the calibration classes) | −2.52 … −0.46 | +0.41 … +0.99 | +0.76 … +2.17 |
+| Imagewoof (other classes) | −9.54 … −6.57 | −3.11 … −2.27 | −5.88 … −4.35 |
+
+(points of top-1 over the four calibration sets; INT8 is 78.80 % and 76.89 %.)
+
+- The surplus on Imagenette comes from the bias correction and is adaptation to the ten
+  calibration classes, not a better network. Outside those classes the same network is
+  2–6 points below INT8.
+- So "INT4 + GPTQ loses nothing" is true for the distribution the compiler was calibrated
+  on. Calibrate on data that covers what the network will see; an ImageNet-wide number
+  needs calibration images of all 1000 classes and was not measured.
+- Full tables: `benchmarks/results/wfmt.md`.
+
 ## Tests
 
 - `sw/tests/test_gptq.py`: Hessians, codes in range and same shifts as rounding, layer

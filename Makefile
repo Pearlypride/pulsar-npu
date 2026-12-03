@@ -81,7 +81,7 @@ SV_SRCS := $(sort $(shell find $(ROOT)/rtl $(ROOT)/fpga -type f \( -name '*.sv' 
 BOARD_DIR := $(ROOT)/fpga/qmtech_xc7a100t
 
 
-.PHONY: models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
+.PHONY: bench-llm bench-llm-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
 .PHONY: lab lab-vendor lab-pdf help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
         test test-sw test-rtl test-rtl-local test-random-init test-random-init-local test-random-init-ci \
         reset-audit synth synth-wfmt synth-wfmt-local ci ci-local clean distclean
@@ -224,6 +224,21 @@ bench-imagenette-local:
 	PULSAR_IMAGENETTE_MODEL=$(BUILD_DIR)/datasets/resnet18_imagenette_int8.onnx \
 	  $(PYTHON) $(ROOT)/benchmarks/wfmt_imagenette.py $(IMAGENETTE_ARGS)
 	$(PYTHON) $(ROOT)/benchmarks/wfmt_eval.py --report-only
+
+LLM_ARGS ?=   # --quick: a smoke test; --model SmolLM2-360M
+bench-llm: ## Small language model through the weight path, integer reference (downloads; cloud worker)
+	$(call cloud_heavy,bench-llm-local)
+bench-llm-local:
+	$(PYTHON) -m pip install -q tokenizers huggingface_hub pyarrow
+	$(PYTHON) $(ROOT)/benchmarks/llm_eval.py $(LLM_ARGS)
+
+gptq-check: ## Why INT4 + GPTQ is above INT8: calibration seeds, McNemar, Imagewoof (cloud worker)
+	$(call cloud_heavy,gptq-check-local)
+gptq-check-local:
+	$(PYTHON) -m pip install -q pillow
+	PULSAR_IMAGENETTE=$(BUILD_DIR)/datasets/imagenette2-320 \
+	PULSAR_IMAGENETTE_MODEL=$(BUILD_DIR)/datasets/resnet18_imagenette_int8.onnx \
+	  $(PYTHON) $(ROOT)/benchmarks/gptq_above_int8.py $(IMAGENETTE_ARGS)
 
 models: ## Build MNIST-CNN and ResNet-18 INT8 models (downloads data/weights; needs torch)
 	$(PYTHON) $(ROOT)/benchmarks/models/mnist_cnn.py

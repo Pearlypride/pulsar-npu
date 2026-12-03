@@ -331,6 +331,65 @@ def _table(res: dict, mnist: bool) -> list:
     return lines
 
 
+def _above_int8() -> list:
+    """Stage 11: the check of the GPTQ rows that are above INT8 (gptq_above_int8.py)."""
+    f = OUT / "gptq_above_int8.json"
+    if not f.exists():
+        return []
+    r = json.loads(f.read_text())
+    L = ["### Why INT4 + GPTQ is above INT8 here, and what it is outside the calibration classes (stage 11)",
+         "",
+         "Stage 10 left the GPTQ rows that are above INT8 unexplained. Three checks "
+         "(`benchmarks/gptq_above_int8.py`, `make gptq-check`), nothing selected, every row printed:",
+         "",
+         f"- **calibration sets**: the stage-10 sets and three random draws of other training images "
+         f"({r['calibration_images']} for the bias correction, {r['hessian_images']} for the Hessians); "
+         "the INT8 model stays the same;",
+         "- **a paired test**: McNemar's exact test of INT8 against INT4 + GPTQ on the same images "
+         "(\"INT8 only\" / \"GPTQ only\": images that only one of the two classifies correctly);",
+         "- **an independent sample**: Imagewoof, ten other ImageNet classes (dog breeds), which the "
+         "calibration never saw.", ""]
+    rng = {}
+    for dname, d in r["datasets"].items():
+        int8 = next(x for x in d["rows"] if x["network"] == "INT8")["accuracy"]
+        L += [f"**{dname}**, {d['images']:,} validation images: fp32 {100 * d['fp32_accuracy']:.2f} %, "
+              f"INT8 {100 * int8:.2f} % (one standard error {d['std_error_pp']:.2f} points).", "",
+              "| calibration set | bias correction | INT4 + GPTQ | against INT8 | INT8 only | GPTQ only | p (McNemar) |",
+              "|---|---|---:|---:|---:|---:|---:|"]
+        for x in d["rows"]:
+            if x["network"] == "INT8":
+                continue
+            m = x["mcnemar_vs_int8"]
+            delta = 100 * (x["accuracy"] - int8)
+            rng.setdefault((dname, x["bias_correction"]), []).append(delta)
+            L.append(f"| {x['calibration']} | {x['bias_correction']} | {100 * x['accuracy']:.2f} % | "
+                     f"{delta:+.2f} | {m['only_first_right']} | {m['only_second_right']} | {m['p_value']:.2g} |")
+        L.append("")
+    span = lambda d, m: f"{min(rng[(d, m)]):+.2f} … {max(rng[(d, m)]):+.2f}"   # noqa: E731
+    if ("Imagewoof", "local") in rng:
+        L += ["What the tables say:", "",
+              f"- On Imagenette, GPTQ **without** bias correction is not above INT8 ({span('Imagenette', 'none')} "
+              f"points over the four sets). The surplus appears with the bias correction "
+              f"(local {span('Imagenette', 'local')}, sequential {span('Imagenette', 'sequential')}), and it is "
+              "not noise: it repeats over the calibration sets and the paired test rejects equality for most of them.",
+              f"- On Imagewoof every variant is **below** INT8: local {span('Imagewoof', 'local')}, sequential "
+              f"{span('Imagewoof', 'sequential')}, none {span('Imagewoof', 'none')} points, all far outside the noise.",
+              "- So the surplus is **adaptation to the calibration classes**, not a better network. The bias "
+              "correction (and, to a smaller degree, the Hessians) are fitted on images of ten classes; an "
+              "ImageNet-pretrained network corrected that way gets better on those ten and worse elsewhere. "
+              "The sequential variant, which the held-out Imagenette images preferred for INT4, adapts most "
+              "and loses most outside.",
+              "- **What this changes in the stage-10 result.** \"Uniform INT4 within 1–2 points of INT8\" holds "
+              "on the distribution the compiler was calibrated on. On classes it was not calibrated on, the same "
+              f"INT4 + GPTQ network is {span('Imagewoof', 'sequential')} points from INT8 as published (sequential "
+              f"correction) and {span('Imagewoof', 'local')} with the local correction. The INT8 model, calibrated "
+              "on the same ten classes, shows no such loss (it is above fp32 on both sets).",
+              "- **What to do about it**: calibrate on data that covers what the network will see. An ImageNet-wide "
+              "number needs a calibration set drawn from all 1000 classes; that was not measured (no ImageNet "
+              "data in this project).", ""]
+    return L
+
+
 def _imagenette(res: dict) -> list:
     chosen, held = res["bias_correction_chosen"], res["held_out_accuracy"]
     modes = ("none", "local", "sequential")
@@ -383,6 +442,7 @@ def _imagenette(res: dict) -> list:
          "(this table chose the variant; ties go to the simpler one):", ""] + bc + [""]
     L += _table(res, False)
     L.append("")
+    L += _above_int8()
     for label, text in res["reports"].items():
         L += [f"### {label}", "", text, ""]
     return L

@@ -325,6 +325,56 @@ Top-1 on the 500 held-out training images, by bias correction (this table chose 
 | AUTO (weights <= 60 % of INT8) + GPTQ | 80.00 % | 96.38 % | 7,014,400 | 59.8 % | 10,043,736 | -0.25 % |
 | AUTO (weights <= 40 % of INT8) + GPTQ | 81.20 % | 89.15 % | 4,452,800 | 38.0 % | 9,957,493 | -1.10 % |
 
+### Why INT4 + GPTQ is above INT8 here, and what it is outside the calibration classes (stage 11)
+
+Stage 10 left the GPTQ rows that are above INT8 unexplained. Three checks (`benchmarks/gptq_above_int8.py`, `make gptq-check`), nothing selected, every row printed:
+
+- **calibration sets**: the stage-10 sets and three random draws of other training images (100 for the bias correction, 500 for the Hessians); the INT8 model stays the same;
+- **a paired test**: McNemar's exact test of INT8 against INT4 + GPTQ on the same images ("INT8 only" / "GPTQ only": images that only one of the two classifies correctly);
+- **an independent sample**: Imagewoof, ten other ImageNet classes (dog breeds), which the calibration never saw.
+
+**Imagenette**, 3,925 validation images: fp32 77.99 %, INT8 78.80 % (one standard error 0.65 points).
+
+| calibration set | bias correction | INT4 + GPTQ | against INT8 | INT8 only | GPTQ only | p (McNemar) |
+|---|---|---:|---:|---:|---:|---:|
+| stage 10 | none | 76.28 % | -2.52 | 222 | 123 | 1.1e-07 |
+| stage 10 | local | 79.59 % | +0.79 | 75 | 106 | 0.025 |
+| stage 10 | sequential | 80.51 % | +1.71 | 93 | 160 | 3e-05 |
+| seed 1 | none | 77.35 % | -1.45 | 191 | 134 | 0.0019 |
+| seed 1 | local | 79.80 % | +0.99 | 75 | 114 | 0.0056 |
+| seed 1 | sequential | 80.97 % | +2.17 | 84 | 169 | 9.8e-08 |
+| seed 2 | none | 77.91 % | -0.89 | 172 | 137 | 0.053 |
+| seed 2 | local | 79.21 % | +0.41 | 89 | 105 | 0.28 |
+| seed 2 | sequential | 79.57 % | +0.76 | 110 | 140 | 0.066 |
+| seed 3 | none | 78.34 % | -0.46 | 179 | 161 | 0.36 |
+| seed 3 | local | 79.52 % | +0.71 | 75 | 103 | 0.043 |
+| seed 3 | sequential | 80.56 % | +1.76 | 84 | 153 | 8.7e-06 |
+
+**Imagewoof**, 3,929 validation images: fp32 76.05 %, INT8 76.89 % (one standard error 0.67 points).
+
+| calibration set | bias correction | INT4 + GPTQ | against INT8 | INT8 only | GPTQ only | p (McNemar) |
+|---|---|---:|---:|---:|---:|---:|
+| stage 10 | none | 68.47 % | -8.42 | 439 | 108 | 2.6e-48 |
+| stage 10 | local | 74.14 % | -2.75 | 176 | 68 | 3.3e-12 |
+| stage 10 | sequential | 71.44 % | -5.45 | 290 | 76 | 1.5e-30 |
+| seed 1 | none | 70.32 % | -6.57 | 373 | 115 | 8.1e-33 |
+| seed 1 | local | 74.62 % | -2.27 | 185 | 96 | 1.2e-07 |
+| seed 1 | sequential | 72.00 % | -4.89 | 276 | 84 | 5.3e-25 |
+| seed 2 | none | 68.19 % | -8.70 | 438 | 96 | 3.6e-53 |
+| seed 2 | local | 73.78 % | -3.11 | 200 | 78 | 1.6e-13 |
+| seed 2 | sequential | 71.01 % | -5.88 | 306 | 75 | 3.3e-34 |
+| seed 3 | none | 67.35 % | -9.54 | 481 | 106 | 5.4e-58 |
+| seed 3 | local | 74.32 % | -2.57 | 190 | 89 | 1.4e-09 |
+| seed 3 | sequential | 72.54 % | -4.35 | 257 | 86 | 6.4e-21 |
+
+What the tables say:
+
+- On Imagenette, GPTQ **without** bias correction is not above INT8 (-2.52 … -0.46 points over the four sets). The surplus appears with the bias correction (local +0.41 … +0.99, sequential +0.76 … +2.17), and it is not noise: it repeats over the calibration sets and the paired test rejects equality for most of them.
+- On Imagewoof every variant is **below** INT8: local -3.11 … -2.27, sequential -5.88 … -4.35, none -9.54 … -6.57 points, all far outside the noise.
+- So the surplus is **adaptation to the calibration classes**, not a better network. The bias correction (and, to a smaller degree, the Hessians) are fitted on images of ten classes; an ImageNet-pretrained network corrected that way gets better on those ten and worse elsewhere. The sequential variant, which the held-out Imagenette images preferred for INT4, adapts most and loses most outside.
+- **What this changes in the stage-10 result.** "Uniform INT4 within 1–2 points of INT8" holds on the distribution the compiler was calibrated on. On classes it was not calibrated on, the same INT4 + GPTQ network is -5.88 … -4.35 points from INT8 as published (sequential correction) and -3.11 … -2.27 with the local correction. The INT8 model, calibrated on the same ten classes, shows no such loss (it is above fp32 on both sets).
+- **What to do about it**: calibrate on data that covers what the network will see. An ImageNet-wide number needs a calibration set drawn from all 1000 classes; that was not measured (no ImageNet data in this project).
+
 ### AUTO (accuracy loss <= 1.0 pp)
 
 | layer | format | bits | weight bytes | INT8 bytes | output NMSE alone |
