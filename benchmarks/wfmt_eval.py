@@ -49,13 +49,16 @@ from pulsar.golden.machine import Machine  # noqa: E402
 from pulsar.isa.encoding import Conv  # noqa: E402
 from pulsar.perf.axi_mem import KV260_DDR, MemTiming  # noqa: E402
 from pulsar.perf.cyclesim import simulate  # noqa: E402
+from pulsar.wfmt.gptq import collect_hessians  # noqa: E402
 from pulsar.wfmt.select import (Calibration, apply_formats, bias_correct,  # noqa: E402
-                                choose_formats, total_weight_bytes, uniform_formats)
+                                choose_formats, quantize_all, total_weight_bytes,
+                                uniform_formats)
 
 MODELS = ROOT / "benchmarks" / "models"
 DATA = ROOT / "benchmarks" / "data" / "mnist"
 OUT = ROOT / "benchmarks" / "results"
 FORMATS = ["INT4", "INT3", "INT2", "CB4", "CB3", "CB2", "TERN"]
+GPTQ = " + GPTQ"                           # row suffix: codes chosen by GPTQ (ADR-0025)
 CFG = PulsarConfig(w_pack=True)            # KV260 configuration with the weight decoder
 CFG_RAW = PulsarConfig()                   # the stage-8 hardware (no decoder)
 _G: dict = {}
@@ -105,24 +108,32 @@ def _variants(net, n: int, cal_xs, cal_labels, held_xs, held_labels, auto: dict,
     nets = {"INT8": net}
     cal = Calibration(net, cal_xs, cal_labels)
     held = Calibration(net, held_xs, held_labels)
-    raw4 = apply_formats(net, uniform_formats(net, "INT4"), n)
-    hs = {}
-    for m in MODES:
-        sc = held.score(_with_bc(raw4, cal, m))
-        hs[m] = sc.accuracy if held_labels is not None else -sc.nmse
-    mode = max(MODES, key=lambda m: (hs[m], -MODES.index(m)))
-    for f in FORMATS:
-        nets[f] = _with_bc(apply_formats(net, uniform_formats(net, f), n), cal, mode)
-    sels, table = {}, None
-    for label, kw in auto.items():
-        sel, qn = choose_formats(net, cal_xs, n, labels=cal_labels, cal=cal, table=table,
-                                 workers=workers, bias_correction=mode != "none",
-                                 bias_sequential=mode == "sequential", **kw)
-        table = sel.table
-        nets[label], sels[label] = qn, sel
-    choice = {"chosen": mode, "held_out_images": len(held_xs),
-              "metric": "accuracy" if held_labels is not None else "minus output NMSE",
-              "scores": hs}
+    hess = collect_hessians(net, cal_xs, workers=workers)      # GPTQ: the calibration set
+    sels, choice = {}, {}
+    for how, sfx, opts in (("rounding", "", {}),
+                           ("GPTQ", GPTQ, {"hessians": hess, "method": "gptq"})):
+        memo = quantize_all(net, n, FORMATS, workers=workers, **opts)   # every layer / format
+        per, scores = {}, {}          # bias correction: one choice per format, held-out set
+        for f in FORMATS:
+            raw = apply_formats(net, uniform_formats(net, f), n, memo=memo, **opts)
+            cand = {m: _with_bc(raw, cal, m) for m in MODES}
+            sc = {m: held.score(cand[m]) for m in MODES}
+            scores[f] = {m: sc[m].accuracy if held_labels is not None else -sc[m].nmse
+                         for m in MODES}
+            per[f] = max(MODES, key=lambda m: (scores[f][m], -MODES.index(m)))
+            nets[f + sfx] = cand[per[f]]
+        mode, hs = per["INT4"], scores["INT4"]         # the automatic mixes: the INT4 choice
+        table = None
+        for label, kw in auto.items():
+            sel, qn = choose_formats(net, cal_xs, n, labels=cal_labels, cal=cal, table=table,
+                                     memo=memo, workers=workers, bias_correction=mode != "none",
+                                     bias_sequential=mode == "sequential", **opts, **kw)
+            table = sel.table
+            nets[label + sfx], sels[label + sfx] = qn, sel
+        choice[how] = {"chosen": mode, "per_format": per, "per_format_scores": scores,
+                       "held_out_images": len(held_xs),
+                       "metric": "accuracy" if held_labels is not None else "minus output NMSE",
+                       "scores": hs}
     return nets, sels, choice
 
 
@@ -142,7 +153,9 @@ def _rows(nets: dict, sels: dict, outs: dict, labels, cyc: dict, bound: dict | N
         den = (ref ** 2).sum(axis=1)
         nmse = float(np.mean(((o - ref) ** 2).sum(axis=1) / np.maximum(den, 1e-30)))
         fm = sels[label].formats if label in sels else None
-        row = {"format": label, "weight_bytes": total_weight_bytes(net, CFG.n),
+        row = {"format": label, "method": "gptq" if label.endswith(GPTQ) else
+               "none" if label == "INT8" else "rounding",
+               "weight_bytes": total_weight_bytes(net, CFG.n),
                "agree_int8": float((o.argmax(1) == ref.argmax(1)).mean()), "nmse": nmse,
                "cycles": cyc[label], "layers": fm}
         if labels is not None:
@@ -155,6 +168,12 @@ def _rows(nets: dict, sels: dict, outs: dict, labels, cyc: dict, bound: dict | N
                              "meets_bytes": s.meets_bytes, "meets_drop": s.meets_drop,
                              "calibration_loss": s.loss}
         rows.append(row)
+    by = {r["format"]: r for r in rows}
+    for r in rows:      # GPTQ changes weight values only: bytes, cycles and bound stay
+        twin = by.get(r["format"][:-len(GPTQ)]) if r["format"].endswith(GPTQ) else None
+        if twin is not None and r["layers"] is None:
+            assert all(r.get(k) == twin.get(k) for k in ("weight_bytes", "cycles", "bound_cycles")), \
+                r["format"]
     return rows
 
 
@@ -256,15 +275,39 @@ def _rtl_latency() -> list:
     build/sim/top-latency-wfmt/*/mnist_latency_<fmt>.json, kept in wfmt_rtl.json."""
     dst = OUT / "wfmt_rtl.json"
     by: dict = {}
-    for f in sorted((ROOT / "build" / "sim").glob("top-latency-wfmt*/*/mnist_latency_*.json")):
+    files = sorted((ROOT / "build" / "sim").glob("top-latency-wfmt*/*/mnist_latency_*.json"))
+    shard = lambda f: "of" in f.parent.parent.name.split("-s")[-1]  # noqa: E731
+    sharded = {json.loads(f.read_text())["weights"] for f in files if shard(f)}
+    for f in files:
         d = json.loads(f.read_text())                       # shards of a format are merged
-        e = by.setdefault(d["weights"], {"cyc": [], "ideal": d["ideal"], "bound": d["fast_bound"]})
+        if d["weights"] in sharded and not shard(f):
+            continue                    # an older single-simulation run of the same format
+        e = by.setdefault(d["weights"], {"cyc": [], "run": {}, "ideal": d["ideal"],
+                                         "bound": d["fast_bound"]})
         e["cyc"] += [r["cycles"] for r in d["runs"]]
+        e["run"].update({(f.parent.parent.name.split("-s")[-1], r["image"]): r["cycles"]
+                         for r in d["runs"]})
     rows = [{"weights": k, "runs": len(e["cyc"]), "min": min(e["cyc"]), "max": max(e["cyc"]),
              "ideal": e["ideal"], "bound": e["bound"], "all_within_bound": max(e["cyc"]) <= e["bound"]}
             for k, e in by.items()]
+    for r in rows:      # GPTQ runs: every run has the cycle count of the rounded weights' run
+        twin = by.get(r["weights"][:-5]) if r["weights"].endswith("-GPTQ") else None
+        if twin is not None:
+            mine = by[r["weights"]]["run"]
+            r["same_cycles_as_rounding"] = bool(mine) and \
+                all(twin["run"].get((s.replace("-GPTQ", ""), i)) == c for (s, i), c in mine.items())
     if rows:
         dst.write_text(json.dumps(rows, indent=2) + "\n")
+    return json.loads(dst.read_text()) if dst.exists() else []
+
+
+def _rtl_gptq() -> list:
+    """ResNet-18 layers with GPTQ weights on the RTL (`make rtl-gptq`), kept in
+    wfmt_rtl_gptq.json."""
+    dst = OUT / "wfmt_rtl_gptq.json"
+    src = sorted((ROOT / "build" / "sim").glob("top-resnet-gptq/*/resnet_gptq_layers.json"))
+    if src:
+        dst.write_text(json.dumps(json.loads(src[-1].read_text()), indent=2) + "\n")
     return json.loads(dst.read_text()) if dst.exists() else []
 
 
@@ -289,6 +332,15 @@ def _table(res: dict, mnist: bool) -> list:
 
 
 def _imagenette(res: dict) -> list:
+    chosen, held = res["bias_correction_chosen"], res["held_out_accuracy"]
+    modes = ("none", "local", "sequential")
+    bc = ["| weights | method | none | local | sequential | chosen |", "|---|---|---:|---:|---:|---|"]
+    auto = res.get("bias_correction_auto") or chosen
+    for how, per in chosen.items():
+        for fmt, m in (per.items() if isinstance(per, dict) else ()):   # else: an older file
+            bc.append(f"| {fmt} | {how} | "
+                      + " | ".join(f"{100 * held[f'{fmt} {how} {x}']:.2f} %" for x in modes)
+                      + f" | **{m}** |")
     L = ["## ResNet-18 on Imagenette (real images, measured top-1)", "",
          f"Dataset: **Imagenette**, a freely available 10-class subset of ImageNet. Top-1 is "
          f"measured on its whole validation split, **{res['test_images']:,} images**, over all "
@@ -302,19 +354,33 @@ def _imagenette(res: dict) -> list:
          f"- Context, same images: fp32 (ONNX Runtime) {100 * res['fp32_accuracy']:.2f} %, INT8 "
          f"(ONNX Runtime) {100 * res['ort_int8_accuracy']:.2f} %; PULSAR INT8 gives ONNX Runtime's "
          f"top-1 on {100 * res['pulsar_equals_ort_int8']:.2f} % of the images.",
-         "- Rows marked *no bias correction* are the same weights with the biases left as "
-         "they were; *sequential* corrects each layer on the quantized network's own "
-         "activations; unmarked packed rows use the local correction (each layer on the INT8 "
-         "network's activations).",
-         f"- The variant used by the automatic rows was chosen on **{res['held_out_images']} "
-         "held-out training images** with INT4 weights, not on validation images: top-1 there "
-         + ", ".join(f"{k} {100 * v:.2f} %" for k, v in res["held_out_accuracy"].items())
-         + f" -> **{res['bias_correction_chosen']}**.",
-         "- An exploratory debugging run during development looked at 50 and 197 validation "
-         "images; no setting was chosen from it.", "",
+         "- Rows marked **+ GPTQ**: the same format, scale groups, bytes and cycles as the row "
+         "of that format; only the weight codes differ. GPTQ took its Hessians on "
+         f"**{res.get('hessian_images', 0)} further training images** (ADR-0025).",
+         f"- Bias correction (none / local / sequential) was chosen per method and format on "
+         f"**{res['held_out_images']} held-out training images**, not on validation images "
+         f"(table below; INT8 there: {100 * held['INT8']:.2f} %). The automatic mixes use the "
+         "choice made with INT4: "
+         + ", ".join(f"{k}: {v}" for k, v in auto.items()) + ".",
+         "- The GPTQ solver settings (damping, column order, centring, scale refit) were "
+         "compared once on the same held-out training images; the differences were inside "
+         "the noise of 500 images, so the defaults were kept. Stage 9 also measured INT4 / "
+         "INT3 without and with sequential bias correction on the validation split "
+         "(54.78 % / 0.31 % and 1.10 % / 0.00 %); those rows are not repeated here.",
+         "- Development of stage 9 looked at 50 and 197 validation images in a debugging "
+         "run; no setting was chosen from it.",
+         "- Stage 10 ran this table twice. The first run chose the bias correction once per "
+         "method, with INT4 weights (GPTQ: sequential), and applied it to every format; INT3 + "
+         "GPTQ then gave 23.39 % on the validation split. That exposed a flaw of the rule, "
+         "so the rule became: one choice per method **and format**, still made on the "
+         "held-out training images only. The whole table was measured again; the first "
+         "run's other rows are not used. No variant was picked by its validation result.",
+         "",
          "| baseline (ONNX Runtime, not PULSAR) | top-1 accuracy |", "|---|---:|",
          f"| FP32 | {100 * res['fp32_accuracy']:.2f} % |",
-         f"| INT8 QDQ | {100 * res['ort_int8_accuracy']:.2f} % |", ""]
+         f"| INT8 QDQ | {100 * res['ort_int8_accuracy']:.2f} % |", "",
+         f"Top-1 on the {res['held_out_images']} held-out training images, by bias correction "
+         "(this table chose the variant; ties go to the simpler one):", ""] + bc + [""]
     L += _table(res, False)
     L.append("")
     for label, text in res["reports"].items():
@@ -323,11 +389,11 @@ def _imagenette(res: dict) -> list:
 
 
 def report(data: dict) -> str:
-    L = ["# Weight formats below 8 bits (stage 9, ADR-0024)", "",
+    L = ["# Weight formats below 8 bits (stages 9 and 10, ADR-0024 / ADR-0025)", "",
          "Generated by `benchmarks/wfmt_eval.py`. KV260 configuration (N = 16) with the weight "
          "decoder (`W_PACK = 1`). Activations are INT8 in every row; only the weights change. "
-         "Post-training quantization from the INT8 model with bias correction on the "
-         "calibration set; no retraining. The calibration set never overlaps the test set.", "",
+         "Post-training quantization from the INT8 model, by rounding to nearest (stage 9) or by "
+         "GPTQ (stage 10), with bias correction on the calibration set; no retraining. The calibration set never overlaps the test set.", "",
          "How to read the columns:",
          "- **accuracy**, **top-1 = INT8**, **output NMSE** — *measured* in simulation of the "
          "program semantics (the NumPy network reference; the golden machine is checked against "
@@ -357,13 +423,28 @@ def report(data: dict) -> str:
                   f"variant with the INT8 network on {res['test_images']} synthetic images "
                   f"(calibration: {res['calibration_images']} other synthetic images). They show "
                   "how far the function moved, not what the ImageNet accuracy is.", ""]
-        bc = res.get("bias_choice")
-        if bc:
-            L += [f"Bias correction of the packed rows: **{bc['chosen']}**, chosen with INT4 "
-                  f"weights on {bc['held_out_images']} held-out "
+        bcs = res.get("bias_choice") or {}
+        if "chosen" in bcs:                                  # a stage-9 result file
+            bcs = {"rounding": bcs}
+        if bcs:
+            bc0 = next(iter(bcs.values()))
+            L += [f"Bias correction (none / local / sequential) is chosen per method and format "
+                  f"on {bc0['held_out_images']} held-out "
                   f"{'training' if mnist else 'synthetic'} images that are in neither the "
-                  f"calibration nor the test set ({bc['metric']}: "
-                  + ", ".join(f"{k} {v:.4g}" for k, v in bc["scores"].items()) + ").", ""]
+                  f"calibration nor the test set ({bc0['metric']}; ties go to the simpler "
+                  "variant). The automatic mixes use the choice made with INT4.", "",
+                  "| weights | method | none | local | sequential | chosen |",
+                  "|---|---|---:|---:|---:|---|"]
+            for how, bc in bcs.items():
+                for f, m in (bc.get("per_format") or {"INT4": bc["chosen"]}).items():
+                    sc = (bc.get("per_format_scores") or {"INT4": bc["scores"]})[f]
+                    L.append(f"| {f} | {how} | " + " | ".join(f"{sc[x]:.4g}" for x in MODES)
+                             + f" | **{m}** |")
+            L.append("")
+        L += ["Rows marked **+ GPTQ** have the same format, scale groups, bytes and cycles as "
+              "the row above them; only the weight codes differ (chosen by GPTQ on the "
+              "calibration set, ADR-0025). The script checks that bytes, cycles and bound are "
+              "equal.", ""]
         L += _table(res, mnist)
         nd = res["int8_no_decoder"]
         c8 = res["rows"][0]["cycles"]
@@ -386,15 +467,35 @@ def report(data: dict) -> str:
     if rtl:
         L += ["## MNIST with packed weights on the RTL (measured in RTL simulation)", "",
               "`make latency-wfmt`: MNIST test images back to back on the `W_PACK = 1` RTL "
-              "(N = 16) with the KV260 DDR model (assumed DDR4 timing). Every run is also "
+              "(N = 16) with the KV260 DDR model (assumed DDR4 timing); the images of a format "
+              "are split over parallel simulations (16 on the cloud worker), each with its own "
+              "sequence of refresh phases. Every run is also "
               "compared with the cycle-exact model for its refresh phase (the test fails on "
               "any difference).", "",
+              "Rows `-GPTQ` run the GPTQ weights; the last column says whether every one of "
+              "their runs took exactly the cycles of the same run with rounded weights.", "",
               "| weights | RTL runs | cycles, min – max | ideal memory | guaranteed bound | "
-              "all runs ≤ bound |", "|---|---:|---:|---:|---:|---|"]
+              "all runs ≤ bound | cycles = rounding, run by run |", "|---|---:|---:|---:|---:|---|---|"]
         for r in rtl:
+            same = r.get("same_cycles_as_rounding")
             L.append(f"| {r['weights']} | {r['runs']} | {r['min']:,} – {r['max']:,} | "
                      f"{r['ideal']:,} | {r['bound']:,} | "
-                     f"{'yes' if r['all_within_bound'] else 'NO'} |")
+                     f"{'yes' if r['all_within_bound'] else 'NO'} | "
+                     f"{'' if same is None else 'yes' if same else 'NO'} |")
+        L.append("")
+    rg = data.get("rtl_gptq") or []
+    if rg:
+        L += ["## ResNet-18 layers with GPTQ weights on the RTL (measured in RTL simulation)", "",
+              "`make rtl-gptq`: real ResNet-18 convolutions with the GPTQ weights of the "
+              "Imagenette run, on the activations of one validation image, on the `W_PACK = 1` "
+              "RTL (N = 16) with the KV260 DDR model. The test compares the output with the "
+              "reference and every counter with the cycle-exact model, and checks that the "
+              "program and its bound are those of the rounded weights.", "",
+              "| layer | format | weights changed by GPTQ | cycles (RTL = model) | guaranteed bound |",
+              "|---|---|---:|---:|---:|"]
+        for r in rg:
+            L.append(f"| {r['layer']} | {r['format'].split()[0]} | {r['weights_changed']:,} of "
+                     f"{r['weights']:,} | {r['cycles']:,} | {r['bound']:,} |")
         L.append("")
     syn = data.get("synth") or []
     if syn:
@@ -442,6 +543,7 @@ def main() -> None:
         data["imagenette"] = json.loads(im.read_text())
     data["synth"] = _synth()
     data["rtl_latency"] = _rtl_latency()
+    data["rtl_gptq"] = _rtl_gptq()
     js.write_text(json.dumps(data, indent=2) + "\n")
     (OUT / "wfmt.md").write_text(report(data) + "\n")
     print(report(data))

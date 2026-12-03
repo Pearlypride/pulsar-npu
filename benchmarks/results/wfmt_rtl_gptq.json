@@ -1,0 +1,42 @@
+[
+  {
+    "layer": "/layer1/layer1.0/conv1/Conv",
+    "format": "INT4 /layer1/layer1.0/conv1/Conv",
+    "cycles": 463088,
+    "bound": 467243,
+    "weights_changed": 8086,
+    "weights": 36864
+  },
+  {
+    "layer": "/layer2/layer2.0/downsample/downsample.0/Conv",
+    "format": "CB4 /layer2/layer2.0/downsample/downsample.0/Conv",
+    "cycles": 39280,
+    "bound": 45067,
+    "weights_changed": 5485,
+    "weights": 8192
+  },
+  {
+    "layer": "/layer3/layer3.1/conv2/Conv",
+    "format": "INT3 /layer3/layer3.1/conv2/Conv",
+    "cycles": 464929,
+    "bound": 468922,
+    "weights_changed": 103385,
+    "weights": 589824
+  },
+  {
+    "layer": "/layer4/layer4.0/conv1/Conv",
+    "format": "INT4 /layer4/layer4.0/conv1/Conv",
+    "cycles": 325516,
+    "bound": 357647,
+    "weights_changed": 236700,
+    "weights": 1179648
+  },
+  {
+    "layer": "/fc/Gemm",
+    "format": "INT2 /fc/Gemm",
+    "cycles": 41114,
+    "bound": 55634,
+    "weights_changed": 201716,
+    "weights": 512000
+  }
+]

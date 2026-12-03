@@ -1,27 +1,57 @@
 [
   {
+    "weights": "CB4-GPTQ",
+    "runs": 300,
+    "min": 24128,
+    "max": 24372,
+    "ideal": 23984,
+    "bound": 27643,
+    "all_within_bound": true,
+    "same_cycles_as_rounding": true
+  },
+  {
     "weights": "CB4",
     "runs": 300,
     "min": 24128,
-    "max": 24320,
+    "max": 24372,
     "ideal": 23984,
     "bound": 27643,
     "all_within_bound": true
   },
   {
+    "weights": "INT2-GPTQ",
+    "runs": 300,
+    "min": 23510,
+    "max": 23684,
+    "ideal": 23370,
+    "bound": 26336,
+    "all_within_bound": true,
+    "same_cycles_as_rounding": true
+  },
+  {
     "weights": "INT2",
     "runs": 300,
-    "min": 23505,
-    "max": 23685,
+    "min": 23510,
+    "max": 23684,
     "ideal": 23370,
     "bound": 26336,
     "all_within_bound": true
   },
   {
+    "weights": "INT4-GPTQ",
+    "runs": 300,
+    "min": 23702,
+    "max": 24033,
+    "ideal": 23558,
+    "bound": 27504,
+    "all_within_bound": true,
+    "same_cycles_as_rounding": true
+  },
+  {
     "weights": "INT4",
     "runs": 300,
     "min": 23702,
-    "max": 24010,
+    "max": 24033,
     "ideal": 23558,
     "bound": 27504,
     "all_within_bound": true
@@ -29,7 +59,7 @@
   {
     "weights": "INT8",
     "runs": 300,
-    "min": 26200,
+    "min": 26170,
     "max": 26475,
     "ideal": 25731,
     "bound": 32411,

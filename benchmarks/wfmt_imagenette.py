@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 The PULSAR Authors
-"""Stage 9: ResNet-18 with packed weights on real images -> results/wfmt_imagenette.json.
+"""Stages 9 and 10: ResNet-18 with packed weights on real images -> results/wfmt_imagenette.json.
 
 Dataset: Imagenette (benchmarks/imagenette.py), a 10-class subset of ImageNet.
   * The INT8 QDQ model is rebuilt with real calibration: ONNX Runtime static
@@ -12,8 +12,10 @@ Dataset: Imagenette (benchmarks/imagenette.py), a 10-class subset of ImageNet.
     held-out part of the *training* split, never on validation images.
   * Top-1 is measured on the whole *validation* split (3 925 images), which is used for
     nothing but the final numbers.
-Rows: fp32 and INT8 as the baseline, then INT4 / INT3 with every bias-correction variant,
-INT2 and the codebooks, and the automatic choices. PULSAR numbers are the program semantics (the NumPy network
+  * GPTQ (stage 10, ADR-0025) takes its Hessians on a fourth part of the *training*
+    split.
+Rows: fp32 and INT8 as the baseline, then every format with rounding (stage 9) and with
+GPTQ, and the automatic choices with both. PULSAR numbers are the program semantics (the NumPy network
 reference the golden machine and the RTL are verified against); fp32 and the ONNX
 Runtime INT8 model are measured for context.
 
@@ -30,6 +32,7 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
+os.environ.setdefault("PULSAR_WFMT_TRACE", "1")      # step timings of the format choice on stderr
 for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(_v, "1")          # one BLAS thread per worker process
 
@@ -47,6 +50,7 @@ from pulsar.config import PulsarConfig  # noqa: E402
 from pulsar.golden.machine import Machine  # noqa: E402
 from pulsar.perf.axi_mem import MemTiming  # noqa: E402
 from pulsar.perf.cyclesim import simulate  # noqa: E402
+from pulsar.wfmt.gptq import collect_hessians  # noqa: E402
 from pulsar.wfmt.select import (Calibration, apply_formats, bias_correct,  # noqa: E402
                                 choose_formats, total_weight_bytes, uniform_formats)
 
@@ -56,8 +60,8 @@ PRE = MODELS / "resnet18_pre.onnx"
 FP32 = MODELS / "resnet18_fp32.onnx"
 INT8 = Path(os.environ.get("PULSAR_IMAGENETTE_MODEL", MODELS / "resnet18_imagenette_int8.onnx"))
 CFG = PulsarConfig(w_pack=True)
-NO_BC = " (no bias correction)"
-SEQ_BC = " (sequential bias correction)"
+GPTQ = " + GPTQ"                                  # row suffix: codes chosen by GPTQ
+SAMPLE = ROOT / "build" / "wfmt_gptq_sample.pkl"  # layers for the RTL check (make rtl-gptq)
 MODES = ("none", "local", "sequential")           # simplest first: ties go to the simpler
 _G: dict = {}
 
@@ -133,6 +137,36 @@ def _map_chunks(fn, keys, n, workers, chunk=25):
     return {k: np.array(v) for k, v in out.items()}
 
 
+def _build(args):
+    """One uniform format with one method, in every bias-correction variant."""
+    fmt, how = args
+    opts = {"hessians": _G["hess"], "method": "gptq"} if how == "GPTQ" else {}
+    raw = apply_formats(_G["net"], uniform_formats(_G["net"], fmt), CFG.n, **opts)
+    return [_with_bc(raw, _G["cal"], m) for m in MODES]
+
+
+def _rtl_sample(net, nets: dict, xq) -> None:
+    """Real layers with GPTQ weights and the activations of one validation image, for the
+    RTL test resnet_gptq_layers (sim/top/test_top.py)."""
+    import pickle
+    from pulsar.wfmt.select import forward
+    outs = forward(net, xq)
+    val = {net.input.name: np.asarray(xq, np.int64),
+           **{L.y.name: o for L, o in zip(net.layers, outs)}}
+    wanted = [("layer1.0/conv1", "INT4"), ("layer2.0/downsample", "CB4"),
+              ("layer3.1/conv2", "INT3"), ("layer4.0/conv1", "INT4"), ("/fc/", "INT2")]
+    sample = []
+    for part, fmt in wanted:
+        if fmt + GPTQ not in nets:
+            continue
+        k = next(i for i, L in enumerate(net.layers) if part in L.name)
+        sample.append({"label": f"{fmt} {net.layers[k].name}", "gptq": nets[fmt + GPTQ].layers[k],
+                       "rounded": nets[fmt].layers[k], "x": val[net.layers[k].x.name]})
+    SAMPLE.parent.mkdir(parents=True, exist_ok=True)
+    with open(SAMPLE, "wb") as f:
+        pickle.dump(sample, f)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true", help="small sets (smoke test)")
@@ -140,15 +174,16 @@ def main() -> None:
     a = ap.parse_args()
     t0 = time.time()
     imagenette.ensure()
-    n_onnx, n_cal, n_held = (4, 2, 3) if a.quick else (30, 10, 50)     # images per class
+    n_onnx, n_cal, n_held, n_hess = (4, 2, 3, 2) if a.quick else (30, 10, 50, 50)  # per class
     onnx_cal = imagenette.per_class("train", 0, n_onnx)     # ONNX Runtime calibration
     cal_files = imagenette.per_class("train", n_onnx, n_cal)  # format choice + bias correction
     held = imagenette.per_class("train", n_onnx + n_cal, n_held)   # choice of the variant
+    hess_files = imagenette.per_class("train", n_onnx + n_cal + n_held, n_hess)   # GPTQ
     val = imagenette.files("val")
     if a.quick:
         val = val[::80]
-    sets = [{f for f, _ in s} for s in (onnx_cal, cal_files, held, val)]
-    assert all(not (sets[i] & sets[j]) for i in range(4) for j in range(i)), "sets overlap"
+    sets = [{f for f, _ in s} for s in (onnx_cal, cal_files, held, hess_files, val)]
+    assert all(not (sets[i] & sets[j]) for i in range(5) for j in range(i)), "sets overlap"
     global INT8
     if a.quick:
         INT8 = INT8.with_name("resnet18_imagenette_quick_int8.onnx")
@@ -162,57 +197,79 @@ def main() -> None:
 
     net = load_qdq(str(INT8), "resnet18")
     n = CFG.n
-    cal_xs = [net.input.quantize(imagenette.load(f).transpose(1, 2, 0)) for f, _ in cal_files]
+    quant = lambda fs: [net.input.quantize(imagenette.load(f).transpose(1, 2, 0))  # noqa: E731
+                        for f, _ in fs]
+    cal_xs = quant(cal_files)
     cal_lab = [lab for _, lab in cal_files]
     cal = Calibration(net, cal_xs, cal_lab)
     b8 = total_weight_bytes(net, n)
-    # Bias-correction variant: chosen on held-out TRAINING images with INT4 weights.
-    raw4 = apply_formats(net, uniform_formats(net, "INT4"), n)
-    _G["held"] = held
-    _G["nets"] = {m: _with_bc(raw4, cal, m) for m in MODES}
-    _G["nets"]["INT8"] = net
-    hp = _map_chunks(_held_chunk, list(_G["nets"]), len(held), a.jobs)
+    th = time.time()
+    hess = collect_hessians(net, quant(hess_files), workers=a.jobs)
+    t_hess = time.time() - th
+    print(f"Hessians of {len(hess)} layers on {len(hess_files)} images in {t_hess:.0f} s",
+          flush=True)
+    _G.update(net=net, cal=cal, hess=hess, held=held)
+    hows = ("rounding", "GPTQ")
+    sfx = {"rounding": "", "GPTQ": GPTQ}
+
+    # Bias-correction variant per method and format: chosen on held-out TRAINING images.
+    # (Sequential correction helps some formats and collapses others, so one choice made
+    # with INT4 does not carry over to INT3.) The automatic mixes use the INT4 choice.
+    formats = ("INT4", "INT3") if a.quick else ("INT4", "INT3", "INT2", "CB4", "CB3", "CB2")
+    jobs = [(f, h) for f in formats for h in hows]
+    tb = time.time()
+    with _pool(min(a.jobs, len(jobs))) as pool:
+        built = list(pool.map(_build, jobs))
+    cand = {f"{f} {h} {m}": b[i] for (f, h), b in zip(jobs, built) for i, m in enumerate(MODES)}
+    print(f"uniform variants built in {time.time() - tb:.0f} s", flush=True)
+    _G["nets"] = {**cand, "INT8": net}
+    hp = _map_chunks(_held_chunk, list(_G["nets"]), len(held), a.jobs, chunk=5)
     hlab = np.array([lab for _, lab in held])
     held_acc = {k: float((v == hlab).mean()) for k, v in hp.items()}
-    mode = max(MODES, key=lambda m: (held_acc[m], -MODES.index(m)))
-    print(f"held-out train top-1 {held_acc} -> bias correction: {mode} "
+    chosen = {h: {f: max(MODES, key=lambda m: (held_acc[f"{f} {h} {m}"], -MODES.index(m)))
+                  for f in formats} for h in hows}
+    mode = {h: chosen[h]["INT4"] for h in hows}
+    print(f"held-out train top-1 {held_acc} -> bias correction: {chosen} "
           f"({time.time() - t0:.0f} s)", flush=True)
-
-    suffix = {"none": NO_BC, "local": "", "sequential": SEQ_BC}
-    nets, sels = {"INT8": net}, {}
-    for f in ("INT4", "INT3") if a.quick else ("INT4", "INT3", "INT2", "CB4", "CB3", "CB2"):
-        raw = apply_formats(net, uniform_formats(net, f), n)
-        for m in (MODES if f in ("INT4", "INT3") else (mode,)):
-            nets[f + suffix[m]] = _with_bc(raw, cal, m)
+    nets = {"INT8": net, **{f + sfx[h]: cand[f"{f} {h} {chosen[h][f]}"]
+                            for f in formats for h in hows}}
+    del cand
     autos = {"AUTO (accuracy loss <= 1.0 pp)": {"max_drop": 0.01},
              "AUTO (weights <= 60 % of INT8)": {"max_bytes": int(0.60 * b8)},
              "AUTO (weights <= 40 % of INT8)": {"max_bytes": int(0.40 * b8)}}
-    table = None
-    for label, kw in autos.items():
-        sel, qn = choose_formats(net, cal_xs, n, labels=cal_lab, cal=cal, table=table,
-                                 workers=a.jobs, bias_correction=mode != "none",
-                                 bias_sequential=mode == "sequential", **kw)
-        table = sel.table
-        nets[label + suffix[mode]], sels[label + suffix[mode]] = qn, sel
-    print(f"automatic choice at {time.time() - t0:.0f} s", flush=True)
+    sels = {}
+    for h in hows:
+        opts = {"hessians": hess, "method": "gptq"} if h == "GPTQ" else {}
+        table, memo = None, {}
+        for label, kw in autos.items():
+            sel, qn = choose_formats(net, cal_xs, n, labels=cal_lab, cal=cal, table=table,
+                                     memo=memo,
+                                     workers=a.jobs, bias_correction=mode[h] != "none",
+                                     bias_sequential=mode[h] == "sequential", **opts, **kw)
+            table = sel.table
+            nets[label + sfx[h]], sels[label + sfx[h]] = qn, sel
+        print(f"automatic choice ({h}) at {time.time() - t0:.0f} s", flush=True)
     _G["nets"] = nets
 
-    # Golden machine == reference on one validation image for two variants.
-    for key in ("INT4" + suffix[mode], next(iter(sels))):
+    # Golden machine == reference on one validation image for three variants.
+    xq0 = net.input.quantize(imagenette.load(val[0][0]).transpose(1, 2, 0))
+    for key in ("INT4", "INT4" + GPTQ, next(k for k in sels if k.endswith(GPTQ))):
         cm = compile_network(nets[key], CFG, dram_size=1 << 26)
-        xq = net.input.quantize(imagenette.load(val[0][0]).transpose(1, 2, 0))
-        mach = Machine(CFG, cm.image_with_input(xq)).run(cm.program, max_insns=10 ** 7)
-        assert np.array_equal(cm.read_tensor(mach.dram), network_reference(nets[key], xq)), key
-    pred = _map_chunks(_eval_chunk, list(nets), len(val), a.jobs)
+        mach = Machine(CFG, cm.image_with_input(xq0)).run(cm.program, max_insns=10 ** 7)
+        assert np.array_equal(cm.read_tensor(mach.dram), network_reference(nets[key], xq0)), key
+    _rtl_sample(net, nets, xq0)
+    pred = _map_chunks(_eval_chunk, list(nets), len(val), a.jobs, chunk=5)
     print(f"top-1 done at {time.time() - t0:.0f} s", flush=True)
-    with _pool(a.jobs) as pool:
+    with _pool(min(a.jobs, len(nets))) as pool:
         cyc = dict(zip(nets, pool.map(_cycles, list(nets))))
     rows = []
     for key, qn in nets.items():
-        base = key.replace(NO_BC, "").replace(SEQ_BC, "")
-        row = {"format": key, "bias_correction": ("none" if NO_BC in key or key == "INT8" else
-                                                  "sequential" if SEQ_BC in key else "local"),
-               "uniform": None if key in sels else base,
+        how = "none" if key == "INT8" else "gptq" if key.endswith(GPTQ) else "rounding"
+        row = {"format": key, "method": how,
+               "bias_correction": "none" if key == "INT8" else
+               mode["GPTQ" if how == "gptq" else "rounding"] if key in sels else
+               chosen["GPTQ" if how == "gptq" else "rounding"][key.replace(GPTQ, "")],
+               "uniform": None if key in sels else key.replace(GPTQ, ""),
                "accuracy": float((pred[key] == labels).mean()),
                "agree_int8": float((pred[key] == pred["INT8"]).mean()), "nmse": None,
                "weight_bytes": total_weight_bytes(qn, n), "cycles": cyc[key],
@@ -223,12 +280,16 @@ def main() -> None:
                              "meets_bytes": s.meets_bytes, "meets_drop": s.meets_drop,
                              "calibration_loss": s.loss}
         rows.append(row)
+    by = {r["format"]: r for r in rows}
+    for f in formats:   # GPTQ changes weight values only: bytes and cycles stay
+        assert all(by[f][k] == by[f + GPTQ][k] for k in ("weight_bytes", "cycles")), f
     res = {"model": "ResNet-18 on Imagenette", "dataset": "Imagenette (10-class subset of "
            "ImageNet), validation split", "test_images": len(val),
            "calibration_images": len(cal_files), "onnx_calibration_images": len(onnx_cal),
            "calibration": "Imagenette training images", "quick": a.quick,
            "held_out_images": len(held), "held_out_accuracy": held_acc,
-           "bias_correction_chosen": mode,
+           "bias_correction_chosen": chosen, "bias_correction_auto": mode, "hessian_images": len(hess_files),
+           "hessian_seconds": t_hess, "jobs": a.jobs, "seconds": time.time() - t0,
            "fp32_accuracy": float((ort[FP32] == labels).mean()),
            "ort_int8_accuracy": float((ort[INT8] == labels).mean()),
            "pulsar_equals_ort_int8": float((pred["INT8"] == ort[INT8]).mean()),

@@ -8,18 +8,77 @@
   "quick": false,
   "held_out_images": 500,
   "held_out_accuracy": {
-    "none": 0.546,
-    "local": 0.6,
-    "sequential": 0.002,
+    "INT4 rounding none": 0.546,
+    "INT4 rounding local": 0.6,
+    "INT4 rounding sequential": 0.002,
+    "INT4 GPTQ none": 0.73,
+    "INT4 GPTQ local": 0.758,
+    "INT4 GPTQ sequential": 0.774,
+    "INT3 rounding none": 0.01,
+    "INT3 rounding local": 0.132,
+    "INT3 rounding sequential": 0.0,
+    "INT3 GPTQ none": 0.574,
+    "INT3 GPTQ local": 0.752,
+    "INT3 GPTQ sequential": 0.218,
+    "INT2 rounding none": 0.0,
+    "INT2 rounding local": 0.0,
+    "INT2 rounding sequential": 0.01,
+    "INT2 GPTQ none": 0.0,
+    "INT2 GPTQ local": 0.594,
+    "INT2 GPTQ sequential": 0.0,
+    "CB4 rounding none": 0.64,
+    "CB4 rounding local": 0.694,
+    "CB4 rounding sequential": 0.07,
+    "CB4 GPTQ none": 0.782,
+    "CB4 GPTQ local": 0.756,
+    "CB4 GPTQ sequential": 0.772,
+    "CB3 rounding none": 0.154,
+    "CB3 rounding local": 0.536,
+    "CB3 rounding sequential": 0.0,
+    "CB3 GPTQ none": 0.73,
+    "CB3 GPTQ local": 0.776,
+    "CB3 GPTQ sequential": 0.75,
+    "CB2 rounding none": 0.0,
+    "CB2 rounding local": 0.0,
+    "CB2 rounding sequential": 0.0,
+    "CB2 GPTQ none": 0.002,
+    "CB2 GPTQ local": 0.628,
+    "CB2 GPTQ sequential": 0.0,
     "INT8": 0.766
   },
-  "bias_correction_chosen": "local",
+  "bias_correction_chosen": {
+    "rounding": {
+      "INT4": "local",
+      "INT3": "local",
+      "INT2": "sequential",
+      "CB4": "local",
+      "CB3": "local",
+      "CB2": "none"
+    },
+    "GPTQ": {
+      "INT4": "sequential",
+      "INT3": "local",
+      "INT2": "local",
+      "CB4": "none",
+      "CB3": "local",
+      "CB2": "local"
+    }
+  },
+  "bias_correction_auto": {
+    "rounding": "local",
+    "GPTQ": "sequential"
+  },
+  "hessian_images": 500,
+  "hessian_seconds": 123.81948113441467,
+  "jobs": 64,
+  "seconds": 6008.149666547775,
   "fp32_accuracy": 0.7798726114649681,
   "ort_int8_accuracy": 0.7885350318471338,
   "pulsar_equals_ort_int8": 0.9819108280254777,
   "rows": [
     {
       "format": "INT8",
+      "method": "none",
       "bias_correction": "none",
       "uniform": "INT8",
       "accuracy": 0.7880254777070064,
@@ -30,18 +89,8 @@
       "layers": null
     },
     {
-      "format": "INT4 (no bias correction)",
-      "bias_correction": "none",
-      "uniform": "INT4",
-      "accuracy": 0.5477707006369427,
-      "agree_int8": 0.5977070063694268,
-      "nmse": null,
-      "weight_bytes": 5861888,
-      "cycles": 9902481,
-      "layers": null
-    },
-    {
       "format": "INT4",
+      "method": "rounding",
       "bias_correction": "local",
       "uniform": "INT4",
       "accuracy": 0.6333757961783439,
@@ -52,29 +101,20 @@
       "layers": null
     },
     {
-      "format": "INT4 (sequential bias correction)",
+      "format": "INT4 + GPTQ",
+      "method": "gptq",
       "bias_correction": "sequential",
       "uniform": "INT4",
-      "accuracy": 0.003057324840764331,
-      "agree_int8": 0.003057324840764331,
+      "accuracy": 0.8050955414012739,
+      "agree_int8": 0.8909554140127388,
       "nmse": null,
       "weight_bytes": 5861888,
       "cycles": 9902481,
       "layers": null
     },
     {
-      "format": "INT3 (no bias correction)",
-      "bias_correction": "none",
-      "uniform": "INT3",
-      "accuracy": 0.010955414012738853,
-      "agree_int8": 0.014267515923566879,
-      "nmse": null,
-      "weight_bytes": 4396416,
-      "cycles": 9822550,
-      "layers": null
-    },
-    {
       "format": "INT3",
+      "method": "rounding",
       "bias_correction": "local",
       "uniform": "INT3",
       "accuracy": 0.1594904458598726,
@@ -85,11 +125,12 @@
       "layers": null
     },
     {
-      "format": "INT3 (sequential bias correction)",
-      "bias_correction": "sequential",
+      "format": "INT3 + GPTQ",
+      "method": "gptq",
+      "bias_correction": "local",
       "uniform": "INT3",
-      "accuracy": 0.0,
-      "agree_int8": 0.00025477707006369424,
+      "accuracy": 0.7821656050955414,
+      "agree_int8": 0.8461146496815286,
       "nmse": null,
       "weight_bytes": 4396416,
       "cycles": 9822550,
@@ -97,10 +138,23 @@
     },
     {
       "format": "INT2",
+      "method": "rounding",
+      "bias_correction": "sequential",
+      "uniform": "INT2",
+      "accuracy": 0.004331210191082803,
+      "agree_int8": 0.004076433121019108,
+      "nmse": null,
+      "weight_bytes": 2930944,
+      "cycles": 9827260,
+      "layers": null
+    },
+    {
+      "format": "INT2 + GPTQ",
+      "method": "gptq",
       "bias_correction": "local",
       "uniform": "INT2",
-      "accuracy": 0.0,
-      "agree_int8": 0.0,
+      "accuracy": 0.6025477707006369,
+      "agree_int8": 0.5630573248407643,
       "nmse": null,
       "weight_bytes": 2930944,
       "cycles": 9827260,
@@ -108,6 +162,7 @@
     },
     {
       "format": "CB4",
+      "method": "rounding",
       "bias_correction": "local",
       "uniform": "CB4",
       "accuracy": 0.7187261146496815,
@@ -118,7 +173,20 @@
       "layers": null
     },
     {
+      "format": "CB4 + GPTQ",
+      "method": "gptq",
+      "bias_correction": "none",
+      "uniform": "CB4",
+      "accuracy": 0.8005095541401274,
+      "agree_int8": 0.9146496815286624,
+      "nmse": null,
+      "weight_bytes": 5885120,
+      "cycles": 9942392,
+      "layers": null
+    },
+    {
       "format": "CB3",
+      "method": "rounding",
       "bias_correction": "local",
       "uniform": "CB3",
       "accuracy": 0.544968152866242,
@@ -129,11 +197,36 @@
       "layers": null
     },
     {
-      "format": "CB2",
+      "format": "CB3 + GPTQ",
+      "method": "gptq",
       "bias_correction": "local",
+      "uniform": "CB3",
+      "accuracy": 0.7900636942675159,
+      "agree_int8": 0.8988535031847134,
+      "nmse": null,
+      "weight_bytes": 4419648,
+      "cycles": 9861434,
+      "layers": null
+    },
+    {
+      "format": "CB2",
+      "method": "rounding",
+      "bias_correction": "none",
       "uniform": "CB2",
       "accuracy": 0.0,
-      "agree_int8": 0.001019108280254777,
+      "agree_int8": 0.0,
+      "nmse": null,
+      "weight_bytes": 2954176,
+      "cycles": 9865668,
+      "layers": null
+    },
+    {
+      "format": "CB2 + GPTQ",
+      "method": "gptq",
+      "bias_correction": "local",
+      "uniform": "CB2",
+      "accuracy": 0.6445859872611465,
+      "agree_int8": 0.649171974522293,
       "nmse": null,
       "weight_bytes": 2954176,
       "cycles": 9865668,
@@ -141,6 +234,7 @@
     },
     {
       "format": "AUTO (accuracy loss <= 1.0 pp)",
+      "method": "rounding",
       "bias_correction": "local",
       "uniform": null,
       "accuracy": 0.7844585987261147,
@@ -181,6 +275,7 @@
     },
     {
       "format": "AUTO (weights <= 60 % of INT8)",
+      "method": "rounding",
       "bias_correction": "local",
       "uniform": null,
       "accuracy": 0.7778343949044586,
@@ -221,6 +316,7 @@
     },
     {
       "format": "AUTO (weights <= 40 % of INT8)",
+      "method": "rounding",
       "bias_correction": "local",
       "uniform": null,
       "accuracy": 0.7138853503184713,
@@ -258,12 +354,138 @@
         "meets_drop": true,
         "calibration_loss": 0.09999999999999998
       }
+    },
+    {
+      "format": "AUTO (accuracy loss <= 1.0 pp) + GPTQ",
+      "method": "gptq",
+      "bias_correction": "sequential",
+      "uniform": null,
+      "accuracy": 0.7821656050955414,
+      "agree_int8": 0.7768152866242038,
+      "nmse": null,
+      "weight_bytes": 3366848,
+      "cycles": 9931215,
+      "layers": {
+        "/conv1/Conv": "INT8",
+        "/layer1/layer1.0/conv1/Conv": "INT8",
+        "/layer1/layer1.0/conv2/Conv": "INT8",
+        "/layer1/layer1.1/conv1/Conv": "INT8",
+        "/layer1/layer1.1/conv2/Conv": "INT8",
+        "/layer2/layer2.0/downsample/downsample.0/Conv": "INT8",
+        "/layer2/layer2.0/conv1/Conv": "CB3",
+        "/layer2/layer2.0/conv2/Conv": "CB3",
+        "/layer2/layer2.1/conv1/Conv": "CB3",
+        "/layer2/layer2.1/conv2/Conv": "CB3",
+        "/layer3/layer3.0/downsample/downsample.0/Conv": "CB3",
+        "/layer3/layer3.0/conv1/Conv": "CB3",
+        "/layer3/layer3.0/conv2/Conv": "CB3",
+        "/layer3/layer3.1/conv1/Conv": "CB2",
+        "/layer3/layer3.1/conv2/Conv": "CB2",
+        "/layer4/layer4.0/downsample/downsample.0/Conv": "CB3",
+        "/layer4/layer4.0/conv1/Conv": "CB2",
+        "/layer4/layer4.0/conv2/Conv": "CB2",
+        "/layer4/layer4.1/conv1/Conv": "CB2",
+        "/layer4/layer4.1/conv2/Conv": "CB2",
+        "/fc/Gemm": "CB3"
+      },
+      "budget": {
+        "max_bytes": null,
+        "max_drop": 0.01,
+        "meets_bytes": true,
+        "meets_drop": true,
+        "calibration_loss": 0.010000000000000009
+      }
+    },
+    {
+      "format": "AUTO (weights <= 60 % of INT8) + GPTQ",
+      "method": "gptq",
+      "bias_correction": "sequential",
+      "uniform": null,
+      "accuracy": 0.8,
+      "agree_int8": 0.9638216560509554,
+      "nmse": null,
+      "weight_bytes": 7014400,
+      "cycles": 10043736,
+      "layers": {
+        "/conv1/Conv": "INT8",
+        "/layer1/layer1.0/conv1/Conv": "INT8",
+        "/layer1/layer1.0/conv2/Conv": "INT8",
+        "/layer1/layer1.1/conv1/Conv": "INT8",
+        "/layer1/layer1.1/conv2/Conv": "INT8",
+        "/layer2/layer2.0/downsample/downsample.0/Conv": "INT8",
+        "/layer2/layer2.0/conv1/Conv": "INT8",
+        "/layer2/layer2.0/conv2/Conv": "INT8",
+        "/layer2/layer2.1/conv1/Conv": "INT8",
+        "/layer2/layer2.1/conv2/Conv": "INT8",
+        "/layer3/layer3.0/downsample/downsample.0/Conv": "INT8",
+        "/layer3/layer3.0/conv1/Conv": "INT8",
+        "/layer3/layer3.0/conv2/Conv": "INT8",
+        "/layer3/layer3.1/conv1/Conv": "CB4",
+        "/layer3/layer3.1/conv2/Conv": "INT8",
+        "/layer4/layer4.0/downsample/downsample.0/Conv": "INT8",
+        "/layer4/layer4.0/conv1/Conv": "CB4",
+        "/layer4/layer4.0/conv2/Conv": "CB4",
+        "/layer4/layer4.1/conv1/Conv": "CB4",
+        "/layer4/layer4.1/conv2/Conv": "CB3",
+        "/fc/Gemm": "INT8"
+      },
+      "budget": {
+        "max_bytes": 7034265,
+        "max_drop": null,
+        "meets_bytes": true,
+        "meets_drop": true,
+        "calibration_loss": 0.0
+      }
+    },
+    {
+      "format": "AUTO (weights <= 40 % of INT8) + GPTQ",
+      "method": "gptq",
+      "bias_correction": "sequential",
+      "uniform": null,
+      "accuracy": 0.8119745222929936,
+      "agree_int8": 0.8914649681528662,
+      "nmse": null,
+      "weight_bytes": 4452800,
+      "cycles": 9957493,
+      "layers": {
+        "/conv1/Conv": "INT8",
+        "/layer1/layer1.0/conv1/Conv": "INT8",
+        "/layer1/layer1.0/conv2/Conv": "INT8",
+        "/layer1/layer1.1/conv1/Conv": "INT8",
+        "/layer1/layer1.1/conv2/Conv": "INT8",
+        "/layer2/layer2.0/downsample/downsample.0/Conv": "INT8",
+        "/layer2/layer2.0/conv1/Conv": "INT8",
+        "/layer2/layer2.0/conv2/Conv": "CB4",
+        "/layer2/layer2.1/conv1/Conv": "CB4",
+        "/layer2/layer2.1/conv2/Conv": "CB4",
+        "/layer3/layer3.0/downsample/downsample.0/Conv": "INT8",
+        "/layer3/layer3.0/conv1/Conv": "CB3",
+        "/layer3/layer3.0/conv2/Conv": "CB3",
+        "/layer3/layer3.1/conv1/Conv": "CB3",
+        "/layer3/layer3.1/conv2/Conv": "CB3",
+        "/layer4/layer4.0/downsample/downsample.0/Conv": "CB4",
+        "/layer4/layer4.0/conv1/Conv": "CB3",
+        "/layer4/layer4.0/conv2/Conv": "CB2",
+        "/layer4/layer4.1/conv1/Conv": "CB3",
+        "/layer4/layer4.1/conv2/Conv": "CB3",
+        "/fc/Gemm": "CB4"
+      },
+      "budget": {
+        "max_bytes": 4689510,
+        "max_drop": null,
+        "meets_bytes": true,
+        "meets_drop": true,
+        "calibration_loss": 0.010000000000000009
+      }
     }
   ],
   "reports": {
     "AUTO (accuracy loss <= 1.0 pp)": "| layer | format | bits | weight bytes | INT8 bytes | output NMSE alone |\n|---|---|---:|---:|---:|---:|\n| /conv1/Conv | INT8 | 8 | 50,176 | 50,176 | 0.00e+00 |\n| /layer1/layer1.0/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.0/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer2/layer2.0/downsample/downsample.0/Conv | INT8 | 8 | 8,192 | 8,192 | 0.00e+00 |\n| /layer2/layer2.0/conv1/Conv | INT8 | 8 | 73,728 | 73,728 | 0.00e+00 |\n| /layer2/layer2.0/conv2/Conv | INT8 | 8 | 147,456 | 147,456 | 0.00e+00 |\n| /layer2/layer2.1/conv1/Conv | INT8 | 8 | 147,456 | 147,456 | 0.00e+00 |\n| /layer2/layer2.1/conv2/Conv | INT8 | 8 | 147,456 | 147,456 | 0.00e+00 |\n| /layer3/layer3.0/downsample/downsample.0/Conv | INT8 | 8 | 32,768 | 32,768 | 0.00e+00 |\n| /layer3/layer3.0/conv1/Conv | INT8 | 8 | 294,912 | 294,912 | 0.00e+00 |\n| /layer3/layer3.0/conv2/Conv | INT8 | 8 | 589,824 | 589,824 | 0.00e+00 |\n| /layer3/layer3.1/conv1/Conv | INT8 | 8 | 589,824 | 589,824 | 0.00e+00 |\n| /layer3/layer3.1/conv2/Conv | INT8 | 8 | 589,824 | 589,824 | 0.00e+00 |\n| /layer4/layer4.0/downsample/downsample.0/Conv | INT8 | 8 | 131,072 | 131,072 | 0.00e+00 |\n| /layer4/layer4.0/conv1/Conv | INT8 | 8 | 1,179,648 | 1,179,648 | 0.00e+00 |\n| /layer4/layer4.0/conv2/Conv | CB4 | 4 | 1,181,696 | 2,359,296 | 4.63e-03 |\n| /layer4/layer4.1/conv1/Conv | CB4 | 4 | 1,181,696 | 2,359,296 | 6.39e-03 |\n| /layer4/layer4.1/conv2/Conv | CB4 | 4 | 1,181,696 | 2,359,296 | 2.40e-03 |\n| /fc/Gemm | INT8 | 8 | 516,096 | 516,096 | 0.00e+00 |\n\nWeights: 8,190,976 bytes (69.9 % of INT8, 11,723,776). On the calibration set (measured): top-1 equal to INT8 on 95.00 % of samples, output NMSE 1.41e-02, accuracy 73.00 % (INT8 73.00 %). Budget: bytes no limit, loss met.",
     "AUTO (weights <= 60 % of INT8)": "| layer | format | bits | weight bytes | INT8 bytes | output NMSE alone |\n|---|---|---:|---:|---:|---:|\n| /conv1/Conv | INT8 | 8 | 50,176 | 50,176 | 0.00e+00 |\n| /layer1/layer1.0/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.0/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer2/layer2.0/downsample/downsample.0/Conv | INT8 | 8 | 8,192 | 8,192 | 0.00e+00 |\n| /layer2/layer2.0/conv1/Conv | INT8 | 8 | 73,728 | 73,728 | 0.00e+00 |\n| /layer2/layer2.0/conv2/Conv | INT8 | 8 | 147,456 | 147,456 | 0.00e+00 |\n| /layer2/layer2.1/conv1/Conv | INT8 | 8 | 147,456 | 147,456 | 0.00e+00 |\n| /layer2/layer2.1/conv2/Conv | INT8 | 8 | 147,456 | 147,456 | 0.00e+00 |\n| /layer3/layer3.0/downsample/downsample.0/Conv | INT8 | 8 | 32,768 | 32,768 | 0.00e+00 |\n| /layer3/layer3.0/conv1/Conv | INT8 | 8 | 294,912 | 294,912 | 0.00e+00 |\n| /layer3/layer3.0/conv2/Conv | INT8 | 8 | 589,824 | 589,824 | 0.00e+00 |\n| /layer3/layer3.1/conv1/Conv | CB4 | 4 | 295,936 | 589,824 | 4.11e-03 |\n| /layer3/layer3.1/conv2/Conv | CB4 | 4 | 295,936 | 589,824 | 3.34e-03 |\n| /layer4/layer4.0/downsample/downsample.0/Conv | INT8 | 8 | 131,072 | 131,072 | 0.00e+00 |\n| /layer4/layer4.0/conv1/Conv | CB4 | 4 | 591,872 | 1,179,648 | 3.76e-03 |\n| /layer4/layer4.0/conv2/Conv | CB4 | 4 | 1,181,696 | 2,359,296 | 4.63e-03 |\n| /layer4/layer4.1/conv1/Conv | CB4 | 4 | 1,181,696 | 2,359,296 | 6.39e-03 |\n| /layer4/layer4.1/conv2/Conv | CB4 | 4 | 1,181,696 | 2,359,296 | 2.40e-03 |\n| /fc/Gemm | INT8 | 8 | 516,096 | 516,096 | 0.00e+00 |\n\nWeights: 7,015,424 bytes (59.8 % of INT8, 11,723,776). On the calibration set (measured): top-1 equal to INT8 on 93.00 % of samples, output NMSE 2.15e-02, accuracy 69.00 % (INT8 73.00 %). Budget: bytes met, loss no limit.",
-    "AUTO (weights <= 40 % of INT8)": "| layer | format | bits | weight bytes | INT8 bytes | output NMSE alone |\n|---|---|---:|---:|---:|---:|\n| /conv1/Conv | INT8 | 8 | 50,176 | 50,176 | 0.00e+00 |\n| /layer1/layer1.0/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.0/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer2/layer2.0/downsample/downsample.0/Conv | INT8 | 8 | 8,192 | 8,192 | 0.00e+00 |\n| /layer2/layer2.0/conv1/Conv | CB4 | 4 | 37,376 | 73,728 | 4.69e-03 |\n| /layer2/layer2.0/conv2/Conv | CB4 | 4 | 74,240 | 147,456 | 4.75e-03 |\n| /layer2/layer2.1/conv1/Conv | CB4 | 4 | 74,240 | 147,456 | 5.29e-03 |\n| /layer2/layer2.1/conv2/Conv | CB4 | 4 | 74,240 | 147,456 | 3.57e-03 |\n| /layer3/layer3.0/downsample/downsample.0/Conv | CB3 | 3 | 13,312 | 32,768 | 2.39e-03 |\n| /layer3/layer3.0/conv1/Conv | CB4 | 4 | 148,480 | 294,912 | 4.64e-03 |\n| /layer3/layer3.0/conv2/Conv | CB3 | 3 | 222,208 | 589,824 | 1.38e-02 |\n| /layer3/layer3.1/conv1/Conv | CB3 | 3 | 222,208 | 589,824 | 1.17e-02 |\n| /layer3/layer3.1/conv2/Conv | CB3 | 3 | 222,208 | 589,824 | 6.92e-03 |\n| /layer4/layer4.0/downsample/downsample.0/Conv | CB3 | 3 | 51,200 | 131,072 | 4.93e-03 |\n| /layer4/layer4.0/conv1/Conv | CB3 | 3 | 444,416 | 1,179,648 | 1.32e-02 |\n| /layer4/layer4.0/conv2/Conv | CB3 | 3 | 886,784 | 2,359,296 | 1.42e-02 |\n| /layer4/layer4.1/conv1/Conv | CB3 | 3 | 886,784 | 2,359,296 | 2.32e-02 |\n| /layer4/layer4.1/conv2/Conv | CB3 | 3 | 886,784 | 2,359,296 | 9.49e-03 |\n| /fc/Gemm | CB3 | 3 | 197,568 | 516,096 | 1.70e-02 |\n\nWeights: 4,647,872 bytes (39.6 % of INT8, 11,723,776). On the calibration set (measured): top-1 equal to INT8 on 81.00 % of samples, output NMSE 1.50e-01, accuracy 63.00 % (INT8 73.00 %). Budget: bytes met, loss no limit."
+    "AUTO (weights <= 40 % of INT8)": "| layer | format | bits | weight bytes | INT8 bytes | output NMSE alone |\n|---|---|---:|---:|---:|---:|\n| /conv1/Conv | INT8 | 8 | 50,176 | 50,176 | 0.00e+00 |\n| /layer1/layer1.0/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.0/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer2/layer2.0/downsample/downsample.0/Conv | INT8 | 8 | 8,192 | 8,192 | 0.00e+00 |\n| /layer2/layer2.0/conv1/Conv | CB4 | 4 | 37,376 | 73,728 | 4.69e-03 |\n| /layer2/layer2.0/conv2/Conv | CB4 | 4 | 74,240 | 147,456 | 4.75e-03 |\n| /layer2/layer2.1/conv1/Conv | CB4 | 4 | 74,240 | 147,456 | 5.29e-03 |\n| /layer2/layer2.1/conv2/Conv | CB4 | 4 | 74,240 | 147,456 | 3.57e-03 |\n| /layer3/layer3.0/downsample/downsample.0/Conv | CB3 | 3 | 13,312 | 32,768 | 2.39e-03 |\n| /layer3/layer3.0/conv1/Conv | CB4 | 4 | 148,480 | 294,912 | 4.64e-03 |\n| /layer3/layer3.0/conv2/Conv | CB3 | 3 | 222,208 | 589,824 | 1.38e-02 |\n| /layer3/layer3.1/conv1/Conv | CB3 | 3 | 222,208 | 589,824 | 1.17e-02 |\n| /layer3/layer3.1/conv2/Conv | CB3 | 3 | 222,208 | 589,824 | 6.92e-03 |\n| /layer4/layer4.0/downsample/downsample.0/Conv | CB3 | 3 | 51,200 | 131,072 | 4.93e-03 |\n| /layer4/layer4.0/conv1/Conv | CB3 | 3 | 444,416 | 1,179,648 | 1.32e-02 |\n| /layer4/layer4.0/conv2/Conv | CB3 | 3 | 886,784 | 2,359,296 | 1.42e-02 |\n| /layer4/layer4.1/conv1/Conv | CB3 | 3 | 886,784 | 2,359,296 | 2.32e-02 |\n| /layer4/layer4.1/conv2/Conv | CB3 | 3 | 886,784 | 2,359,296 | 9.49e-03 |\n| /fc/Gemm | CB3 | 3 | 197,568 | 516,096 | 1.70e-02 |\n\nWeights: 4,647,872 bytes (39.6 % of INT8, 11,723,776). On the calibration set (measured): top-1 equal to INT8 on 81.00 % of samples, output NMSE 1.50e-01, accuracy 63.00 % (INT8 73.00 %). Budget: bytes met, loss no limit.",
+    "AUTO (accuracy loss <= 1.0 pp) + GPTQ": "| layer | format | bits | weight bytes | INT8 bytes | output NMSE alone |\n|---|---|---:|---:|---:|---:|\n| /conv1/Conv | INT8 | 8 | 50,176 | 50,176 | 0.00e+00 |\n| /layer1/layer1.0/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.0/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer2/layer2.0/downsample/downsample.0/Conv | INT8 | 8 | 8,192 | 8,192 | 0.00e+00 |\n| /layer2/layer2.0/conv1/Conv | CB3 | 3 | 28,160 | 73,728 | 3.42e-03 |\n| /layer2/layer2.0/conv2/Conv | CB3 | 3 | 55,808 | 147,456 | 4.54e-03 |\n| /layer2/layer2.1/conv1/Conv | CB3 | 3 | 55,808 | 147,456 | 3.78e-03 |\n| /layer2/layer2.1/conv2/Conv | CB3 | 3 | 55,808 | 147,456 | 3.52e-03 |\n| /layer3/layer3.0/downsample/downsample.0/Conv | CB3 | 3 | 13,312 | 32,768 | 2.10e-03 |\n| /layer3/layer3.0/conv1/Conv | CB3 | 3 | 111,616 | 294,912 | 4.01e-03 |\n| /layer3/layer3.0/conv2/Conv | CB3 | 3 | 222,208 | 589,824 | 4.18e-03 |\n| /layer3/layer3.1/conv1/Conv | CB2 | 2 | 148,480 | 589,824 | 1.06e-02 |\n| /layer3/layer3.1/conv2/Conv | CB2 | 2 | 148,480 | 589,824 | 1.20e-02 |\n| /layer4/layer4.0/downsample/downsample.0/Conv | CB3 | 3 | 51,200 | 131,072 | 3.20e-03 |\n| /layer4/layer4.0/conv1/Conv | CB2 | 2 | 296,960 | 1,179,648 | 1.86e-02 |\n| /layer4/layer4.0/conv2/Conv | CB2 | 2 | 591,872 | 2,359,296 | 1.79e-02 |\n| /layer4/layer4.1/conv1/Conv | CB2 | 2 | 591,872 | 2,359,296 | 2.27e-02 |\n| /layer4/layer4.1/conv2/Conv | CB2 | 2 | 591,872 | 2,359,296 | 1.62e-02 |\n| /fc/Gemm | CB3 | 3 | 197,568 | 516,096 | 8.11e-03 |\n\nWeights: 3,366,848 bytes (28.7 % of INT8, 11,723,776). On the calibration set (measured): top-1 equal to INT8 on 81.00 % of samples, output NMSE 4.78e-01, accuracy 72.00 % (INT8 73.00 %). Budget: bytes no limit, loss met.",
+    "AUTO (weights <= 60 % of INT8) + GPTQ": "| layer | format | bits | weight bytes | INT8 bytes | output NMSE alone |\n|---|---|---:|---:|---:|---:|\n| /conv1/Conv | INT8 | 8 | 50,176 | 50,176 | 0.00e+00 |\n| /layer1/layer1.0/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.0/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer2/layer2.0/downsample/downsample.0/Conv | INT8 | 8 | 8,192 | 8,192 | 0.00e+00 |\n| /layer2/layer2.0/conv1/Conv | INT8 | 8 | 73,728 | 73,728 | 0.00e+00 |\n| /layer2/layer2.0/conv2/Conv | INT8 | 8 | 147,456 | 147,456 | 0.00e+00 |\n| /layer2/layer2.1/conv1/Conv | INT8 | 8 | 147,456 | 147,456 | 0.00e+00 |\n| /layer2/layer2.1/conv2/Conv | INT8 | 8 | 147,456 | 147,456 | 0.00e+00 |\n| /layer3/layer3.0/downsample/downsample.0/Conv | INT8 | 8 | 32,768 | 32,768 | 0.00e+00 |\n| /layer3/layer3.0/conv1/Conv | INT8 | 8 | 294,912 | 294,912 | 0.00e+00 |\n| /layer3/layer3.0/conv2/Conv | INT8 | 8 | 589,824 | 589,824 | 0.00e+00 |\n| /layer3/layer3.1/conv1/Conv | CB4 | 4 | 295,936 | 589,824 | 1.93e-03 |\n| /layer3/layer3.1/conv2/Conv | INT8 | 8 | 589,824 | 589,824 | 0.00e+00 |\n| /layer4/layer4.0/downsample/downsample.0/Conv | INT8 | 8 | 131,072 | 131,072 | 0.00e+00 |\n| /layer4/layer4.0/conv1/Conv | CB4 | 4 | 591,872 | 1,179,648 | 1.77e-03 |\n| /layer4/layer4.0/conv2/Conv | CB4 | 4 | 1,181,696 | 2,359,296 | 2.23e-03 |\n| /layer4/layer4.1/conv1/Conv | CB4 | 4 | 1,181,696 | 2,359,296 | 1.95e-03 |\n| /layer4/layer4.1/conv2/Conv | CB3 | 3 | 886,784 | 2,359,296 | 2.61e-03 |\n| /fc/Gemm | INT8 | 8 | 516,096 | 516,096 | 0.00e+00 |\n\nWeights: 7,014,400 bytes (59.8 % of INT8, 11,723,776). On the calibration set (measured): top-1 equal to INT8 on 97.00 % of samples, output NMSE 6.74e-03, accuracy 73.00 % (INT8 73.00 %). Budget: bytes met, loss no limit.",
+    "AUTO (weights <= 40 % of INT8) + GPTQ": "| layer | format | bits | weight bytes | INT8 bytes | output NMSE alone |\n|---|---|---:|---:|---:|---:|\n| /conv1/Conv | INT8 | 8 | 50,176 | 50,176 | 0.00e+00 |\n| /layer1/layer1.0/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.0/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer2/layer2.0/downsample/downsample.0/Conv | INT8 | 8 | 8,192 | 8,192 | 0.00e+00 |\n| /layer2/layer2.0/conv1/Conv | INT8 | 8 | 73,728 | 73,728 | 0.00e+00 |\n| /layer2/layer2.0/conv2/Conv | CB4 | 4 | 74,240 | 147,456 | 2.85e-03 |\n| /layer2/layer2.1/conv1/Conv | CB4 | 4 | 74,240 | 147,456 | 2.49e-03 |\n| /layer2/layer2.1/conv2/Conv | CB4 | 4 | 74,240 | 147,456 | 2.42e-03 |\n| /layer3/layer3.0/downsample/downsample.0/Conv | INT8 | 8 | 32,768 | 32,768 | 0.00e+00 |\n| /layer3/layer3.0/conv1/Conv | CB3 | 3 | 111,616 | 294,912 | 4.01e-03 |\n| /layer3/layer3.0/conv2/Conv | CB3 | 3 | 222,208 | 589,824 | 4.18e-03 |\n| /layer3/layer3.1/conv1/Conv | CB3 | 3 | 222,208 | 589,824 | 2.98e-03 |\n| /layer3/layer3.1/conv2/Conv | CB3 | 3 | 222,208 | 589,824 | 3.01e-03 |\n| /layer4/layer4.0/downsample/downsample.0/Conv | CB4 | 4 | 67,584 | 131,072 | 1.62e-03 |\n| /layer4/layer4.0/conv1/Conv | CB3 | 3 | 444,416 | 1,179,648 | 3.48e-03 |\n| /layer4/layer4.0/conv2/Conv | CB2 | 2 | 591,872 | 2,359,296 | 1.79e-02 |\n| /layer4/layer4.1/conv1/Conv | CB3 | 3 | 886,784 | 2,359,296 | 4.49e-03 |\n| /layer4/layer4.1/conv2/Conv | CB3 | 3 | 886,784 | 2,359,296 | 2.61e-03 |\n| /fc/Gemm | CB4 | 4 | 262,080 | 516,096 | 3.09e-03 |\n\nWeights: 4,452,800 bytes (38.0 % of INT8, 11,723,776). On the calibration set (measured): top-1 equal to INT8 on 90.00 % of samples, output NMSE 1.27e-01, accuracy 72.00 % (INT8 73.00 %). Budget: bytes met, loss no limit."
   },
   "configs": {
     "AUTO (accuracy loss <= 1.0 pp)": {
@@ -354,6 +576,99 @@
         "/layer4/layer4.1/conv1/Conv": "CB3",
         "/layer4/layer4.1/conv2/Conv": "CB3",
         "/fc/Gemm": "CB3"
+      }
+    },
+    "AUTO (accuracy loss <= 1.0 pp) + GPTQ": {
+      "n": 16,
+      "options": {
+        "method": "gptq",
+        "bias_correction": true,
+        "bias_sequential": true
+      },
+      "layers": {
+        "/conv1/Conv": "INT8",
+        "/layer1/layer1.0/conv1/Conv": "INT8",
+        "/layer1/layer1.0/conv2/Conv": "INT8",
+        "/layer1/layer1.1/conv1/Conv": "INT8",
+        "/layer1/layer1.1/conv2/Conv": "INT8",
+        "/layer2/layer2.0/downsample/downsample.0/Conv": "INT8",
+        "/layer2/layer2.0/conv1/Conv": "CB3",
+        "/layer2/layer2.0/conv2/Conv": "CB3",
+        "/layer2/layer2.1/conv1/Conv": "CB3",
+        "/layer2/layer2.1/conv2/Conv": "CB3",
+        "/layer3/layer3.0/downsample/downsample.0/Conv": "CB3",
+        "/layer3/layer3.0/conv1/Conv": "CB3",
+        "/layer3/layer3.0/conv2/Conv": "CB3",
+        "/layer3/layer3.1/conv1/Conv": "CB2",
+        "/layer3/layer3.1/conv2/Conv": "CB2",
+        "/layer4/layer4.0/downsample/downsample.0/Conv": "CB3",
+        "/layer4/layer4.0/conv1/Conv": "CB2",
+        "/layer4/layer4.0/conv2/Conv": "CB2",
+        "/layer4/layer4.1/conv1/Conv": "CB2",
+        "/layer4/layer4.1/conv2/Conv": "CB2",
+        "/fc/Gemm": "CB3"
+      }
+    },
+    "AUTO (weights <= 60 % of INT8) + GPTQ": {
+      "n": 16,
+      "options": {
+        "method": "gptq",
+        "bias_correction": true,
+        "bias_sequential": true
+      },
+      "layers": {
+        "/conv1/Conv": "INT8",
+        "/layer1/layer1.0/conv1/Conv": "INT8",
+        "/layer1/layer1.0/conv2/Conv": "INT8",
+        "/layer1/layer1.1/conv1/Conv": "INT8",
+        "/layer1/layer1.1/conv2/Conv": "INT8",
+        "/layer2/layer2.0/downsample/downsample.0/Conv": "INT8",
+        "/layer2/layer2.0/conv1/Conv": "INT8",
+        "/layer2/layer2.0/conv2/Conv": "INT8",
+        "/layer2/layer2.1/conv1/Conv": "INT8",
+        "/layer2/layer2.1/conv2/Conv": "INT8",
+        "/layer3/layer3.0/downsample/downsample.0/Conv": "INT8",
+        "/layer3/layer3.0/conv1/Conv": "INT8",
+        "/layer3/layer3.0/conv2/Conv": "INT8",
+        "/layer3/layer3.1/conv1/Conv": "CB4",
+        "/layer3/layer3.1/conv2/Conv": "INT8",
+        "/layer4/layer4.0/downsample/downsample.0/Conv": "INT8",
+        "/layer4/layer4.0/conv1/Conv": "CB4",
+        "/layer4/layer4.0/conv2/Conv": "CB4",
+        "/layer4/layer4.1/conv1/Conv": "CB4",
+        "/layer4/layer4.1/conv2/Conv": "CB3",
+        "/fc/Gemm": "INT8"
+      }
+    },
+    "AUTO (weights <= 40 % of INT8) + GPTQ": {
+      "n": 16,
+      "options": {
+        "method": "gptq",
+        "bias_correction": true,
+        "bias_sequential": true
+      },
+      "layers": {
+        "/conv1/Conv": "INT8",
+        "/layer1/layer1.0/conv1/Conv": "INT8",
+        "/layer1/layer1.0/conv2/Conv": "INT8",
+        "/layer1/layer1.1/conv1/Conv": "INT8",
+        "/layer1/layer1.1/conv2/Conv": "INT8",
+        "/layer2/layer2.0/downsample/downsample.0/Conv": "INT8",
+        "/layer2/layer2.0/conv1/Conv": "INT8",
+        "/layer2/layer2.0/conv2/Conv": "CB4",
+        "/layer2/layer2.1/conv1/Conv": "CB4",
+        "/layer2/layer2.1/conv2/Conv": "CB4",
+        "/layer3/layer3.0/downsample/downsample.0/Conv": "INT8",
+        "/layer3/layer3.0/conv1/Conv": "CB3",
+        "/layer3/layer3.0/conv2/Conv": "CB3",
+        "/layer3/layer3.1/conv1/Conv": "CB3",
+        "/layer3/layer3.1/conv2/Conv": "CB3",
+        "/layer4/layer4.0/downsample/downsample.0/Conv": "CB4",
+        "/layer4/layer4.0/conv1/Conv": "CB3",
+        "/layer4/layer4.0/conv2/Conv": "CB2",
+        "/layer4/layer4.1/conv1/Conv": "CB3",
+        "/layer4/layer4.1/conv2/Conv": "CB3",
+        "/fc/Gemm": "CB4"
       }
     }
   }
