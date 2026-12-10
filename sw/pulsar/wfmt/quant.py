@@ -87,7 +87,7 @@ def _group_ids(shape, group: str) -> np.ndarray:
 
 
 def quantize_int(wf: np.ndarray, fmt: Fmt, n: int, scale_group: str = "tile",
-                 fallback_scale=None):
+                 fallback_scale=None, clip_grid=None):
     """Integer format: w ~= s[c] * (q << shift[group]), q in ``bits`` bits.
 
     1. per output channel, the clipping range that minimizes the squared error at the
@@ -95,6 +95,9 @@ def quantize_int(wf: np.ndarray, fmt: Fmt, n: int, scale_group: str = "tile",
     2. per scale group, the shift that minimizes the error (small-valued groups get a
        finer grid);
     3. least-squares refit of the channel scales, then step 2 once more.
+    ``clip_grid``: the clipping fractions tried in step 1 (default: 0.35 .. 1). ``(1.0,)``
+    keeps the largest weight of every channel and skips step 3: for language models, where
+    clipping the outliers of a row costs more than a coarser grid (stage 11, ADR-0026).
     Returns (WeightQuant, w_eff INT8 [kh, kw, ci, co], scale [co])."""
     b, ms = bits_of(fmt), max_shift(fmt)
     lo, hi = code_range(fmt)
@@ -105,7 +108,7 @@ def quantize_int(wf: np.ndarray, fmt: Fmt, n: int, scale_group: str = "tile",
     full = max(hi, 1) * (1 << ms)                       # largest positive INT8-grid value
     best_err = np.full(co, np.inf)
     s = np.where(amax > 0, amax / full, fb)
-    for alpha in _CLIP_GRID:
+    for alpha in (_CLIP_GRID if clip_grid is None else clip_grid):
         cand = np.where(amax > 0, alpha * amax / full, fb)
         q = np.clip(np.rint(wf / (cand * (1 << ms))), lo, hi)
         err = ((q * (cand * (1 << ms)) - wf) ** 2).reshape(-1, co).sum(axis=0)
@@ -146,8 +149,9 @@ def quantize_int(wf: np.ndarray, fmt: Fmt, n: int, scale_group: str = "tile",
         return codes << sh
 
     assign(s)
-    s = _ls_scale(wf, effective()[:, :, :ci, :co].astype(np.float64), s)
-    assign(s)
+    if clip_grid is None or len(clip_grid) > 1:
+        s = _ls_scale(wf, effective()[:, :, :ci, :co].astype(np.float64), s)
+        assign(s)
     w8 = effective()
     assert w8.min() >= -128 and w8.max() <= 127
     return (WeightQuant(Fmt(fmt), n, codes, shifts, meta={"scale_group": scale_group}),

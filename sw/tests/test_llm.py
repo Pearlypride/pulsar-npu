@@ -104,3 +104,39 @@ def test_mixed_formats(setup):
     assert q.lin["head"].fmt == "INT8" and q.lin["1.up"].fmt == "INT3"
     assert 3.0 < q.weight_bits() < 8.0
     assert np.isfinite(q.logits(wins[0])).all()
+
+
+def test_weight_grids_with_float_activations(setup):
+    """pulsar.llm.grid: weights only, float arithmetic (the stage-11 grid comparison)."""
+    from pulsar.llm import grid as G
+    m, _, wins = setup
+    w = m.w["0.gate"]
+    for kind in ("row", "tile-shift", "tile-free", "in-shift", "in-free", "in-asym"):
+        g = G.Grid(bits=4, kind=kind, group=16, gptq=False)
+        step, zero, lo, hi = G.steps(w, g)
+        code = np.rint(G.quantize_weights(w, g) / step + zero)
+        assert hi - lo == 15 and code.min() >= lo and code.max() <= hi, kind
+    # the shift grids are the row scale times a power of two; a free multiplier is at
+    # least as good as the best shift, tile by tile
+    row, _, _, _ = G.steps(w, G.Grid(kind="row"))
+    sh, _, _, _ = G.steps(w, G.Grid(kind="tile-shift"))
+    assert np.allclose(np.log2(row / sh), np.rint(np.log2(row / sh))) and (row / sh).max() <= 16
+    err = lambda q: float(np.mean([((M.forward(q, t) - M.forward(m, t)) ** 2).mean() for t in wins[:4]]))  # noqa: E731
+    e = {(k, gp): err(G.quantize_float(m, wins, G.Grid(kind=k, group=16, gptq=gp)))
+         for k, gp in (("row", False), ("tile-shift", False), ("tile-shift", True), ("in-asym", True))}
+    assert e[("tile-shift", True)] < e[("tile-shift", False)] <= e[("row", False)]
+    a = G.quantize_float(m, wins, G.Grid(kind="tile-free"), table="float")
+    b = G.quantize_float(m, wins, G.Grid(kind="tile-free"), table="float")
+    assert np.array_equal(a.w["emb"], m.w["emb"]) and all(np.array_equal(a.w[k], b.w[k]) for k in a.w)
+    assert G.Grid(kind="in-asym").extra_bits() == 20 / 128 and G.Grid().extra_bits() == 0
+
+
+def test_row_scale_without_clipping(setup):
+    """row_clip False: every weight row keeps its largest weight (a full-range code)."""
+    m, cal, wins = setup
+    q = B.quantize(m, cal, wins, "INT4", method="round", row_clip=False)
+    w8 = q.lin["0.gate"].w8.astype(np.int64)
+    assert (np.abs(w8).max(axis=1) >= 7 * 16).all()               # code +-7 or -8 at the largest shift
+    c = B.quantize(m, cal, wins, "INT4", method="round")
+    assert not np.array_equal(c.lin["0.gate"].w8, q.lin["0.gate"].w8)
+    assert np.isfinite(B.quantize(m, cal, wins, "INT4", method="gptq", row_clip=False).logits(wins[0])).all()

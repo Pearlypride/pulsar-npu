@@ -117,7 +117,8 @@ def scales(m: Model, cal: Calib, bits: dict, alpha: float = 0.5, res_margin: flo
     return sc
 
 
-def _quant_linear(wf: np.ndarray, fmt: str, n: int, hess: Hessian | None, method: str):
+def _quant_linear(wf: np.ndarray, fmt: str, n: int, hess: Hessian | None, method: str,
+                  row_clip: bool = True):
     """Float [out, in] weights -> (w8 [out, in] int8, scale [out], info) in a wfmt format."""
     co, ci = wf.shape
     if fmt == "INT8" and method != "gptq":
@@ -135,10 +136,10 @@ def _quant_linear(wf: np.ndarray, fmt: str, n: int, hess: Hessian | None, method
     elif f >= Fmt.CB4:
         wq, w8, s = quantize_codebook(w4, f, n, 1, 0, fallback_scale=np.ones(co))
     else:
-        wq, w8, s = quantize_int(w4, f, n, "tile", np.ones(co))
+        wq, w8, s = quantize_int(w4, f, n, "tile", np.ones(co), clip_grid=None if row_clip else (1.0,))
     info = {}
     if method == "gptq":
-        _, _, w8, s2, info = gptq_weights(w4, hess, wq, s, n, center=False)
+        _, _, w8, s2, info = gptq_weights(w4, hess, wq, s, n, center=False, refit_scale=row_clip)
         s = np.where(np.isfinite(s2) & (s2 > 0), s2, s)
     return np.asarray(w8)[0, 0].T.astype(np.int8), np.asarray(s, np.float64), info
 
@@ -157,12 +158,14 @@ def _hessian(xs: list) -> Hessian:
 def quantize(m: Model, cal: Calib, windows: list, formats, *, method: str = "gptq",
              sequential: bool = True, bits: dict | None = None, n: int = 16,
              alpha: float = 0.5, untied_embedding: bool = False, per_channel: tuple = ("a", "m"),
+             row_clip: bool = True,
              log=None) -> I.QModel:
     """The integer model. ``formats``: one format name for every weight ("INT8", "INT4",
     "INT3", "CB4", ...) or a dict name -> format ("head" and "<layer>.<q|k|v|o|gate|up|down>";
     missing names are INT8). ``windows``: calibration token windows for the Hessians.
     ``sequential`` False takes every Hessian on the integer model with INT8 weights
-    instead (each layer independent of the others, as in stage 10)."""
+    instead (each layer independent of the others, as in stage 10). ``row_clip`` False:
+    the scale of a weight row keeps its largest weight (no clipping search, no refit)."""
     cfg, w = m.cfg, m.w
     bits = {**I.BITS, **(bits or {})}
     fm = (lambda k: formats) if isinstance(formats, str) else (lambda k: formats.get(k, "INT8"))
@@ -174,7 +177,7 @@ def quantize(m: Model, cal: Calib, windows: list, formats, *, method: str = "gpt
 
     def put(name, wf, hess, s_out, how=None):
         """Quantize float weights wf [out, in] (already times the input scale)."""
-        w8, s, info = _quant_linear(wf, fm(name), n, hess, how or method)
+        w8, s, info = _quant_linear(wf, fm(name), n, hess, how or method, row_clip)
         L = I.Linear(w8, s, fmt=fm(name), info=info)
         if s_out is not None:
             L.m, L.sh = I.fixed(s / s_out)
@@ -242,7 +245,7 @@ def quantize(m: Model, cal: Calib, windows: list, formats, *, method: str = "gpt
         # Local Hessians: build the INT8-weight model first, then re-quantize every layer on
         # the inputs it has there.
         base = quantize(m, cal, windows, "INT8", method="round", bits=bits, n=n, alpha=alpha,
-                        untied_embedding=untied_embedding, per_channel=per_channel)
+                        untied_embedding=untied_embedding, per_channel=per_channel, row_clip=row_clip)
         xs = [base.embed(t) for t in windows]
         for i in range(cfg.layers):
             xs = block(base, i, xs)
