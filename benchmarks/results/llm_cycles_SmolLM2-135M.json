@@ -1,0 +1,110 @@
+{
+ "model": "SmolLM2-135M",
+ "n": 16,
+ "clock_mhz": 250.0,
+ "head_rows_simulated": 2048,
+ "kind": "model simulation of the linear layers only; estimate",
+ "memories": {
+  "F2 DDR4 path (as built)": {
+   "INT8": {
+    "cycles_per_layer_kind": {
+     "q": 47693,
+     "k": 16880,
+     "v": 16880,
+     "o": 47693,
+     "gate": 124442,
+     "up": 124442,
+     "down": 80235,
+     "head": 3971328.0
+    },
+    "cycles_per_block": 458265,
+    "cycles_per_token": 17719278.0,
+    "cycles_per_weight": 0.13176156205740588,
+    "tokens_per_second_one_array": 14.108927011585912
+   },
+   "INT4": {
+    "cycles_per_layer_kind": {
+     "q": 27319,
+     "k": 10343,
+     "v": 10343,
+     "o": 27319,
+     "gate": 69319,
+     "up": 69319,
+     "down": 74702,
+     "head": 2203584.0
+    },
+    "cycles_per_block": 288664,
+    "cycles_per_token": 10863504.0,
+    "cycles_per_weight": 0.08078163548519737,
+    "tokens_per_second_one_array": 23.01283269191966
+   },
+   "INT3": {
+    "cycles_per_layer_kind": {
+     "q": 27135,
+     "k": 10263,
+     "v": 10263,
+     "o": 27135,
+     "gate": 69135,
+     "up": 69135,
+     "down": 84670,
+     "head": 2196840.0
+    },
+    "cycles_per_block": 297736,
+    "cycles_per_token": 11128920.0,
+    "cycles_per_weight": 0.08275528400264985,
+    "tokens_per_second_one_array": 22.463994709279966
+   }
+  },
+  "on-chip memory, idealized (assumption)": {
+   "INT8": {
+    "cycles_per_layer_kind": {
+     "q": 42181,
+     "k": 14353,
+     "v": 14353,
+     "o": 42181,
+     "gate": 111745,
+     "up": 111745,
+     "down": 68203,
+     "head": 3572376.0
+    },
+    "cycles_per_block": 404761,
+    "cycles_per_token": 15715206.0,
+    "cycles_per_weight": 0.11685916833710253,
+    "tokens_per_second_one_array": 15.908159269436238
+   },
+   "INT4": {
+    "cycles_per_layer_kind": {
+     "q": 25857,
+     "k": 9057,
+     "v": 9057,
+     "o": 25857,
+     "gate": 67857,
+     "up": 67857,
+     "down": 66835,
+     "head": 2166168.0
+    },
+    "cycles_per_block": 272377,
+    "cycles_per_token": 10337478.0,
+    "cycles_per_weight": 0.0768700761404651,
+    "tokens_per_second_one_array": 24.183848323546613
+   },
+   "INT3": {
+    "cycles_per_layer_kind": {
+     "q": 25779,
+     "k": 8979,
+     "v": 8979,
+     "o": 25779,
+     "gate": 67779,
+     "up": 67779,
+     "down": 77465,
+     "head": 2164296.0
+    },
+    "cycles_per_block": 282539,
+    "cycles_per_token": 10640466.0,
+    "cycles_per_weight": 0.07912311219332512,
+    "tokens_per_second_one_array": 23.49521158189876
+   }
+  }
+ },
+ "linear_weights": 134479872
+}

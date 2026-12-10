@@ -1,0 +1,90 @@
+{
+ "kind": "estimate from published device numbers; nothing built",
+ "device": {
+  "part": "xcvu47p-fsvh2892-2-e",
+  "RAMB36": 2016,
+  "URAM288": 960,
+  "block_ram_bits": 74317824,
+  "uram_bits": 283115520,
+  "hbm_gb": 16,
+  "note": "HBM is on-package DRAM, not SRAM"
+ },
+ "bits": {
+  "on_chip_total": 357433344,
+  "after_shell_88pct": 314302464,
+  "after_our_logic": 311611392,
+  "after_row_packing": 276987904
+ },
+ "shell_usable": 0.88,
+ "our_logic": {
+  "RAMB36": 57,
+  "URAM288": 2
+ },
+ "row_packing": 0.8888888888888888,
+ "fpgas": {
+  "1": {
+   "max_weights_8bit": 34623488,
+   "max_weights_4bit": 69246976,
+   "max_weights_3bit": 92329301,
+   "max_weights_2bit": 138493952
+  },
+  "2": {
+   "max_weights_8bit": 69246976,
+   "max_weights_4bit": 138493952,
+   "max_weights_3bit": 184658602,
+   "max_weights_2bit": 276987904
+  },
+  "8": {
+   "max_weights_8bit": 276987904,
+   "max_weights_4bit": 553975808,
+   "max_weights_3bit": 738634410,
+   "max_weights_2bit": 1107951616
+  }
+ },
+ "models": {
+  "SmolLM2-135M": {
+   "weights": 134515008,
+   "license": "Apache-2.0",
+   "fpgas_needed": {
+    "8": 4,
+    "4": 2,
+    "3": 2,
+    "2": 1
+   },
+   "bits_per_weight_for_one_fpga": 2.0591598522597567
+  },
+  "SmolLM2-360M": {
+   "weights": 361821120,
+   "license": "Apache-2.0",
+   "fpgas_needed": {
+    "8": 11,
+    "4": 6,
+    "3": 4,
+    "2": 3
+   },
+   "bits_per_weight_for_one_fpga": 0.765538241659304
+  },
+  "Qwen2.5-0.5B": {
+   "weights": 494032768,
+   "license": "Apache-2.0",
+   "fpgas_needed": {
+    "8": 15,
+    "4": 8,
+    "3": 6,
+    "2": 4
+   },
+   "bits_per_weight_for_one_fpga": 0.5606670689503738
+  },
+  "pythia-70m": {
+   "weights": 70426624,
+   "license": "Apache-2.0",
+   "fpgas_needed": {
+    "8": 3,
+    "4": 2,
+    "3": 1,
+    "2": 1
+   },
+   "bits_per_weight_for_one_fpga": 3.9329998836803535
+  }
+ }
+}
