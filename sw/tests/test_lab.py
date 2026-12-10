@@ -220,3 +220,15 @@ def test_collector_llm(tmp_path):
     assert ["q", 8, 0.2, 0.5] in m["sens"] and ["table", 8, 0.5, 1.0] in m["sens"]
     assert m["auto"] == {"INT8": 0.5, "INT4": 0.25, "INT3": 0.25}
     assert m["capacity"]["bits"]["on_chip_total"] == 8 and "cycles" not in m
+    assert m["grids"] == [] and "causes" not in m
+    grow = lambda n, p: {"name": n, "held_ppl": p, "test_ppl": p, "arc_easy": 0.5, "extra_bits": 0.0}  # noqa: E731
+    (res / "llm_grid_SmolLM2-135M.json").write_text(json.dumps({"model": "SmolLM2-135M", "weights": 10, "rows": [
+        {"name": "FP", "held_ppl": 16.0, "test_ppl": 20.0, "arc_easy": 0.6}, grow("W8 rounding, row scale", 21.0),
+        grow("W4 GPTQ, tile shift (the PULSAR format)", 40.0)]}))
+    (res / "llm_SmolLM2-135M.json").touch()
+    import os
+    os.utime(res / "llm_SmolLM2-135M.json", (2e9, 2e9))                # a new mtime: the cache is dropped
+    m = Collector(tmp_path).llm()
+    assert len(m["grids"][0]["rows"]) == 2 and m["grids"][0]["rows"][1]["ratio"] == 2.0
+    assert m["causes"][0][1]["ppl"] == 21.0 and m["causes"][1][2]["ppl"] == 30.0 and m["causes"][0][2] is None
+    assert m["causes"][2][0].startswith("INT4") and m["causes"][2][1] is None

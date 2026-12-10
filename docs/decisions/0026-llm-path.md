@@ -179,40 +179,102 @@ Perplexity on held-out training text, weights INT8 (float model: 16.32):
   the softmax works with a 64-entry exponent table and 6 fraction bits. The scores did not
   need INT16 as an activation format (they are accumulators); this corrects the list above.
 
-### Weights: what GPTQ gives on this model
+### Weights or activations (measured)
 
-Test split (WikiText-2 perplexity / ARC-Easy), activations INT8 with the MLP inner path INT16:
+Test split, WikiText-2 perplexity (ratio to the float model) / ARC-Easy. The first column
+quantizes only the weights and keeps float activations (`benchmarks/llm_grid.py`); the
+other two are the integer reference.
+
+| weights | activations float | INT8, MLP inner path INT16 | all INT8 |
+|---|---:|---:|---:|
+| float | 20.81 / 64.4 % | | |
+| INT8 | 20.92 (1.01×) / 64.4 % | 23.17 (1.11×) / 62.0 % | 29.20 (1.40×) / 56.6 % |
+| INT4, GPTQ, stage-9 quantizer | 43.45 (2.09×) / 53.1 % | 42.56 (2.04×) / 44.7 % | 53.41 (2.57×) / 43.8 % |
+| INT4, GPTQ, row scale without clipping | 31.40 (1.51×) / 54.3 % | 33.90 (1.63×) / 52.3 % | 43.61 (2.10×) / 48.5 % |
+
+- **INT8: the loss is the activations.** INT8 weights alone cost 0.5 %; the 11 % of the
+  integer INT8 model come from the integer activations.
+- **INT4: the loss is the weights.** The integer activations add nothing on top of it.
+- The per-channel scale folding used for the activations is SmoothQuant. Without it the
+  all-INT8 model has 34.60 on held-out text, with strength 0.5 (used everywhere) 22.58, with
+  0.75 21.27 (0.25: 34.97). 0.75 was not carried to the test split.
+
+### The weight grid (measured, weights only, float activations)
+
+The PULSAR format gives a weight a scale per output row and a power-of-two shift per
+16 × 16 tile. `pulsar.llm.grid` compares that with other group scales; GPTQ sequential,
+4 bits, test perplexity as a ratio to the float model (SmolLM2-135M / SmolLM2-360M):
+
+| group scale on top of the row scale | 135 M | 360 M |
+|---|---:|---:|
+| none | 2.08× | |
+| shift per tile, row scale by the stage-9 clipping search (**what stages 9 – 11 used**) | 2.09× | 1.54× |
+| the same without act-order | 2.70× | |
+| shift per tile, **row scale = the row's largest weight** (same format) | 1.51× | |
+| power of two per tile in both directions | 1.46× | |
+| integer multiplier 1 … 15 per tile, unclipped row scale (weights stay INT8) | 1.39× | |
+| integer multiplier 1 … 15 per tile, clipped row scale | 2.02× | 1.70× |
+| arbitrary multiplier per tile | 1.34× | 1.27× |
+| shift per row and 128 inputs | 2.05× | |
+| arbitrary scale per row and 128 inputs | 1.37× | |
+| the same without act-order | 1.53× | |
+| min / max with a zero point per row and 128 inputs (the GPTQ paper's grid) | 1.25× | 1.13× |
+| the same, the table left in float (what that paper quantizes) | 1.19× | 1.10× |
+
+- **Most of the 4-bit loss was our quantizer, not the format.** The stage-9 search clips
+  every weight row to the range that minimizes its squared error; a language model's rows
+  have a few large weights, and clipping them costs far more than a coarser grid. With the
+  row scale taken from the largest weight the *same* format goes from 2.09× to 1.51×. The
+  shift then does its job (tiles of small weights get a finer grid). This is a compiler
+  change: `quantize_int(clip_grid=(1.0,))`, `build.quantize(row_clip=False)`.
+- **Shift against multiplier**: with the unclipped row scale an arbitrary multiplier per
+  tile gives 1.34× against 1.51× for the shift, an integer multiplier 1 … 15 gives 1.39×.
+  That is the hardware consequence: a 4 × 4 multiplier in the weight decoder in place of
+  the shifter (4 bits per tile instead of 3; the decoded weights stay INT8). Worth about a
+  tenth of the perplexity; it does not decide whether 4 bits work.
+- **Group shape does not matter**: a 16 × 16 tile and 128 inputs per row give the same
+  result with the same kind of scale. The tile grouping can stay.
+- **Act-order matters** (2.09× → 2.70× without it). It was on from stage 10.
+- **The reference grid of the GPTQ paper** (asymmetric, per row and 128 inputs) is the best
+  of the rows: 1.25×, and 1.19× when the table is not quantized. The GPTQ paper reports
+  about 1.1× for a model of this size (OPT-125M, 4 bits; cited, not measured here), so our
+  GPTQ solver is sound; the gap of the PULSAR rows is the grid. A zero point per group is not expressible in the
+  decoder today.
+- **A smaller model compresses worse**, measured: every grid costs more on 135 M weights
+  than on 360 M (2.09× / 1.54×, 1.34× / 1.27×, 1.25× / 1.13×). Published results for models
+  of billions of weights are better still; nothing here is evidence about them either way.
+
+### Weights on the integer reference (measured)
+
+Test split, activations INT8 with the MLP inner path INT16:
 
 | weights | bits per weight | perplexity | ARC-Easy |
 |---|---:|---:|---:|
 | float | | 20.81 | 64.4 % |
 | INT8 | 8 | 23.17 | 62.0 % |
-| INT4, GPTQ sequential | 4 | 42.56 | 44.7 % |
-| INT4, GPTQ local Hessians (the stage-10 mode) | 4 | 48.56 | 44.5 % |
+| INT4 GPTQ, row scale without clipping, the table INT8 | 4.84 | 30.53 | 54.7 % |
+| INT4 GPTQ, row scale without clipping | 4 | 33.90 | 52.3 % |
+| INT4 GPTQ, stage-9 quantizer, the table INT8 | 4.84 | 33.98 | 49.7 % |
+| INT4 GPTQ, stage-9 quantizer (sequential / local Hessians) | 4 | 42.56 / 48.56 | 44.7 % / 44.5 % |
 | INT4 by rounding | 4 | 501.73 | 40.3 % |
-| INT4 GPTQ, the table INT8 | 4.84 | 33.98 | 49.7 % |
-| the same, 4 × the calibration text | 4.84 | 32.39 | 52.7 % |
-| INT3, GPTQ sequential | 3 | 208.26 | 29.7 % |
-| automatic INT8 / INT4 / INT3 at 4 bit | 4 | 44.90 | 45.5 % |
+| INT3 GPTQ, row scale without clipping | 3 | 95.81 | 37.6 % |
+| INT3 GPTQ, stage-9 quantizer | 3 | 208.26 | 29.7 % |
+| automatic INT8 / INT4 / INT3 at 4 bit (stage-9 quantizer) | 4 | 44.90 | 45.5 % |
 
-- **Uniform 4 bits do not work on this model** with our grid and GPTQ: perplexity doubles
-  and ARC-Easy loses 20 points. 3 bits are unusable. This is not the activations: with wide
-  activations INT4 + GPTQ is no better (44.09 against 35.10 on held-out text).
-- **Sequential Hessians help** (42.56 against 48.56) and are implemented
-  (`build.quantize(sequential=True)`); the requirement stated above is met in the compiler.
+- **4 bits on this 135 M model: 1.47× – 1.63× the perplexity and about 10 points of
+  ARC-Easy** with the format as it is and the corrected row scale. Usable as a
+  demonstration, not as a product; 3 bits are not usable.
+- **Sequential Hessians help** (42.56 against 48.56) and are implemented.
 - **The tied table is the most sensitive layer**: alone in INT4 it costs more (22.65 on
   held-out text, INT8 everywhere: 17.90) than all attention layers in INT4 together
-  (20.45) and about as much as the whole MLP (22.85). Keeping it INT8 (4.84 bits on
-  average) brings 33.98 on the test split.
+  (20.45). Keeping it INT8 costs 0.84 bits per weight on average.
+- Four times the calibration text gains little (33.98 → 32.39 with the stage-9 quantizer).
 - **The automatic choice did not help** (44.90 at the memory of uniform INT4, which gives
-  42.56). Single-layer sensitivities do not add up over 30 blocks.
-- The expectation above ("INT4 is expected to work; 3 bits will lean on the codebooks")
-  did not hold for INT4. Codebooks were **not measured**: the codebook GPTQ of `wfmt` is
-  too slow for a 49,152 × 576 table as written.
-- What a 135 M model tolerates is known to be less than what a 7 B model does; these
-  numbers say nothing about larger models. They do say that a 4-bit small model needs
-  more than post-training GPTQ on a symmetric grid: a better grid, quantization-aware
-  fine-tuning, or more bits.
+  42.56 with the same quantizer). Single-layer sensitivities do not add up over 30 blocks.
+  It was not repeated with the corrected row scale.
+- Codebooks were **not measured**: the codebook GPTQ of `wfmt` is too slow for a
+  49,152 × 576 table as written.
+- Stage 10's ResNet-18 numbers used the clipping search and were not re-measured without it.
 
 ### On-chip memory (estimate; `benchmarks/llm_capacity.py`)
 
@@ -269,6 +331,12 @@ embedding are **not included** (no hardware): a floor, not a token time.
 6. Indirect addressing (embedding, KV cache), the activation → WBUF path and arg-max as
    listed above; not exercised by stage 11.
 
-Before any of it: the weight side has to reach a usable 4-bit model in software (a better
-grid or quantization-aware fine-tuning; 360 M and larger models), because items 1–5 are
-only worth building for a model that is worth running.
+7. **A multiplier in place of the shifter in the weight decoder** (4 × 4 bits per tile).
+   Measured gain in software: 1.51× → 1.39× of the float perplexity at 4 bits. Small, cheap,
+   and independent of the rest.
+
+Before any of it: the weight side still has to reach a 4-bit model worth running. What
+is known now: the format is not what stands in the way (1.5× with it, 1.25× with the
+reference grid); the remaining distance is the zero point and the table, then
+quantization-aware fine-tuning or a larger model (360 M loses 1.13× – 1.54× where 135 M
+loses 1.25× – 2.09×).

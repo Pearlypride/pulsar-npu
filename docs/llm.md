@@ -15,6 +15,7 @@ Numbers: [`benchmarks/results/llm.md`](../benchmarks/results/llm.md) (generated)
 | float model of a Llama-family decoder (the baseline, the source of calibration data) | `sw/pulsar/llm/model.py` |
 | integer reference: every tensor an integer, every operation defined to the bit | `sw/pulsar/llm/intref.py` |
 | calibration and quantization (GPTQ with sequential Hessians) | `sw/pulsar/llm/build.py` |
+| weight grids compared with float activations (weights only) | `sw/pulsar/llm/grid.py`, `benchmarks/llm_grid.py`, `make bench-llm-grid` |
 | measurements | `benchmarks/llm_eval.py`, `make bench-llm` (cloud worker) |
 | on-chip memory estimate, cycle estimate | `benchmarks/llm_capacity.py`, `benchmarks/llm_cycles.py` |
 | report | `benchmarks/llm_report.py` → `benchmarks/results/llm.md` |
@@ -24,7 +25,9 @@ Numbers: [`benchmarks/results/llm.md`](../benchmarks/results/llm.md) (generated)
 
 SmolLM2-135M (`HuggingFaceTB/SmolLM2-135M`, Apache-2.0): 30 blocks, width 576, 9 heads with
 3 key / value heads, a gated SiLU MLP of 1536, RMSNorm, rotary positions, vocabulary 49,152,
-the output table tied to the embedding; 134.5 M weights. Chosen because the license is
+the output table tied to the embedding; **134.5 M weights**. Models of this size lose more
+to quantization than larger ones (measured here against SmolLM2-360M, 361.8 M weights);
+nothing on this page is a statement about models of billions of weights. Chosen because the license is
 permissive, it is the smallest current model of a family with larger siblings of the same
 architecture (360M, 1.7B), and at 4 bits it is the size of two F2 FPGAs' on-chip memory.
 
@@ -76,6 +79,27 @@ Operations that have no counterpart in today's hardware:
   average is 4 bits; the mix is built with sequential GPTQ.
 - Deterministic: the same model and text give the same integers.
 
+## What the measurements say
+
+Numbers and tables: `benchmarks/results/llm.md`; decisions: ADR-0026, the stage-11 amendment.
+
+- **INT8 weights are free, INT8 activations are not.** INT8 weights with float activations:
+  1.01 × the float perplexity. The integer INT8 model: 1.11 × with the MLP inner path INT16,
+  1.40 × with every activation INT8. The per-channel scale folding (SmoothQuant) is what makes
+  INT8 activations work at all.
+- **At 4 bits the loss is the weights**, and most of it was the compiler's choice of the row
+  scale, not the format. The stage-9 quantizer clips every weight row to the range with the
+  least squared error; a language model's rows have a few large weights that must not be
+  clipped. `quantize(row_clip=False)` takes the row scale from the largest weight: the same
+  hardware format goes from 2.09 × to 1.51 × (weights only), 2.04 × to 1.63 × on the integer
+  reference.
+- **Shift or multiplier**: an integer multiplier 1 … 15 per tile instead of the shift gives
+  1.39 ×, an arbitrary one 1.34 ×; the GPTQ paper's grid (zero point per row and 128 inputs)
+  1.25 ×. The shape of the group (16 × 16 tile or 128 inputs per row) makes no difference;
+  act-order does (2.09 × → 2.70 × without it).
+- **Smaller models compress worse**: the same grids cost 1.54 × / 1.27 × / 1.13 × on
+  SmolLM2-360M where they cost 2.09 × / 1.34 × / 1.25 × on SmolLM2-135M.
+
 ## Methodology
 
 - Calibration: WikiText-2 *train*. Every choice (number formats, layer sensitivities, the
@@ -94,5 +118,7 @@ Operations that have no counterpart in today's hardware:
 ```bash
 make bench-llm                  # cloud worker: downloads the model and the data, ~1 h on 32 cores
 make bench-llm LLM_ARGS=--quick # a smoke test
+make bench-llm-grid             # weights only, float activations: the weight grids (~1 h)
+make bench-llm-grid LLM_ARGS="--model SmolLM2-360M --subset"
 python benchmarks/llm_capacity.py && python benchmarks/llm_cycles.py && python benchmarks/llm_report.py
 ```

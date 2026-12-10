@@ -637,6 +637,29 @@ class Collector:
                "sens": [[k, *v] for k, v in kinds.items()],
                "auto": {f: sum(sizes.get(n, 0) for n, x in auto.items() if x == f) / tot
                         for f in ("INT8", "INT4", "INT3")} if auto else None}
+        grids = []
+        for f in sorted(p.parent.glob("llm_grid_SmolLM2-*M.json")):      # weights only, float activations
+            g = load(f)
+            if not g:
+                continue
+            gfp = next(r for r in g["rows"] if r["name"] == "FP")
+            grids.append({"model": g["model"], "weights": g["weights"],
+                          "fp": {"ppl": gfp["test_ppl"], "arc": gfp["arc_easy"]},
+                          "rows": [{"name": r["name"], "side": r["extra_bits"], "held": r["held_ppl"],
+                                    "ppl": r["test_ppl"], "ratio": r["test_ppl"] / gfp["test_ppl"],
+                                    "arc": r["arc_easy"]} for r in g["rows"] if r["name"] != "FP"]})
+        out["grids"] = grids
+        own = next((g for g in grids if g["model"] == d["model"]), None)
+        if own:                                         # weights or activations: a 2 x 3 table
+            gr, ir = {r["name"]: r for r in own["rows"]}, {r["name"]: r for r in rows}
+            pick = lambda r: None if r is None else {"ppl": r["ppl"], "ratio": r["ratio"], "arc": r["arc"]}  # noqa: E731
+            out["causes"] = [
+                ["INT8", pick(gr.get("W8 rounding, row scale")), pick(ir.get("W8")), pick(ir.get("W8, all A8"))],
+                ["INT4 + GPTQ", pick(gr.get("W4 GPTQ, tile shift (the PULSAR format)")), pick(ir.get("W4 GPTQ")),
+                 pick(ir.get("W4 GPTQ, all A8"))],
+                ["INT4 + GPTQ, no row clipping", pick(gr.get("W4 GPTQ, tile shift, row scale without clipping")),
+                 pick(ir.get("W4 GPTQ, row scale without clipping")),
+                 pick(ir.get("W4 GPTQ, row scale without clipping, all A8"))]]
         if cap:
             out["capacity"] = {"bits": cap["bits"], "fpgas": cap["fpgas"], "models": cap["models"]}
         if cyc:
