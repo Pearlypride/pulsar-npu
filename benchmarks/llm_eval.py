@@ -109,8 +109,9 @@ def build_all(configs: dict, cache: Path, jobs: int) -> dict:
 
 # ----------------------------------------------------------------------------- measuring
 def _logits(key, tokens, rows=None):
-    if key == "FP":
-        lg = M.forward(_G["m"], tokens)
+    fm = _G["m"] if key == "FP" else _G.get("float", {}).get(key)   # float models (llm_grid.py)
+    if fm is not None:
+        lg = M.forward(fm, tokens)
         return lg if rows is None else lg[rows]
     return _G["nets"][key].logits(tokens, rows)
 
@@ -131,7 +132,7 @@ def _per_key(fn, keys: list, n: int, jobs: int, chunk: int, tag: str) -> dict:
         if f.exists():
             out[k] = np.array(json.loads(f.read_text()))
             continue
-        q = _G["nets"].get(k)
+        q = _G.get("nets", {}).get(k)
         if q is not None:
             q.warm()
         with _pool(jobs) as pool:
@@ -256,6 +257,8 @@ def main() -> None:
     abl = {"A8": {**r8, "bits": A8},
            "A8, one scale for the inputs of o_proj / down_proj": {**r8, "bits": A8, "per_channel": ()},
            "A8, no per-channel scale folding (alpha 0)": {**r8, "bits": A8, "alpha": 0.0},
+           "A8, scale folding alpha 0.25": {**r8, "bits": A8, "alpha": 0.25},
+           "A8, scale folding alpha 0.75": {**r8, "bits": A8, "alpha": 0.75},
            "A8, MLP product INT16": {**r8, "bits": {"m": 16}},
            "A8, MLP inner path INT16": {**r8, "bits": MLP16},
            "A8 + MLP16, norm outputs INT16": {**r8, "bits": {**MLP16, "n": 16}},
@@ -275,6 +278,13 @@ def main() -> None:
             "W4 GPTQ, table INT8, 128 calibration windows": {"formats": {n: "INT4" for n in m.linear_names()},
                                                              **g, "calib": 128},
             "W4 GPTQ, 128 calibration windows": {"formats": "INT4", **g, "calib": 128},
+            # the same format, the row scale without clipping (chosen on held-out text, llm_grid.py)
+            "W4 GPTQ, row scale without clipping": {"formats": "INT4", **g, "row_clip": False},
+            "W4 GPTQ, row scale without clipping, table INT8": {"formats": {n: "INT4" for n in m.linear_names()},
+                                                                **g, "row_clip": False},
+            "W3 GPTQ, row scale without clipping": {"formats": "INT3", **g, "row_clip": False},
+            "W4 GPTQ, row scale without clipping, all A8": {"formats": "INT4", "method": "gptq", "bits": A8,
+                                                            "row_clip": False},
             "W3 GPTQ": {"formats": "INT3", **g},
             "W3 GPTQ, local Hessians": {"formats": "INT3", **g, "sequential": False},
             # diagnostics (held-out text only). Where 4 bits break: one group of layers in

@@ -81,7 +81,7 @@ SV_SRCS := $(sort $(shell find $(ROOT)/rtl $(ROOT)/fpga -type f \( -name '*.sv' 
 BOARD_DIR := $(ROOT)/fpga/qmtech_xc7a100t
 
 
-.PHONY: bench-llm bench-llm-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
+.PHONY: bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
 .PHONY: lab lab-vendor lab-pdf help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
         test test-sw test-rtl test-rtl-local test-random-init test-random-init-local test-random-init-ci \
         reset-audit synth synth-wfmt synth-wfmt-local ci ci-local clean distclean
@@ -231,6 +231,12 @@ bench-llm: ## Small language model through the weight path, integer reference (d
 bench-llm-local:
 	$(PYTHON) -m pip install -q tokenizers huggingface_hub pyarrow
 	$(PYTHON) $(ROOT)/benchmarks/llm_eval.py $(LLM_ARGS)
+
+bench-llm-grid: ## Language model, weights only with float activations: weight grids compared (cloud worker)
+	$(call cloud_heavy,bench-llm-grid-local)
+bench-llm-grid-local:
+	$(PYTHON) -m pip install -q tokenizers huggingface_hub pyarrow
+	$(PYTHON) $(ROOT)/benchmarks/llm_grid.py $(LLM_ARGS)
 
 gptq-check: ## Why INT4 + GPTQ is above INT8: calibration seeds, McNemar, Imagewoof (cloud worker)
 	$(call cloud_heavy,gptq-check-local)

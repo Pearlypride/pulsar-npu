@@ -1,0 +1,106 @@
+{
+ "model": "SmolLM2-360M",
+ "hf_repo": "HuggingFaceTB/SmolLM2-360M",
+ "weights": 361821120,
+ "quick": false,
+ "activations": "float",
+ "window": 512,
+ "calibration_windows": 32,
+ "held_out_windows": 16,
+ "test_windows": 589,
+ "test_tokens_scored": 300979,
+ "arc_questions": 2376,
+ "rows": [
+  {
+   "name": "FP",
+   "held_ppl": 12.144451650445719,
+   "test_ppl": 15.291492387766077,
+   "arc_easy": 0.7037037037037037
+  },
+  {
+   "name": "W8 rounding, row scale",
+   "held_ppl": 12.206807821653284,
+   "test_ppl": 15.357621089662263,
+   "arc_easy": 0.7024410774410774,
+   "bits": 8,
+   "kind": "row",
+   "gptq": false,
+   "act_order": true,
+   "table": "same",
+   "extra_bits": 0.0
+  },
+  {
+   "name": "W4 GPTQ, tile shift (the PULSAR format)",
+   "held_ppl": 18.227952839709513,
+   "test_ppl": 23.620454998135987,
+   "arc_easy": 0.6203703703703703,
+   "bits": 4,
+   "kind": "tile-shift",
+   "gptq": true,
+   "act_order": true,
+   "table": "same",
+   "extra_bits": 0.0
+  },
+  {
+   "name": "W4 GPTQ, tile integer multiplier 1..15 (weights stay INT8)",
+   "held_ppl": 18.070596773102938,
+   "test_ppl": 25.99258118784044,
+   "arc_easy": 0.6254208754208754,
+   "bits": 4,
+   "kind": "tile-mult",
+   "gptq": true,
+   "act_order": true,
+   "table": "same",
+   "extra_bits": 0.00390625
+  },
+  {
+   "name": "W4 GPTQ, tile free multiplier",
+   "held_ppl": 14.807068625951914,
+   "test_ppl": 19.379407617762176,
+   "arc_easy": 0.664983164983165,
+   "bits": 4,
+   "kind": "tile-free",
+   "gptq": true,
+   "act_order": true,
+   "table": "same",
+   "extra_bits": 0.03125
+  },
+  {
+   "name": "W4 GPTQ, 128 inputs per row, min / max with zero point (the GPTQ paper's grid)",
+   "held_ppl": 13.666626154766979,
+   "test_ppl": 17.314743968771698,
+   "arc_easy": 0.6738215488215489,
+   "bits": 4,
+   "kind": "in-asym",
+   "gptq": true,
+   "act_order": true,
+   "table": "same",
+   "extra_bits": 0.15625
+  },
+  {
+   "name": "W4 GPTQ, tile shift, table float",
+   "held_ppl": 16.963231879593295,
+   "test_ppl": 22.36944614859831,
+   "arc_easy": 0.6233164983164983,
+   "bits": 4,
+   "kind": "tile-shift",
+   "gptq": true,
+   "act_order": true,
+   "table": "float",
+   "extra_bits": 0.0
+  },
+  {
+   "name": "W4 GPTQ, 128 inputs per row, min / max with zero point (the GPTQ paper's grid), table float",
+   "held_ppl": 13.155185321134303,
+   "test_ppl": 16.813343655511762,
+   "arc_easy": 0.6868686868686869,
+   "bits": 4,
+   "kind": "in-asym",
+   "gptq": true,
+   "act_order": true,
+   "table": "float",
+   "extra_bits": 0.15625
+  }
+ ],
+ "seconds": 5144.114067077637
+}

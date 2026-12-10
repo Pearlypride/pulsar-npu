@@ -37,7 +37,49 @@ def by_kind(sens: dict) -> dict:
     return {"kind": {k: dict(v) for k, v in kind.items()}, "third": {k: dict(v) for k, v in third.items()}}
 
 
-def report(r: dict, cap: dict | None, cyc: dict | None) -> str:
+def causes(r: dict, g: dict) -> list:
+    """Weights or activations: the 2 x 3 table from the integer rows and the float-activation rows."""
+    rows, gr = {x["name"]: x for x in r["rows"]}, {x["name"]: x for x in g["rows"]}
+    fp = rows["FP"]
+    cell = lambda x: f"{x['test_ppl']:.2f} ({x['test_ppl'] / fp['test_ppl']:.2f}×) / {100 * x['arc_easy']:.1f} %"  # noqa: E731
+    w4 = "W4 GPTQ, tile shift (the PULSAR format)"
+    L = ["## Weights or activations?", "",
+         "Test perplexity (ratio to the float model) / ARC-Easy. Columns: float activations (only the "
+         "weights quantized, `benchmarks/llm_grid.py`); the integer reference with the MLP inner path INT16; "
+         "the integer reference with every activation INT8.", "",
+         "| weights | activations float | INT8, MLP inner path INT16 | all INT8 |", "|---|---:|---:|---:|",
+         f"| float | {cell(fp)} | | |",
+         f"| INT8 | {cell(gr['W8 rounding, row scale'])} | {cell(rows['W8'])} | {cell(rows['W8, all A8'])} |",
+         f"| INT4, GPTQ, stage-9 quantizer | {cell(gr[w4])} | {cell(rows['W4 GPTQ'])} | {cell(rows['W4 GPTQ, all A8'])} |"]
+    nc = "W4 GPTQ, row scale without clipping"
+    if nc in rows and "W4 GPTQ, tile shift, row scale without clipping" in gr:
+        L.append(f"| INT4, GPTQ, row scale without clipping | {cell(gr['W4 GPTQ, tile shift, row scale without clipping'])} | "
+                 f"{cell(rows[nc])} | {cell(rows[nc + ', all A8'])} |")
+    L += ["", "INT8 weights alone cost almost nothing: the loss of the INT8 rows is the integer activations. "
+          "At INT4 the loss is the weights; the integer activations add nothing on top. Both INT4 rows are the "
+          "same hardware format (a scale per row, a shift per 16 x 16 tile); they differ in how the compiler "
+          "picks the row scale (docs/llm.md).", ""]
+    return L
+
+
+def grids(g: dict) -> list:
+    fp = next(x for x in g["rows"] if x["name"] == "FP")
+    L = [f"## Weight grids, activations float ({g['model']}, {g['weights'] / 1e6:.1f} M weights)", "",
+         "Only the weights are quantized (`pulsar.llm.grid`), so a row is the cost of its weight grid alone. "
+         "Every row has a scale per output row; the rows differ in the scale a *group* of weights gets on top "
+         "of it. \"Side bits\": storage of the group scales per weight (estimate). GPTQ is sequential.", "",
+         "| weights | side bits | perplexity (held-out train) | perplexity (test) | against FP | ARC-Easy |",
+         "|---|---:|---:|---:|---:|---:|",
+         f"| FP | | {fp['held_ppl']:.2f} | {fp['test_ppl']:.2f} | | {100 * fp['arc_easy']:.1f} % |"]
+    for x in g["rows"]:
+        if x["name"] != "FP":
+            L.append(f"| {x['name']} | {x['extra_bits']:.3f} | {x['held_ppl']:.2f} | {x['test_ppl']:.2f} | "
+                     f"{x['test_ppl'] / fp['test_ppl']:.2f}× | {100 * x['arc_easy']:.1f} % |")
+    return L + [""]
+
+
+def report(r: dict, cap: dict | None, cyc: dict | None, grid: dict | None = None,
+           grid2: dict | None = None) -> str:
     rows = {x["name"]: x for x in r["rows"]}
     fp = rows["FP"]
     c = r["config"]
@@ -74,7 +116,14 @@ def report(r: dict, cap: dict | None, cyc: dict | None) -> str:
                  f"{x['test_ppl'] / fp['test_ppl']:.2f}× | {100 * x['arc_easy']:.1f} % |")
     L += ["", "Rows: W8 / W4 / W3 = every linear layer and the table in INT8 / INT4 / INT3 (the packed formats "
           "of ADR-0024); GPTQ = codes chosen by GPTQ (ADR-0025) with sequential Hessians unless the row says "
-          "local; residual stream INT16 with one exponent per dimension in every row.", ""]
+          "local; residual stream INT16 with one exponent per dimension in every row. \"Row scale without "
+          "clipping\": the same format, the scale of a weight row taken from its largest weight instead of the "
+          "stage-9 clipping search (chosen on held-out text, see the weight grids below). Models of this size "
+          "(135 M weights) lose more to quantization than larger ones; the 360 M table below shows it.", ""]
+    if grid:
+        L += causes(r, grid) + grids(grid)
+    if grid2:
+        L += grids(grid2)
     L += ["## Which activations need more than 8 bits", "",
           f"Weights INT8 by rounding, perplexity on the held-out *train* windows (FP there: {r['held_ppl_fp']:.2f}).", "",
           "| activation formats | perplexity (held-out train) | against FP |", "|---|---:|---:|"]
@@ -165,7 +214,8 @@ def main() -> None:
     ap.add_argument("--quick", action="store_true")
     a = ap.parse_args()
     r = _load(f"llm_{a.model}{'-quick' if a.quick else ''}.json")
-    text = report(r, _load("llm_capacity.json"), _load(f"llm_cycles_{a.model}.json"))
+    text = report(r, _load("llm_capacity.json"), _load(f"llm_cycles_{a.model}.json"),
+                  _load(f"llm_grid_{a.model}.json"), _load("llm_grid_SmolLM2-360M.json"))
     (OUT / ("llm_quick.md" if a.quick else "llm.md")).write_text(text)
     print(text[:600])
 
