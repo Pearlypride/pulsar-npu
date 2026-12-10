@@ -21,6 +21,11 @@ from .. import wfmt
 from .postproc import requant
 
 
+
+def fmt_ok(w_fmt: int, cfg) -> bool:
+    """ISA w_fmt values a build decodes: 0 always, 1..6 with W_PACK, 7 (affine) with W_AFF."""
+    return w_fmt == 0 or (w_fmt <= 6 and cfg.w_pack) or (w_fmt == wfmt.ISA_AFFINE and cfg.w_aff)
+
 class MachineError(RuntimeError):
     pass
 
@@ -112,9 +117,11 @@ class Machine:
         n = self.cfg.n
         self._check(c.m_x >= 1 and c.m_y >= 1, "empty CONV/GEMM")
         m = c.m_x * c.m_y
-        fmt, rows_w = c.w_fmt, wfmt.tile_rows(n, c.w_fmt)
-        self._check(fmt == 0 and c.w_shift == 0 or self.cfg.w_pack,
+        self._check(fmt_ok(c.w_fmt, self.cfg), f"weight format {c.w_fmt} not in this build")
+        self._check(c.w_fmt == 0 and c.w_shift == 0 or self.cfg.w_pack,
                     "packed weight format on a configuration without W_PACK")
+        fmt, shift, sel = wfmt.from_isa(c.w_fmt, c.w_shift)
+        rows_w = wfmt.tile_rows(n, fmt)
         self._check(c.w_addr + rows_w <= len(self.wbuf), "weight tile out of range")
         self._check(c.acc_addr + m <= len(self.acc), "ACC range out of range")
         rows = [c.a_base + y * c.a_stride_y + x * c.a_stride_x
@@ -122,11 +129,16 @@ class Machine:
         self._check(max(rows) < len(self.abuf), "activation row out of range")
         a = self.abuf[rows]
         if self.cfg.w_pack:
-            table = None
-            if wfmt.is_codebook(fmt):
-                self._check(c.p_addr + 4 <= len(self.pbuf), "codebook row out of range")
-                table = wfmt.table_from_row(self.pbuf[c.p_addr + 3])
-            w = wfmt.decode_tile(self.wbuf[c.w_addr:c.w_addr + rows_w], n, fmt, c.w_shift, table)
+            table = side = None
+            if wfmt.loads_side_row(fmt):
+                self._check(c.p_addr + 4 <= len(self.pbuf), "codebook / side row out of range")
+                row = self.pbuf[c.p_addr + 3]
+                if wfmt.is_codebook(fmt):
+                    table = wfmt.table_from_row(row)
+                else:
+                    side = wfmt.side_from_row(row, sel)
+            w = wfmt.decode_tile(self.wbuf[c.w_addr:c.w_addr + rows_w], n, fmt, shift, table, side,
+                                 self.cfg.w_zp)
         else:
             w = self.wbuf[c.w_addr:c.w_addr + n]
         res = tile_matmul(a, w, 32)

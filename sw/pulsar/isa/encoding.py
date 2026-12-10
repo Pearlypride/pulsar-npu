@@ -27,7 +27,8 @@ Bit layout (bit 0 = LSB of the little-endian 16-byte word):
   GEMM/CONV (ADR-0024, only on hardware built with W_PACK; zero = INT8)
            [124:122] w_fmt        weight format: 0 INT8, 1 INT4, 2 INT3, 3 INT2,
                                   4 / 5 / 6 codebook with 4 / 3 / 2-bit indices
-           [127:125] w_shift      left shift of the integer formats (group scale)
+           [127:125] w_shift      left shift of the integer formats (group scale); affine
+                                  (w_fmt 7): [2] 3-bit codes, [1:0] side-byte select
   POOL     [4]     sum            0: max over the window, 1: sum (INT32)
            [5]     act            result -> post-processing -> OBUF (else raw -> ACC)
            [21:6]  tap_dy         ABUF row step between kernel rows (kernel columns: +1)

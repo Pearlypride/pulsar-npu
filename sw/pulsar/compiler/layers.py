@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .. import wfmt
+from ..wfmt import affine
 from ..config import PulsarConfig
 from ..golden.array import wrap_array
 from ..golden.postproc import FUNC_LUT, FUNC_NONE, FUNC_RELU, quantize_multiplier, requant
@@ -82,7 +83,7 @@ def _params_rows(cfg: PulsarConfig, bias, mult, shift, zp, func) -> np.ndarray:
     return rows.astype("<u4").view(np.uint8).reshape(-1)
 
 
-def _weight_tiles(cfg: PulsarConfig, tiles: list, fmt: int, shifts, tables):
+def _weight_tiles(cfg: PulsarConfig, tiles: list, fmt: int, shifts, tables, sides=None):
     """Pack N x N tiles for WBUF (ADR-0024). ``tiles``: list of (pb, codes[N, N]) in WBUF
     order — INT8 weights for format 0, else signed codes (integer formats) or table
     indices (codebooks). Returns (WBUF rows [R, N] uint8, effective INT8 tiles, rows per
@@ -95,8 +96,45 @@ def _weight_tiles(cfg: PulsarConfig, tiles: list, fmt: int, shifts, tables):
         assert 0 <= sh <= wfmt.max_shift(fmt), "shift does not keep the weights inside INT8"
         r = wfmt.pack_tile(codes, fmt)
         rows.append(r)
-        eff.append(wfmt.decode_tile(r, n, fmt, sh, None if tables is None else tables[pb]))
+        eff.append(wfmt.decode_tile(r, n, fmt, sh, None if tables is None else tables[pb],
+                                    None if sides is None else sides[i], cfg.w_zp))
     return np.concatenate(rows), eff, wfmt.tile_rows(n, fmt)
+
+
+class _Affine:
+    """Side bytes of the affine formats in a hand-built program (stage 12, ADR-0027):
+    ``side`` [blocks * N lanes, groups], ``group`` tiles per group, ``ntiles`` tiles per
+    output block in K-loop order. Lanes from ``lanes`` on (output padding) get m = 0, so
+    they decode to 0 as the compiler's padding does."""
+
+    def __init__(self, cfg, fmt, side, group, ntiles, lanes):
+        self.on = wfmt.is_affine(fmt)
+        self.n, self.fmt, self.group = cfg.n, fmt, group
+        if self.on:
+            assert cfg.w_aff, "affine weights need a W_AFF configuration"
+            self.rows, self.tiles, _ = affine.layout(ntiles, group)
+            groups = -(-ntiles // group)
+            side = np.array(side, np.int64)
+            assert side.shape[1] >= groups, f"side bytes for {side.shape[1]} groups, {groups} needed"
+            side = side[:, :groups]               # one column per group of `group` tiles
+            side[lanes:] &= 0x0F
+        else:
+            self.rows, self.tiles = 0, [(0, 0)] * ntiles
+        self.side = side
+
+    def tile_side(self, pb, kk):
+        return self.side[pb * self.n:(pb + 1) * self.n, kk // self.group] if self.on else None
+
+    def param_rows(self, pb):
+        if not self.on:
+            return []
+        return [r.astype("<u4").view(np.uint8)
+                for r in affine.side_rows(self.side[pb * self.n:(pb + 1) * self.n], self.n)]
+
+    def fields(self, kk, shift):
+        poff, sel = self.tiles[kk]
+        f, sh = wfmt.isa_fields(self.fmt, shift, sel)
+        return poff, f, sh
 
 
 def _table_rows(cfg: PulsarConfig, table) -> np.ndarray:
@@ -145,7 +183,7 @@ def _quant_params(scale, n_out: int):
 # ----------------------------------------------------------------------------- GEMM
 def gemm_program(cfg: PulsarConfig, a: np.ndarray, w: np.ndarray, bias, scale, zp_out: int = 0,
                  func: str = "none", lut=None, dram_size: int = 1 << 20, w_fmt: int = 0,
-                 w_shift=None, w_table=None) -> LayerProgram:
+                 w_shift=None, w_table=None, w_side=None, w_group: int = 1) -> LayerProgram:
     """Y[M, P] = requant(A[M, K] @ W[K, P] + bias); M <= acc_rows, everything resident.
 
     Packed weights (ADR-0024): ``w`` holds the codes of format ``w_fmt``, ``w_shift`` the
@@ -156,7 +194,8 @@ def gemm_program(cfg: PulsarConfig, a: np.ndarray, w: np.ndarray, bias, scale, z
     p = w.shape[1]
     kt, pt = -(-k // n), -(-p // n)
     cb = wfmt.is_codebook(w_fmt)
-    prow = 4 if cb else 3                         # parameter rows per output block
+    aff = _Affine(cfg, w_fmt, w_side, w_group, kt, p)
+    prow = (4 if cb else 3) + aff.rows            # parameter rows per output block
     assert m <= cfg.acc_rows and m * kt <= cfg.abuf_rows
     assert prow * pt <= cfg.pbuf_rows
     mult, shift = _quant_params(scale, p)
@@ -173,7 +212,9 @@ def gemm_program(cfg: PulsarConfig, a: np.ndarray, w: np.ndarray, bias, scale, z
     a_rows = np.concatenate([a_pad[:, kb * n:(kb + 1) * n] for kb in range(kt)])
     tiles = [(pb, w_pad[kb * n:(kb + 1) * n, pb * n:(pb + 1) * n])
              for pb in range(pt) for kb in range(kt)]
-    w_rows, w_eff_tiles, trows = _weight_tiles(cfg, tiles, w_fmt, w_shift, w_table)
+    w_rows, w_eff_tiles, trows = _weight_tiles(cfg, tiles, w_fmt, w_shift, w_table,
+                                               [aff.tile_side(pb, kb) for pb in range(pt)
+                                                for kb in range(kt)] if aff.on else None)
     assert len(w_rows) <= cfg.wbuf_rows
     w_eff = np.zeros_like(w_pad)
     for (pb, _), (i, e) in zip(tiles, enumerate(w_eff_tiles)):
@@ -188,7 +229,7 @@ def gemm_program(cfg: PulsarConfig, a: np.ndarray, w: np.ndarray, bias, scale, z
         np.concatenate([_params_rows(cfg, pad(bias)[pb * n:(pb + 1) * n],
                                      pad(mult, 1 << 23)[pb * n:(pb + 1) * n],
                                      pad(shift, 24)[pb * n:(pb + 1) * n], np.full(n, zp_out), fn)]
-                       + ([_table_rows(cfg, w_table[pb])] if cb else []))
+                       + ([_table_rows(cfg, w_table[pb])] if cb else []) + aff.param_rows(pb))
         for pb in range(pt)])
     p_addr = img.alloc(len(p_bytes))
     img.put(p_addr, p_bytes)
@@ -207,9 +248,10 @@ def gemm_program(cfg: PulsarConfig, a: np.ndarray, w: np.ndarray, bias, scale, z
         if pb >= 1:
             prog.append(Sync(Queue.COMPUTE, wait=True, chan=CH_O))  # single output buffer
         for kb in range(kt):
+            poff, isa_f, isa_s = aff.fields(kb, sh_of(pb * kt + kb))
             prog.append(Gemm(w_addr=(pb * kt + kb) * trows, a_base=kb * m, acc_addr=0, m=m,
-                             acc=kb > 0, act=kb == kt - 1, p_addr=prow * pb,
-                             w_fmt=w_fmt, w_shift=sh_of(pb * kt + kb)))
+                             acc=kb > 0, act=kb == kt - 1, p_addr=prow * pb + poff,
+                             w_fmt=isa_f, w_shift=isa_s))
         prog += [Sync(Queue.COMPUTE, signal=True, chan=CH_O),
                  Sync(Queue.DMA, wait=True, chan=CH_O),
                  Store(0, out_addr + pb * m * bb, seg_rows=m),
@@ -267,7 +309,7 @@ def conv_reference(x, wt, bias, zp_a: int, spec: ConvSpec) -> np.ndarray:
 def conv_program(cfg: PulsarConfig, x: np.ndarray, wt: np.ndarray, bias, scale, spec: ConvSpec,
                  zp_a: int = 0, zp_out: int = 0, func: str = "relu", tile_h: int | None = None,
                  nbuf: int = 2, dram_size: int = 1 << 22, w_fmt: int = 0, w_shift=None,
-                 w_table=None) -> LayerProgram:
+                 w_table=None, w_side=None, w_group: int = 1) -> LayerProgram:
     """Quantized 2-D convolution with implicit im2col and nbuf-deep buffering (1 or 2).
 
     x: [H, W, C_in] int8 (zero point zp_a); wt: [kh, kw, C_in, C_out] int8 (symmetric);
@@ -296,7 +338,8 @@ def conv_program(cfg: PulsarConfig, x: np.ndarray, wt: np.ndarray, bias, scale, 
     assert nbuf * a_bank <= cfg.abuf_rows and nbuf * o_bank <= cfg.acc_rows, "tile too large"
     n_wtiles = cbo * kh * kw * cbi
     cb_fmt = wfmt.is_codebook(w_fmt)
-    prow = 4 if cb_fmt else 3
+    aff = _Affine(cfg, w_fmt, w_side, w_group, kh * kw * cbi, spec.c_out)
+    prow = (4 if cb_fmt else 3) + aff.rows
     assert n_wtiles * wfmt.tile_rows(n, w_fmt) <= cfg.wbuf_rows, \
         "layer weights do not fit WBUF (stage-4 tiling)"
     assert prow * cbo <= cfg.pbuf_rows
@@ -308,7 +351,8 @@ def conv_program(cfg: PulsarConfig, x: np.ndarray, wt: np.ndarray, bias, scale, 
              for cb in range(cbi)]
     w_rows, w_eff_tiles, trows = _weight_tiles(
         cfg, [(pb, wpad[ky, kx, cb * n:(cb + 1) * n, pb * n:(pb + 1) * n])
-              for pb, ky, kx, cb in order], w_fmt, w_shift, w_table)
+              for pb, ky, kx, cb in order], w_fmt, w_shift, w_table,
+        [aff.tile_side(pb, (ky * kw + kx) * cbi + cb) for pb, ky, kx, cb in order] if aff.on else None)
     weff = np.zeros_like(wpad)
     for (pb, ky, kx, cb), e in zip(order, w_eff_tiles):
         weff[ky, kx, cb * n:(cb + 1) * n, pb * n:(pb + 1) * n] = e
@@ -338,7 +382,7 @@ def conv_program(cfg: PulsarConfig, x: np.ndarray, wt: np.ndarray, bias, scale, 
     p_bytes = np.concatenate([
         np.concatenate([_params_rows(cfg, b_[pb * n:(pb + 1) * n], m_[pb * n:(pb + 1) * n],
                                      s_[pb * n:(pb + 1) * n], np.full(n, zp_out), fn)]
-                       + ([_table_rows(cfg, w_table[pb])] if cb_fmt else []))
+                       + ([_table_rows(cfg, w_table[pb])] if cb_fmt else []) + aff.param_rows(pb))
         for pb in range(cbo)])
     p_addr = img.alloc(len(p_bytes))
     img.put(p_addr, p_bytes)
@@ -380,11 +424,12 @@ def conv_program(cfg: PulsarConfig, x: np.ndarray, wt: np.ndarray, bias, scale, 
             ktiles = [(ky, kx, cb) for ky in range(kh) for kx in range(kw) for cb in range(cbi)]
             for j, (ky, kx, cb) in enumerate(ktiles):
                 wt_idx = ((pb * kh + ky) * kw + kx) * cbi + cb
-                prog.append(Conv(w_addr=wt_idx * trows, w_fmt=w_fmt, w_shift=sh_of(wt_idx),
+                poff, isa_f, isa_s = aff.fields(j, sh_of(wt_idx))
+                prog.append(Conv(w_addr=wt_idx * trows, w_fmt=isa_f, w_shift=isa_s,
                                  a_base=a_base0 + cb * tih * wp + ky * wp + kx,
                                  a_stride_x=s, a_stride_y=s * wp, m_x=ow, m_y=th,
                                  acc_addr=acc_addr, acc=j > 0, act=j == len(ktiles) - 1,
-                                 p_addr=prow * pb))
+                                 p_addr=prow * pb + poff))
             prog += [Sync(Queue.COMPUTE, signal=True, chan=CH_O),
                      Sync(Queue.DMA, wait=True, chan=CH_O),
                      Store(acc_addr, y_addr + ((pb * ohp + oy0 + pd) * owp + pd) * bb,

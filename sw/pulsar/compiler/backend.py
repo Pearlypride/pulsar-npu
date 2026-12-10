@@ -36,6 +36,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .. import wfmt
+from ..wfmt import affine
 from ..config import PulsarConfig
 from ..golden.postproc import FUNC_NONE, FUNC_RELU, quantize_multiplier
 from ..isa.encoding import Buf, Conv, End, Load, Pool, Program, Queue, Store, Sync, encode
@@ -229,8 +230,17 @@ class WsConvBackend:
                 assert wq.n == n, f"{layer.name}: weights quantized for N = {wq.n}"
                 w_fmt = int(wq.fmt)
             trows = wfmt.tile_rows(n, w_fmt)
-            prow = 4 if wfmt.is_codebook(w_fmt) else 3
             per_pb = kh * kw * cbi
+            prow = 4 if wfmt.is_codebook(w_fmt) else 3
+            if wfmt.is_affine(w_fmt):                         # + the side rows (ADR-0027)
+                if not self.cfg.w_aff:
+                    raise NotImplementedError(f"{layer.name}: affine weights need a W_AFF build")
+                if bool(wq.meta.get("zp", True)) and not self.cfg.w_zp:
+                    raise NotImplementedError(f"{layer.name}: zero points need a W_ZP build")
+                prow = 3 + affine.layout(per_pb, wq.meta["group"])[0]
+                if prow > self.p_half:
+                    raise NotImplementedError(f"{layer.name}: {prow} parameter rows per output "
+                                              f"block exceed half of PBUF; use a larger group")
             step = self.w_half // trows                       # tiles per W item
             whole = cbo * per_pb <= step and prow * cbo <= self.p_half
             if whole:
@@ -285,17 +295,22 @@ class WsConvBackend:
             for pb, ky, kx, cb in order])
         if L.wq is not None:                  # the packed tiles decode to the IR's weights
             tb = L.wq.tables
+            per_pb = L.kh * L.kw * p.cbi
             for i, (pb, ky, kx, cb) in enumerate(order):
+                side = None
+                if L.wq.side is not None:
+                    g = (i - pb * per_pb) // L.wq.meta["group"]
+                    side = L.wq.side[pb * n:(pb + 1) * n, g]
                 eff = wfmt.decode_tile(w_rows[i * p.trows:(i + 1) * p.trows], n, p.w_fmt,
                                        int(L.wq.shifts[pb, ky, kx, cb]),
-                                       None if tb is None else tb[pb])
+                                       None if tb is None else tb[pb], side, self.cfg.w_zp)
                 ref = np.zeros((n, n), np.int64)
                 blk = np.asarray(L.w)[ky, kx, cb * n:(cb + 1) * n, pb * n:(pb + 1) * n]
                 ref[:blk.shape[0], :blk.shape[1]] = blk
                 assert np.array_equal(eff, ref), f"{L.name}: packed tile != effective weights"
         p.w_addr = img.alloc(len(w_rows) * bb)
         img.put(p.w_addr, _rows_to_beats(w_rows, bb))
-        p.w_bytes = len(w_rows) * n + (4 * n * p.cbo if p.prow == 4 else 0)   # + codebook rows
+        p.w_bytes = len(w_rows) * n + 4 * n * p.cbo * (p.prow - 3)   # + codebook / side rows
         # bias folds the input zero point (ADR-0007); padded channels get neutral params.
         bias = np.asarray(L.bias, np.int64) - L.x.zero_point * np.asarray(L.w, np.int64).sum(axis=(0, 1, 2))
         qm = [quantize_multiplier(float(sc)) for sc in L.requant_scale]
@@ -312,7 +327,10 @@ class WsConvBackend:
                                          m_[pb * n:(pb + 1) * n], s_[pb * n:(pb + 1) * n],
                                          np.full(n, L.y.zero_point), fn)]
                            + ([wfmt.table_row(L.wq.tables[pb], n).astype("<u4").view(np.uint8)]
-                              if p.prow == 4 else []))
+                              if wfmt.is_codebook(p.w_fmt) else [])
+                           + ([r.astype("<u4").view(np.uint8) for r in
+                               affine.side_rows(L.wq.side[pb * n:(pb + 1) * n], n)]
+                              if wfmt.is_affine(p.w_fmt) else []))
             for pb in range(p.cbo)])
         p.p_addr = img.alloc(len(p_bytes))
         img.put(p.p_addr, p_bytes)
@@ -490,18 +508,22 @@ class WsConvBackend:
                 first, cnt = p.chunks[u["pb"]][u["c"]]
                 item_first = first if not p.whole else 0
                 per_pb = L.kh * L.kw * p.cbi
+                aff = affine.layout(per_pb, L.wq.meta["group"])[1] if wfmt.is_affine(p.w_fmt) else None
                 for j in range(first, first + cnt):
                     kk = j - u["pb"] * per_pb               # K-tile index within the pb
                     ky, rem = divmod(kk, L.kw * p.cbi)
                     kx, cb = divmod(rem, p.cbi)
+                    poff, sel = aff[kk] if aff else (0, 0)
+                    isa_f, isa_s = wfmt.isa_fields(
+                        p.w_fmt, 0 if L.wq is None else int(L.wq.shifts[u["pb"], ky, kx, cb]), sel)
                     prog.append(Conv(
-                        w_fmt=p.w_fmt,
-                        w_shift=(0 if L.wq is None else int(L.wq.shifts[u["pb"], ky, kx, cb])),
+                        w_fmt=isa_f,
+                        w_shift=isa_s,
                         w_addr=w_slot + (j - item_first) * p.trows,
                         a_base=a_slot + cb * p.tih * p.tiw + ky * cols + kx + o,
                         a_stride_x=L.stride, a_stride_y=L.stride * cols,
                         m_x=tw, m_y=th, acc_addr=o_slot,
-                        acc=kk > 0, act=(kk == per_pb - 1), p_addr=p_slot))
+                        acc=kk > 0, act=(kk == per_pb - 1), p_addr=p_slot + poff))
             elif p.kind == "pool":
                 o = p.offset() if p.full_width else 0
                 cols = p.tile_cols(0, tw)                     # row stride of this tile

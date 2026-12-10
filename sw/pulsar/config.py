@@ -28,6 +28,9 @@ class PulsarConfig:
                              # time-multiplexed unit with rq_lanes lanes (ADR-0013)
     act_lut: bool = True     # activation table (FUNC_LUT) present in post-processing
     w_pack: bool = False     # packed weight formats + weight decoder (ADR-0024, RTL W_PACK)
+    w_aff: bool = False      # affine formats AF4 / AF3: 4-bit multiplier per lane and tile
+                             # group (decoder v2, ADR-0027, RTL W_AFF); needs w_pack
+    w_zp: bool = False       # zero point per lane and tile group (RTL W_ZP); needs w_aff
 
     def __post_init__(self) -> None:
         if self.axi_w & (self.axi_w - 1) or self.axi_w < self.n * IN_W:
@@ -38,6 +41,10 @@ class PulsarConfig:
             raise ValueError("axi_w/8 must divide 256 (activation LUT rows)")
         if self.w_pack and self.n < 4:
             raise ValueError("w_pack needs N >= 4 (codebook row of 128 bits)")
+        if self.w_aff and not self.w_pack:
+            raise ValueError("w_aff needs w_pack (the affine formats live in the decoder)")
+        if self.w_zp and not self.w_aff:
+            raise ValueError("w_zp needs w_aff")
         if self.rq_lanes and (self.rq_lanes >= self.n or self.n % self.rq_lanes):
             raise ValueError("rq_lanes must be 0 or a proper divisor of N")
 
@@ -60,7 +67,8 @@ class PulsarConfig:
                 "PBUF_ROWS": self.pbuf_rows, "DMA_MAX_OUT": self.dma_outstanding,
                 "RQ_LANES": self.rq_lanes or self.n,
                 **({} if self.act_lut else {"ACT_LUT": 0}),
-                **({"W_PACK": 1} if self.w_pack else {})}
+                **({"W_PACK": 1} if self.w_pack else {}),
+                **({"W_AFF": 1} if self.w_aff else {}), **({"W_ZP": 1} if self.w_zp else {})}
 
     @property
     def wdec_latency(self) -> int:

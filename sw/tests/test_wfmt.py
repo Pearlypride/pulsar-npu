@@ -18,13 +18,15 @@ from pulsar.isa.encoding import Conv, Gemm, decode, encode
 from pulsar.perf.axi_mem import KV260_DDR, MemTiming
 from pulsar.perf.cyclesim import simulate
 from pulsar.wfmt import Fmt
-from pulsar.wfmt.quant import (quantize_codebook, quantize_int, quantize_layer,
+from pulsar.wfmt.quant import (quantize_affine, quantize_codebook, quantize_int, quantize_layer,
                                quantize_ternary, weight_bytes)
 from pulsar.wfmt.select import (Calibration, apply_formats, bias_correct, choose_formats,
                                 move_sequence, total_weight_bytes, uniform_formats)
 
 CFG = PulsarConfig(n=8, axi_w=64, wbuf_rows=1024, abuf_rows=1024, acc_rows=256, pbuf_rows=48,
-                   w_pack=True)
+                   w_pack=True, w_aff=True, w_zp=True)
+CFG_V1 = PulsarConfig(n=8, axi_w=64, wbuf_rows=1024, abuf_rows=1024, acc_rows=256, pbuf_rows=48,
+                      w_pack=True)                       # decoder v1: no affine formats
 CFG_RAW = PulsarConfig(n=8, axi_w=64, wbuf_rows=1024, abuf_rows=1024, acc_rows=256, pbuf_rows=48)
 
 
@@ -32,6 +34,13 @@ def _codes(r, fmt, shape):
     lo, hi = wfmt.code_range(fmt)
     c = r.integers(lo, hi + 1, shape)
     return np.where(r.random(shape) < 0.3, r.choice([lo, hi, 0], shape), c)
+
+
+def _sides(r, blocks, n, groups):
+    """Random side bytes m << 4 | z, extremes present (m = 0 and 15, z = 0 and 15)."""
+    sd = r.integers(0, 256, (blocks * n, groups))
+    sd.reshape(-1)[:4] = [0x00, 0xFF, 0xF0, 0x0F]
+    return sd
 
 
 def _tables(r, blocks):
@@ -54,6 +63,18 @@ def test_pack_unpack(n, fmt):
             t = r.integers(-128, 128, wfmt.CB_ENTRIES)
             assert np.array_equal(wfmt.decode_tile(rows, n, fmt, 0, t), t[codes])
             assert np.array_equal(wfmt.table_from_row(wfmt.table_row(t, n)), t)
+        elif wfmt.is_affine(fmt):        # (code - z) * m modulo 2**8, per lane (stage 12)
+            side = r.integers(0, 256, n)
+            m, z = side >> 4, side & 15
+            ref = (((codes - z[None, :]) * m[None, :] + 128) % 256) - 128
+            assert np.array_equal(wfmt.decode_tile(rows, n, fmt, side=side), ref)
+            zs = 1 << (b - 1)                                    # a build without W_ZP
+            ref = (((codes - zs) * m[None, :] + 128) % 256) - 128
+            assert np.array_equal(wfmt.decode_tile(rows, n, fmt, side=side, zp=False), ref)
+            g = r.integers(0, 256, (3, n))
+            row = wfmt.side_row(g, n)
+            assert all(np.array_equal(wfmt.side_from_row(row, k), g[k]) for k in range(3))
+            assert wfmt.from_isa(*wfmt.isa_fields(fmt, 0, 2)) == (fmt, 0, 2)
         else:
             for sh in range(wfmt.max_shift(fmt) + 1):
                 assert np.array_equal(wfmt.decode_tile(rows, n, fmt, sh), codes << sh)
@@ -83,12 +104,14 @@ def test_machine_matches_reference(fmt):
     r = np.random.default_rng(100 + fmt)
     n = CFG.n
     cb = wfmt.is_codebook(fmt)
+    af = wfmt.is_affine(fmt)
     ms = wfmt.max_shift(fmt)
     m, k, p = 2 * n + 3, 3 * n - 1, 2 * n - 3
     lp = gemm_program(CFG, r.integers(-128, 128, (m, k)), _codes(r, fmt, (k, p)),
                       r.integers(-9000, 9000, p), r.uniform(1e-4, 8e-4, p), zp_out=2, func="relu",
-                      w_fmt=fmt, w_shift=None if cb else r.integers(0, ms + 1, (2, 3)),
-                      w_table=_tables(r, 2) if cb else None)
+                      w_fmt=fmt, w_shift=None if cb or af else r.integers(0, ms + 1, (2, 3)),
+                      w_table=_tables(r, 2) if cb else None,
+                      w_side=_sides(r, 2, n, 3) if af else None, w_group=1)
     mach = Machine(CFG, lp.dram.data).run(lp.program)
     assert np.array_equal(lp.output(mach.dram), lp.expected)
     spec = ConvSpec(7, 6, n + 2, n + 1, 3, 3, 1, 1)
@@ -96,14 +119,40 @@ def test_machine_matches_reference(fmt):
                       _codes(r, fmt, (3, 3, spec.c_in, spec.c_out)),
                       r.integers(-30000, 30000, spec.c_out), r.uniform(1e-5, 6e-5, spec.c_out),
                       spec, zp_a=-3, zp_out=4, tile_h=2, w_fmt=fmt,
-                      w_shift=None if cb else r.integers(0, ms + 1, (2, 3, 3, 2)),
-                      w_table=_tables(r, 2) if cb else None)
+                      w_shift=None if cb or af else r.integers(0, ms + 1, (2, 3, 3, 2)),
+                      w_table=_tables(r, 2) if cb else None,
+                      w_side=_sides(r, 2, n, 9) if af else None, w_group=2)    # 18 tiles, 9 groups
     mach = Machine(CFG, lp.dram.data).run(lp.program)
     assert np.array_equal(lp.output(mach.dram), lp.expected)
     words = [encode(i) for i in lp.program]
     img = lp.dram
     addr = img.alloc(16 * (len(words) + 8))
     assert simulate(words, CFG, MemTiming(), addr).cycles > 0
+
+
+def test_affine_needs_w_aff():
+    """Decoder v1 builds reject the affine formats (compiler and golden machine)."""
+    r = np.random.default_rng(3)
+    with pytest.raises(AssertionError):
+        gemm_program(CFG_V1, r.integers(-8, 8, (4, 8)), r.integers(0, 15, (8, 8)),
+                     np.zeros(8), np.full(8, 1e-3), w_fmt=Fmt.AF4, w_side=np.zeros((8, 1), int))
+    lp = gemm_program(CFG, r.integers(-8, 8, (4, 8)), r.integers(0, 15, (8, 8)),
+                      np.zeros(8), np.full(8, 1e-3), w_fmt=Fmt.AF4, w_side=np.full((8, 1), 0x18))
+    with pytest.raises(Exception, match="weight format"):
+        Machine(CFG_V1, lp.dram.data).run(lp.program)
+
+
+def test_affine_without_zero_point():
+    """A W_AFF build without W_ZP ignores z: the same program decodes with z = 2**(b-1)."""
+    r = np.random.default_rng(4)
+    cfg = PulsarConfig(n=8, axi_w=64, wbuf_rows=1024, abuf_rows=1024, acc_rows=256,
+                       pbuf_rows=48, w_pack=True, w_aff=True)
+    for fmt in (Fmt.AF4, Fmt.AF3):
+        lp = gemm_program(cfg, r.integers(-128, 128, (9, 20)), _codes(r, fmt, (20, 11)),
+                          r.integers(-900, 900, 11), r.uniform(1e-4, 8e-4, 11), w_fmt=fmt,
+                          w_side=_sides(r, 2, 8, 3), w_group=1)
+        mach = Machine(cfg, lp.dram.data).run(lp.program)
+        assert np.array_equal(lp.output(mach.dram), lp.expected)
 
 
 def test_packed_needs_w_pack():
@@ -307,3 +356,85 @@ def test_bias_correction():
     cm = compile_network(qb, CFG, dram_size=1 << 21)
     mach = Machine(CFG, cm.image_with_input(xs[0])).run(cm.program)
     assert np.array_equal(cm.read_tensor(mach.dram), network_reference(qb, xs[0]))
+
+
+@pytest.mark.parametrize("zp", [True, False], ids=["zp", "nozp"])
+@pytest.mark.parametrize("group", [1, 3])
+def test_compiled_affine_network(zp, group):
+    """Affine formats (stage 12, ADR-0027) through the compiler: golden machine == network
+    reference on every layer, bytes == the accounting, every tile decodes inside INT8."""
+    cfg = PulsarConfig(n=8, axi_w=64, wbuf_rows=1024, abuf_rows=1024, acc_rows=256,
+                       pbuf_rows=48, w_pack=True, w_aff=True, w_zp=zp)
+    base = random_net(np.random.default_rng(5), SHAPES)
+    fm = {L.name: f for L, f in zip(base.layers, ["AF4", "AF3", "INT8", "AF4", "INT4", "AF3"])
+          if f != "INT8"}
+    net = apply_formats(base, fm, cfg.n, aff_group=group, zp=zp)
+    cm = compile_network(net, cfg, dram_size=1 << 21)
+    xq = np.random.default_rng(2).integers(-128, 128, (net.input.h, net.input.w, net.input.c))
+    mach = Machine(cfg, cm.image_with_input(xq)).run(cm.program)
+    ref = network_reference(net, xq, keep=True)
+    for p, y in zip(cm.plans, ref):
+        assert np.array_equal(cm.read_tensor(mach.dram, p.yout), y), p.layer.name
+    assert cm.stats["weight_bytes"] == total_weight_bytes(net, cfg.n)
+    assert {int(i.w_fmt) for i in cm.program if isinstance(i, Conv)} >= {wfmt.ISA_AFFINE, 1}
+    for timing in (MemTiming(), KV260_DDR.wcet()):
+        assert simulate(cm.words, cfg, timing, cm.prog_addr).cycles > 0
+    # a build without W_ZP refuses zero points
+    if zp:
+        no = PulsarConfig(n=8, axi_w=64, wbuf_rows=1024, abuf_rows=1024, acc_rows=256,
+                          pbuf_rows=48, w_pack=True, w_aff=True)
+        with pytest.raises(NotImplementedError):
+            compile_network(net, no, dram_size=1 << 21)
+
+
+def test_affine_quantizer():
+    """AF4 / AF3: (m, z) in range, w8 = (code - z) * m inside INT8, rounding and GPTQ
+    deterministic; GPTQ beats rounding on the layer output; finer groups fit better."""
+    from pulsar.wfmt import affine as A
+    from pulsar.wfmt.gptq import Hessian
+    r = np.random.default_rng(9)
+    wf = r.standard_t(3, (3, 3, 20, 12)) * 0.05
+    d = 3 * 3 * 20
+    x = r.standard_normal((400, d)) @ (np.eye(d) + 0.3 * r.standard_normal((d, d)) / np.sqrt(d))
+    h = Hessian(x.T @ x, x.sum(axis=0), len(x))
+    errs = {}
+    for fmt in (Fmt.AF4, Fmt.AF3):
+        for group in (1, 9):
+            wq, w8, s = quantize_affine(wf, fmt, 8, group)
+            sd = wq.side
+            m, z = sd >> 4, sd & 15
+            assert m.min() >= 1 and m.max() <= 15 and z.max() < (1 << wfmt.bits_of(fmt))
+            assert w8.min() >= -128 and w8.max() <= 127
+            errs[(fmt, group)] = float((((w8 * s - wf) ** 2).sum()))
+            wq2, w8g, sg = quantize_affine(
+                wf, fmt, 8, group, hess=h)
+            _, w8h, _ = quantize_affine(
+                wf, fmt, 8, group, hess=h)
+            assert np.array_equal(w8g, w8h)
+            hm = h.matrix(True)
+            oerr = lambda w: float(np.einsum("ij,jk,ik->", (w - wf).reshape(-1, 12).T, hm,  # noqa: E731
+                                             (w - wf).reshape(-1, 12).T))
+            assert oerr(w8g * sg) < oerr(w8 * s)
+    assert errs[(Fmt.AF4, 1)] < errs[(Fmt.AF4, 9)] and errs[(Fmt.AF4, 1)] < errs[(Fmt.AF3, 1)]
+    # layout: the last tile reads the requantization rows, every tile its side row
+    rows, tiles, off = A.layout(11, 2)
+    assert rows == 2 and off == [4, 3] and tiles[-1] == (0, 1) and tiles[0] == (1, 0)
+    assert all(t[0] + 3 == off[(k // 2) // 4] for k, t in enumerate(tiles))
+
+
+def test_affine_conv_short_rows():
+    """The RTL-test shapes (sim/top wfmt_layers): one-row output tiles, groups of 2 tiles,
+    side bytes given per tile (the builder keeps one column per group)."""
+    from pulsar.compiler.layers import ConvSpec
+    for cfg in (CFG, PulsarConfig(n=8, axi_w=64, wbuf_rows=1024, abuf_rows=1024, acc_rows=256,
+                                  pbuf_rows=48, w_pack=True, w_aff=True)):
+        n = cfg.n
+        for seed in range(3):
+            r = np.random.default_rng(seed)
+            spec = ConvSpec(5, 4, n + 2, n + 1, 3, 3, 1, 1)
+            lp = conv_program(cfg, r.integers(-128, 128, (5, 4, n + 2)),
+                              _codes(r, Fmt.AF4, (3, 3, n + 2, n + 1)), r.integers(-30000, 30000, n + 1),
+                              r.uniform(1e-5, 6e-5, n + 1), spec, zp_a=-3, zp_out=4, func="relu",
+                              tile_h=1, w_fmt=Fmt.AF4, w_side=_sides(r, 2, n, 18), w_group=2)
+            mach = Machine(cfg, lp.dram.data).run(lp.program)
+            assert np.array_equal(lp.output(mach.dram), lp.expected)

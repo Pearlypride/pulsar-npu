@@ -34,6 +34,7 @@ class WeightQuant:
     codes: np.ndarray                 # [kh, kw, cbi*N, cbo*N] signed codes / table indices
     shifts: np.ndarray                # [cbo, kh, kw, cbi] left shift per tile (integer formats)
     tables: np.ndarray | None = None  # [cbo, 16] INT8 (codebooks)
+    side: np.ndarray | None = None    # [cbo*N, groups] bytes m << 4 | z (affine formats)
     ternary: bool = False
     meta: dict = field(default_factory=dict)
 
@@ -243,15 +244,59 @@ def quantize_codebook(wf: np.ndarray, fmt: Fmt, n: int, cb_group: int = 1, seed:
     return wq, w8, s
 
 
+def quantize_affine(wf: np.ndarray, fmt: Fmt, n: int, group: int = 8, zp: bool = True,
+                    hess=None, gptq: dict | None = None):
+    """Affine format AF4 / AF3 (stage 12, ADR-0027): codes, (m, z) per lane and group of
+    ``group`` tiles, rounding or GPTQ (``hess`` given). Returns (WeightQuant, w8, scale)."""
+    from . import affine as A
+    b = bits_of(fmt)
+    kh, kw, ci, co = wf.shape
+    cbi, cbo = _blocks(ci, n), _blocks(co, n)
+    grp = A.tile_groups(kh, kw, ci, n, group)
+    ng = A.n_groups(kh, kw, ci, n, group)
+    w2 = np.asarray(wf, np.float64).reshape(-1, co).T                    # [co, d]
+    s, m, z = A.params(w2, grp, ng, b, zp)
+    info = {}
+    if hess is not None:
+        o = {"center": True, "act_order": True, "damp": 0.01, "block": 128, "refit_scale": True,
+             **(gptq or {})}
+        codes, w8, s = A.gptq(w2, hess.matrix(o["center"]), grp, s, m, z, b, act_order=o["act_order"],
+                              damp=o["damp"], block=o["block"], refit_scale=o["refit_scale"])
+        info["method"] = "gptq"
+    else:
+        codes, _ = A.rtn(w2, grp, s, m, z, b)
+        w8 = A.w8_of(codes, grp, m, z)
+    half = 1 << (b - 1)
+    mf = np.ones((cbo * n, ng), np.int64)
+    zf = np.full((cbo * n, ng), half, np.int64)
+    mf[:co], zf[:co] = m, z
+    # every position holds its lane's zero point (decodes to 0), then the real codes
+    tgrp = (np.arange(kh * kw * cbi).reshape(kh, kw, cbi) // group)            # group of a tile
+    full = zf[:, tgrp].transpose(1, 2, 3, 0)                                    # [kh, kw, cbi, co_p]
+    cpad = np.repeat(full, n, axis=2)                                           # [kh, kw, cbi*n, co_p]
+    cpad[:, :, :ci, :co] = codes.T.reshape(kh, kw, ci, co)
+    w8 = np.asarray(w8, np.int64).T.reshape(kh, kw, ci, co)
+    assert w8.min() >= -128 and w8.max() <= 127
+    s = np.where(np.isfinite(s) & (s > 0), s, 1.0)
+    wq = WeightQuant(Fmt(fmt), n, cpad, np.zeros((cbo, kh, kw, cbi), np.int64),
+                     side=A.side_bytes(mf, zf), meta={"group": group, "zp": zp, **info})
+    return wq, w8, s
+
+
 def quantize_layer(layer, fmt, n: int, *, scale_group: str = "tile", cb_group: int = 1,
-                   seed: int = 0, method: str = "round", hess=None, gptq: dict | None = None):
+                   seed: int = 0, method: str = "round", hess=None, gptq: dict | None = None,
+                   aff_group: int = 8, zp: bool = True, row_clip: bool = True):
     """A copy of a ConvLayer with its weights in format ``fmt`` (a Fmt, or "TERN"):
     effective INT8 weights, new per-channel scales, the bias moved to the new accumulator
     scale, and ``wq`` set. ``Fmt.INT8`` returns the layer unchanged.
 
     method "round": rounding to nearest (this module). "gptq": the same scales, shifts
     and table size, codes chosen by GPTQ on the layer's calibration Hessian ``hess``
-    (``gptq.collect_hessians``; ``gptq``: solver options). ADR-0025."""
+    (``gptq.collect_hessians``; ``gptq``: solver options). ADR-0025.
+
+    Affine formats AF4 / AF3 (stage 12, ADR-0027): ``aff_group`` tiles per (m, z) pair,
+    ``zp`` False for a build without zero points. ``row_clip`` False (integer formats):
+    every channel keeps its largest weight instead of the clipping search (stage 11)."""
     ternary = isinstance(fmt, str) and fmt.upper() == "TERN"
     if not ternary:
         fmt = Fmt[fmt.upper()] if isinstance(fmt, str) else Fmt(fmt)
@@ -260,17 +305,30 @@ def quantize_layer(layer, fmt, n: int, *, scale_group: str = "tile", cb_group: i
     base = layer.meta.get("int8", layer)                 # always start from the INT8 layer
     s0 = np.asarray(base.w_scale, np.float64)
     wf = np.asarray(base.w, np.float64) * s0
+    if not ternary and Fmt(fmt) in (Fmt.AF4, Fmt.AF3):
+        if method not in ("round", "gptq"):
+            raise ValueError(f"method {method!r}: round | gptq")
+        if method == "gptq" and hess is None:
+            raise ValueError(f"GPTQ needs the calibration Hessian of layer {base.name}")
+        wq, w8, s = quantize_affine(wf, fmt, n, aff_group, zp, hess if method == "gptq" else None, gptq)
+        bias = np.rint(np.asarray(base.bias, np.float64) * s0 / s)
+        bias = np.clip(bias, -(2 ** 31 - 1), 2 ** 31 - 1).astype(np.int64)
+        den = float((wf ** 2).sum())
+        wq.meta["weight_nmse"] = float(((w8 * s - wf) ** 2).sum() / den) if den else 0.0
+        return replace(base, w=w8, w_scale=s, bias=bias, wq=wq, meta={**base.meta, "int8": base})
     if ternary:
         wq, w8, s = quantize_ternary(wf, n, s0)
     elif is_codebook(fmt):
         wq, w8, s = quantize_codebook(wf, fmt, n, cb_group, seed, fallback_scale=s0)
     else:
-        wq, w8, s = quantize_int(wf, fmt, n, scale_group, s0)
+        wq, w8, s = quantize_int(wf, fmt, n, scale_group, s0, None if row_clip else (1.0,))
     if method == "gptq":
         from .gptq import gptq_weights
         if hess is None:
             raise ValueError(f"GPTQ needs the calibration Hessian of layer {base.name}")
-        codes, tables, w8, s_new, info = gptq_weights(wf, hess, wq, s, n, **(gptq or {}))
+        codes, tables, w8, s_new, info = gptq_weights(wf, hess, wq, s, n,
+                                                      **{**({} if row_clip else {"refit_scale": False}),
+                                                         **(gptq or {})})
         # a channel whose scale cannot be kept (no weight left) keeps the INT8 scale
         s = np.where(np.isfinite(s_new) & (s_new > 0), s_new, s)
         wq = replace(wq, codes=_pad(codes, n), tables=tables,
@@ -285,17 +343,26 @@ def quantize_layer(layer, fmt, n: int, *, scale_group: str = "tile", cb_group: i
     return replace(base, w=w8, w_scale=s, bias=bias, wq=wq, meta={**base.meta, "int8": base})
 
 
-def weight_bytes(layer, n: int, fmt=None) -> int:
+def weight_bytes(layer, n: int, fmt=None, group: int | None = None) -> int:
     """Bytes of packed weight tiles plus codebooks of a ConvLayer for an N x N array: what
     the weights occupy in memory. Tiles are N-padded; a codebook counts as the whole
     parameter row it occupies (4 N bytes per block of N output channels, 16 of them used).
     The group shift costs no memory (3 bits of the tile's instruction, which exists for
     INT8 too) and the per-channel scale is the requantization multiplier INT8 also has."""
-    from .formats import tile_rows
+    from .formats import is_affine, tile_rows
+    group = group or 8
     if fmt is None:
-        fmt = layer.wq.fmt if getattr(layer, "wq", None) is not None else Fmt.INT8
+        wq = getattr(layer, "wq", None)
+        fmt = wq.fmt if wq is not None else Fmt.INT8
+        group = wq.meta.get("group", group) if wq is not None else group
     elif isinstance(fmt, str):
         fmt = Fmt.INT2 if fmt.upper() == "TERN" else Fmt[fmt.upper()]
     kh, kw, ci, co = layer.w.shape
     cbi, cbo = _blocks(ci, n), _blocks(co, n)
-    return cbo * kh * kw * cbi * tile_rows(n, fmt) * n + (4 * n * cbo if is_codebook(fmt) else 0)
+    side = 0
+    if is_codebook(fmt):
+        side = 4 * n * cbo
+    elif is_affine(fmt):           # side rows: one PBUF row (4 N bytes) per 4 groups
+        from .affine import layout
+        side = 4 * n * cbo * layout(kh * kw * cbi, group)[0]
+    return cbo * kh * kw * cbi * tile_rows(n, fmt) * n + side
