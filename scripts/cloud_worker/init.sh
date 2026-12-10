@@ -11,6 +11,8 @@ set -euxo pipefail
 exec > >(tee -a /var/log/pulsar-init.log) 2>&1
 
 VOL=@VOL@
+ATTACH_MIN=@ATTACH_MIN@      # longer when cloud.sh first moves the data volume to this zone
+case $ATTACH_MIN in ''|*[!0-9]*) ATTACH_MIN=10 ;; esac
 IDLE_MIN=@IDLE_MIN@
 MAX_HOURS=@MAX_HOURS@
 TYPE=@TYPE@
@@ -27,9 +29,21 @@ IID=$(imds instance-id)
 # ------------------------------------------------------------------ data volume
 # cloud.sh attaches it right after launch; on Nitro it shows up as an NVMe disk whose
 # serial is the volume id without the dash.
-dev=/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${VOL/-/}
-for _ in $(seq 600); do [ -e "$dev" ] && break; sleep 1; done
-if [ ! -e "$dev" ]; then echo "data volume $VOL not attached in 10 min: power off"; systemctl poweroff; exit 1; fi
+# VOL=any: cloud.sh moves the data volume to this zone after the launch, so its id is not
+# known yet; then the data volume is the EBS disk that is not the root disk.
+BYID=${BYID:-/dev/disk/by-id}
+root_disk=$(lsblk -no PKNAME "$(findmnt -n -o SOURCE /)" 2> /dev/null || true)
+data_dev() {
+  if [ "$VOL" != any ]; then echo "$BYID/nvme-Amazon_Elastic_Block_Store_${VOL/-/}"; return; fi
+  local d
+  for d in "$BYID"/nvme-Amazon_Elastic_Block_Store_vol*; do
+    case $d in *-part*) continue ;; esac
+    [ -e "$d" ] && [ "$(basename "$(readlink -f "$d")")" != "$root_disk" ] && { echo "$d"; return; }
+  done
+  echo /nonexistent
+}
+for _ in $(seq $((ATTACH_MIN * 60))); do dev=$(data_dev); [ -e "$dev" ] && break; sleep 1; done
+if [ ! -e "$dev" ]; then echo "data volume $VOL not attached in $ATTACH_MIN min: power off"; systemctl poweroff; exit 1; fi
 blkid "$dev" || mkfs.ext4 -q -L pulsar-data "$dev"
 mkdir -p /data
 mount -o noatime "$dev" /data

@@ -31,8 +31,12 @@
 #   smaller one with a message. A running worker of another size is replaced only when it
 #   is idle and the requested size can be launched; otherwise it is used as it is.
 #
-# Market: spot. When spot cannot serve a size (no capacity, quota) the next smaller size is
-#   tried on spot; if none starts, the command fails and says so. On-demand is used only
+# Market: spot. For every size (the asked one, then smaller), spot is tried in the data
+#   volume's zone with every family of PULSAR_CLOUD_FAMILIES (c7a c7i m7a: the same vCPU),
+#   then in the other zones of PULSAR_CLOUD_ZONES (us-east-1a b c d f). A worker in
+#   another zone needs the data volume there: it is moved (snapshot, a new volume from it
+#   in that zone; the old volume and the snapshot are deleted once the worker is up;
+#   PULSAR_CLOUD_MOVE=0 forbids moves). If nothing starts, the command fails and says so. On-demand is used only
 #   with --ondemand (or PULSAR_CLOUD_ONDEMAND=1) before the subcommand: then it is the
 #   fallback, announced with its price, and that worker powers itself off after
 #   PULSAR_CLOUD_OD_MAX_HOURS (2) hours whatever runs. Nothing moves to on-demand silently,
@@ -62,6 +66,9 @@ export AWS_PROFILE=${AWS_PROFILE:-pulsar} AWS_REGION=${AWS_REGION:-us-east-1}
 TYPE=${PULSAR_CLOUD_TYPE:-c7a.${SIZE}arge}        # 4xl -> c7a.4xlarge, ...
 MARKET=${PULSAR_CLOUD_MARKET:-spot}              # spot | on-demand (the latter needs --ondemand)
 OD_MAX_HOURS=${PULSAR_CLOUD_OD_MAX_HOURS:-2}     # an on-demand worker powers off after this
+ZONES=${PULSAR_CLOUD_ZONES:-us-east-1a us-east-1b us-east-1c us-east-1d us-east-1f}
+FAMILIES=${PULSAR_CLOUD_FAMILIES:-c7a c7i m7a}   # same size = same vCPU in each family
+MOVE_OK=${PULSAR_CLOUD_MOVE:-1}                  # move the data volume to a zone with spot
 DATA_GB=${PULSAR_CLOUD_DATA_GB:-80}
 ROOT_GB=16
 IDLE_MIN=${PULSAR_CLOUD_IDLE_MIN:-20}
@@ -85,13 +92,15 @@ mkdir -p "$DIR/jobs" "$DIR/ledger"
 VOL_ID=${VOL_ID:-} AZ=${AZ:-} SG_ID=${SG_ID:-} INSTANCE_ID=${INSTANCE_ID:-}
 RUN_MARKET=${RUN_MARKET:-} RUN_PRICE=${RUN_PRICE:-} LAUNCHED=${LAUNCHED:-} VOL_CREATED=${VOL_CREATED:-0}
 RUN_TYPE=${RUN_TYPE:-} STEPPED_FROM=${STEPPED_FROM:-} STEPPED_AT=${STEPPED_AT:-0}
+OLD_VOL=${OLD_VOL:-} OLD_SNAP=${OLD_SNAP:-}       # left from a volume move until the worker is up
+LAUNCH_AZ=""                                      # zone of the launch being tried
 
 say() { echo "cloud: $*" >&2; }
 die() { say "$*"; exit 1; }
 save_state() {
-  printf 'VOL_ID=%s\nVOL_CREATED=%s\nAZ=%s\nSG_ID=%s\nINSTANCE_ID=%s\nRUN_MARKET=%s\nRUN_PRICE=%s\nLAUNCHED=%s\nRUN_TYPE=%s\nSTEPPED_FROM=%s\nSTEPPED_AT=%s\n' \
+  printf 'VOL_ID=%s\nVOL_CREATED=%s\nAZ=%s\nSG_ID=%s\nINSTANCE_ID=%s\nRUN_MARKET=%s\nRUN_PRICE=%s\nLAUNCHED=%s\nRUN_TYPE=%s\nSTEPPED_FROM=%s\nSTEPPED_AT=%s\nOLD_VOL=%s\nOLD_SNAP=%s\n' \
     "$VOL_ID" "$VOL_CREATED" "$AZ" "$SG_ID" "$INSTANCE_ID" "$RUN_MARKET" "$RUN_PRICE" "$LAUNCHED" "$RUN_TYPE" \
-    "$STEPPED_FROM" "$STEPPED_AT" > "$STATE"
+    "$STEPPED_FROM" "$STEPPED_AT" "$OLD_VOL" "$OLD_SNAP" > "$STATE"
 }
 SSH_OPTS=(-i "$KEY" -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$DIR/known_hosts"
           -o ServerAliveInterval=30 -o ConnectTimeout=10 -o LogLevel=ERROR)
@@ -219,12 +228,14 @@ ensure_volume() {
 # ------------------------------------------------------------------ launch
 userdata() {   # $1 market, $2 price -> file
   local f=$DIR/user-data.sh
-  python3 - "$ROOT/scripts/cloud_worker" "$f" "$VOL_ID" "$IDLE_MIN" "$MAX_HOURS" "$TYPE" "$1" "$2" <<'EOF'
+  local attach=10 vol=$VOL_ID
+  if [ "${LAUNCH_AZ:-$AZ}" != "$AZ" ]; then attach=60 vol=any; fi   # a moved volume: id not known yet
+  python3 - "$ROOT/scripts/cloud_worker" "$f" "$vol" "$IDLE_MIN" "$MAX_HOURS" "$TYPE" "$1" "$2" "$attach" <<'EOF'
 import pathlib, sys
-src, out, vol, idle, cap, typ, market, price = sys.argv[1:]
+src, out, vol, idle, cap, typ, market, price, attach = sys.argv[1:]
 src = pathlib.Path(src)
 s = (src / "init.sh").read_text()
-for k, v in dict(VOL=vol, IDLE_MIN=idle, MAX_HOURS=cap, TYPE=typ, MARKET=market, PRICE=price,
+for k, v in dict(VOL=vol, IDLE_MIN=idle, MAX_HOURS=cap, TYPE=typ, MARKET=market, PRICE=price, ATTACH_MIN=attach,
                  WATCHDOG=(src / "watchdog.sh").read_text().rstrip("\n")).items():
     s = s.replace(f"@{k}@", v)
 pathlib.Path(out).write_text(s)
@@ -233,7 +244,7 @@ EOF
 }
 run_instances() {   # $1 market, $2 price, $3 on-demand price; prints the instance id
   local subnet ami spot=()
-  subnet=$(aws ec2 describe-subnets --filters Name=availability-zone,Values="$AZ" Name=default-for-az,Values=true \
+  subnet=$(aws ec2 describe-subnets --filters Name=availability-zone,Values="${LAUNCH_AZ:-$AZ}" Name=default-for-az,Values=true \
              --query 'Subnets[0].SubnetId' --output text)
   ami=$(aws ec2 describe-images --owners "$UBUNTU_OWNER" --filters "Name=name,Values=$AMI_NAME" \
           Name=state,Values=available --query 'sort_by(Images,&CreationDate)[-1].ImageId' --output text)
@@ -261,77 +272,139 @@ can_launch() {   # can the account launch $TYPE at all? Sets WHY when it cannot.
   local err; err=$(DRY_RUN=1 run_instances on-demand 1 1 2>&1 || true)
   if ! grep -q DryRunOperation <<< "$err"; then
     if grep -q UnauthorizedOperation <<< "$err"; then
-      WHY="the IAM policy does not allow $TYPE (apply fpga/aws_f2/iam/pulsar-f2-builder.json v3)"
+      WHY="the IAM policy does not allow $TYPE (apply fpga/aws_f2/iam/pulsar-f2-builder.json v4)"
     else
       WHY="$TYPE cannot be launched: $(grep -oE '\(([A-Za-z.]+)\)' <<< "$err" | head -1)"
     fi
     return 1
   fi
 }
-try_launch() {   # launch $TYPE on spot; on-demand only with --ondemand; 1 = not possible (WHY)
-  local od sp err v qs qo
-  v=$(vcpus "$TYPE"); qs=$(quota "$QUOTA_SPOT"); qo=$(quota "$QUOTA_OD")
+offered_zones() {   # zones of $ZONES that offer type $1
+  local z all
+  all=$(aws ec2 describe-instance-type-offerings --location-type availability-zone \
+          --filters Name=instance-type,Values="$1" --query 'InstanceTypeOfferings[].Location' --output text)
+  for z in $ZONES; do if grep -qw -- "$z" <<< "$all"; then echo "$z"; fi; done
+}
+try_spot() {   # launch $TYPE on spot in zone $1; 1 = not possible (WHY); 2 = type not allowed
+  local od sp err
+  LAUNCH_AZ=$1
+  od=$(od_price "$TYPE"); od=${od:-5}
+  sp=$(spot_price "$TYPE" "$LAUNCH_AZ"); RUN_PRICE=${sp:-$od}; RUN_MARKET=spot
+  if INSTANCE_ID=$(run_instances spot "$RUN_PRICE" "$od" 2> "$DIR/launch.err"); then return 0; fi
+  err=$(cat "$DIR/launch.err")
+  if grep -q UnauthorizedOperation <<< "$err"; then
+    WHY="the IAM policy does not allow $TYPE (apply fpga/aws_f2/iam/pulsar-f2-builder.json v4)"; return 2
+  fi
+  grep -qE 'InsufficientInstanceCapacity|SpotMaxPriceTooLow|MaxSpotInstanceCountExceeded|VcpuLimitExceeded|capacity|Unsupported' <<< "$err" ||
+    die "launch failed: $err"
+  WHY="no spot for $TYPE in $LAUNCH_AZ $(grep -oE '\(([A-Za-z]+)\)' <<< "$err" | head -1)"
+  return 1
+}
+try_ondemand() {   # launch $TYPE on-demand in the volume's zone (only with --ondemand)
+  local od err v qo
+  [ -n "$OD_OK" ] || die "on-demand needs --ondemand (PULSAR_CLOUD_MARKET=on-demand alone is not enough)"
+  v=$(vcpus "$TYPE"); qo=$(quota "$QUOTA_OD")
+  if [ "$qo" -lt "$v" ]; then WHY="$TYPE needs $v vCPU on-demand, the quota is $qo"; return 1; fi
+  LAUNCH_AZ=$AZ
   od=$(od_price "$TYPE")
-  RUN_MARKET=$MARKET
-  if [ "$MARKET" = spot ] && [ "$qs" -lt "$v" ]; then
-    if [ -z "$OD_OK" ]; then
-      WHY="$TYPE needs $v vCPU, the spot quota is $qs (on-demand only with --ondemand)"; return 1
-    fi
-    say "$TYPE needs $v vCPU, the spot quota is $qs"; RUN_MARKET=on-demand
-  fi
-  if [ "$RUN_MARKET" = spot ]; then
-    sp=$(spot_price "$TYPE" "$AZ"); RUN_PRICE=${sp:-$od}
-    if ! INSTANCE_ID=$(run_instances spot "$RUN_PRICE" "$od" 2> "$DIR/launch.err"); then
-      err=$(cat "$DIR/launch.err")
-      if grep -q UnauthorizedOperation <<< "$err"; then WHY="the IAM policy does not allow $TYPE"; return 1; fi
-      grep -qE 'InsufficientInstanceCapacity|SpotMaxPriceTooLow|MaxSpotInstanceCountExceeded|VcpuLimitExceeded|capacity' <<< "$err" ||
-        die "launch failed: $err"
-      if [ -z "$OD_OK" ]; then
-        WHY="no spot for $TYPE $(grep -oE '\(([A-Za-z]+)\)' <<< "$err" | head -1) (on-demand only with --ondemand)"
-        return 1
-      fi
-      say "no spot for $TYPE ($(grep -oE '\(([A-Za-z]+)\)' <<< "$err" | head -1))"
-      RUN_MARKET=on-demand
-    fi
-  fi
-  if [ "$RUN_MARKET" = on-demand ]; then
-    [ -n "$OD_OK" ] || die "on-demand needs --ondemand (PULSAR_CLOUD_MARKET=on-demand alone is not enough)"
-    if [ "$qo" -lt "$v" ]; then WHY="$TYPE needs $v vCPU on-demand, the quota is $qo"; return 1; fi
-    RUN_PRICE=$od
-    [ "$OD_MAX_HOURS" -lt "$MAX_HOURS" ] && MAX_HOURS=$OD_MAX_HOURS
-    say "WARNING: ON-DEMAND $TYPE at \$$od/h (asked with --ondemand); it powers itself off after $MAX_HOURS h, at most \$$(python3 -c "print(round($od*$MAX_HOURS,2))")"
-    if ! INSTANCE_ID=$(run_instances on-demand "$od" "$od" 2> "$DIR/launch.err"); then
-      err=$(cat "$DIR/launch.err")
-      grep -qE 'UnauthorizedOperation|VcpuLimitExceeded|InsufficientInstanceCapacity' <<< "$err" ||
-        die "on-demand launch failed: $err"
-      WHY="on-demand $TYPE: $(grep -oE '\(([A-Za-z]+)\)' <<< "$err" | head -1) (the on-demand vCPU quota is shared with the F2 build instance)"
-      return 1
-    fi
+  RUN_MARKET=on-demand RUN_PRICE=$od
+  [ "$OD_MAX_HOURS" -lt "$MAX_HOURS" ] && MAX_HOURS=$OD_MAX_HOURS
+  say "WARNING: ON-DEMAND $TYPE at \$$od/h (asked with --ondemand); it powers itself off after $MAX_HOURS h, at most \$$(python3 -c "print(round($od*$MAX_HOURS,2))")"
+  if ! INSTANCE_ID=$(run_instances on-demand "$od" "$od" 2> "$DIR/launch.err"); then
+    err=$(cat "$DIR/launch.err")
+    grep -qE 'UnauthorizedOperation|VcpuLimitExceeded|InsufficientInstanceCapacity' <<< "$err" ||
+      die "on-demand launch failed: $err"
+    WHY="on-demand $TYPE: $(grep -oE '\(([A-Za-z]+)\)' <<< "$err" | head -1) (the on-demand vCPU quota is shared with the F2 build instance)"
+    return 1
   fi
 }
-size_order() {   # the requested size, then every smaller one
+size_order() {   # the types to try: the requested size first, every family of a size together
   [ -n "${PULSAR_CLOUD_TYPE:-}" ] && { echo "$PULSAR_CLOUD_TYPE"; return; }
-  case $SIZE in 16xl) echo c7a.16xlarge c7a.8xlarge c7a.4xlarge ;; 8xl) echo c7a.8xlarge c7a.4xlarge ;;
-                *) echo c7a.4xlarge ;; esac
+  local sizes s f
+  case $SIZE in 16xl) sizes="16xlarge 8xlarge 4xlarge" ;; 8xl) sizes="8xlarge 4xlarge" ;; *) sizes=4xlarge ;; esac
+  for s in $sizes; do for f in $FAMILIES; do echo "$f.$s"; done; done
+}
+move_volume() {   # the data volume to zone $1: snapshot, a new volume from it there
+  local snap new st
+  say "spot only in $1: moving data volume $VOL_ID from $AZ (snapshot, then a copy in $1; the old one is deleted once the worker is up)"
+  aws ec2 wait volume-available --volume-ids "$VOL_ID"
+  snap=$(aws ec2 create-snapshot --volume-id "$VOL_ID" --description "pulsar worker data, move to $1" \
+           --tag-specifications "ResourceType=snapshot,Tags=[$TAG]" --query SnapshotId --output text 2> "$DIR/move.err") ||
+    { WHY="the volume cannot be moved: $(grep -oE '\(([A-Za-z.]+)\)' "$DIR/move.err" | head -1) (IAM policy v4)"; return 1; }
+  OLD_SNAP=$snap; save_state
+  for _ in $(seq 360); do       # up to an hour
+    st=$(aws ec2 describe-snapshots --snapshot-ids "$snap" --query 'Snapshots[0].State' --output text)
+    [ "$st" = completed ] && break
+    [ "$st" = error ] && { WHY="snapshot $snap failed"; return 1; }
+    sleep 10
+  done
+  [ "$st" = completed ] || { WHY="snapshot $snap not complete after an hour"; return 1; }
+  new=$(aws ec2 create-volume --availability-zone "$1" --snapshot-id "$snap" --size "$DATA_GB" --volume-type gp3 \
+          --tag-specifications "ResourceType=volume,Tags=[$TAG,{Key=Name,Value=pulsar-worker-data}]" \
+          --query VolumeId --output text 2> "$DIR/move.err") ||
+    { WHY="the volume cannot be created from $snap: $(grep -oE '\(([A-Za-z.]+)\)' "$DIR/move.err" | head -1)"; return 1; }
+  aws ec2 wait volume-available --volume-ids "$new"
+  OLD_VOL=$VOL_ID VOL_ID=$new AZ=$1
+  save_state
+  say "data volume now $VOL_ID in $AZ"
+}
+cleanup_move() {   # after a moved volume served a worker: the old volume and the snapshot go
+  if [ -n "$OLD_VOL" ] && aws ec2 delete-volume --volume-id "$OLD_VOL" 2> /dev/null; then
+    say "deleted the old data volume $OLD_VOL"
+  fi
+  if [ -n "$OLD_SNAP" ] && aws ec2 delete-snapshot --snapshot-id "$OLD_SNAP" 2> /dev/null; then
+    say "deleted snapshot $OLD_SNAP"
+  fi
+  OLD_VOL="" OLD_SNAP=""; save_state
 }
 launch() {
   guard_month
   ensure_network
   ensure_volume
   aws ec2 wait volume-available --volume-ids "$VOL_ID"   # a previous worker may still be letting go
-  local t ok=0 first=""
+  local t z ok=0 first="" qs rc noauth="" types
+  declare -A OFFERS=()                            # zones that offer a type (one lookup per type)
   STEPPED_FROM="" STEPPED_AT=0
-  for t in $(size_order); do
-    TYPE=$t WHY=""
-    [ -n "$first" ] || first=$t
-    if try_launch; then ok=1; break; fi
-    say "$WHY: stepping down"
-  done
-  # A smaller worker than asked: remember it, so that the next command asking for the same
-  # size keeps this worker instead of trading it for a size that was not available.
+  qs=$(quota "$QUOTA_SPOT")
+  types=$(size_order)
+  # spot: size by size; in each, the volume's zone first, then the others
+  if [ "$MARKET" = spot ]; then
+    for size in $(tr ' ' '\n' <<< "$types" | sed 's/.*\.//' | awk '!s[$0]++'); do
+      [ "$qs" -lt "$(vcpus "x.$size")" ] && { WHY="the spot quota is $qs vCPU, $size needs $(vcpus "x.$size")"; say "$WHY"; continue; }
+      for z in $AZ $(tr ' ' '\n' <<< "$ZONES" | grep -vx "$AZ"); do
+        [ "$z" != "$AZ" ] && [ "$MOVE_OK" = 0 ] && continue
+        for t in $(grep "\.$size\$" <<< "$types"); do
+          grep -qx "$t" <<< "$noauth" && continue
+          [ -n "${OFFERS[$t]+x}" ] || OFFERS[$t]=$(offered_zones "$t")
+          grep -qx -- "$z" <<< "${OFFERS[$t]}" || continue
+          TYPE=$t WHY=""
+          [ -n "$first" ] || first=$t
+          rc=0; try_spot "$z" || rc=$?
+          if [ $rc = 0 ]; then ok=1; break 3; fi
+          [ $rc = 2 ] && noauth+="$t"$'\n'
+          say "$WHY"
+        done
+      done
+    done
+  fi
+  # on-demand: only when asked, in the volume's zone
+  if [ $ok = 0 ] && { [ -n "$OD_OK" ] || [ "$MARKET" != spot ]; }; then
+    for t in $types; do
+      TYPE=$t WHY=""
+      [ -n "$first" ] || first=$t
+      if try_ondemand; then ok=1; break; fi
+      say "$WHY"
+    done
+  fi
   [ $ok = 1 ] && [ "$TYPE" != "$first" ] && STEPPED_FROM=$first STEPPED_AT=$(date +%s)
   [ $ok = 1 ] || die "no worker could be launched: $WHY." \
     "${OD_OK:+(on-demand was allowed)}${OD_OK:-Nothing was started. Retry later, or allow on-demand for this command: cloud.sh --ondemand ...}"
+  if [ "$LAUNCH_AZ" != "$AZ" ]; then              # spot only in another zone: bring the data there
+    if ! move_volume "$LAUNCH_AZ"; then
+      aws ec2 terminate-instances --instance-ids "$INSTANCE_ID" > /dev/null
+      die "$WHY; the worker launched in $LAUNCH_AZ was terminated. Nothing runs."
+    fi
+  fi
   RUN_TYPE=$TYPE
   LAUNCHED=$(date +%s); save_state
   say "launched $INSTANCE_ID: $TYPE ($(vcpus "$TYPE") vCPU) $RUN_MARKET at \$$RUN_PRICE/h in $AZ"
@@ -344,6 +417,7 @@ launch() {
   ssh "${SSH_OPTS[@]}" "$LOGIN@$h" 'for i in $(seq 900); do [ -e /run/pulsar-ready ] && exit 0;
       sudo grep -q "power off" /var/log/pulsar-init.log 2>/dev/null && break; sleep 1; done;
       sudo tail -20 /var/log/pulsar-init.log; exit 1' || die "worker setup failed (log above)"
+  if [ -n "$OLD_VOL$OLD_SNAP" ]; then cleanup_move; fi
 }
 alarm_create() {   # independent of the worker's own watchdog; best effort
   aws cloudwatch put-metric-alarm --alarm-name "pulsar-worker-idle-$INSTANCE_ID" \

@@ -126,8 +126,11 @@ Since stage 11 the worker never moves to on-demand by itself. In stage 10 it did
 idle stop the next command found no spot capacity, launched a c7a.16xlarge on-demand at
 $3.28/h with one line of output, and that went unnoticed for 82 minutes (about $4.5).
 
-- **Default: spot only.** When spot cannot serve the asked size (no capacity, spot quota), the
-  next smaller size is tried on spot. When no size starts, the command fails with
+- **Default: spot only, every zone and family first (stage 12).** For each size, the asked
+  one first: the data volume's zone with c7a, c7i, m7a (the same vCPU), then the other zones
+  of `PULSAR_CLOUD_ZONES` (us-east-1a b c d f) the same way; then the next smaller size.
+  `PULSAR_CLOUD_FAMILIES` changes the families. A type the IAM policy refuses is tried once
+  and skipped. When no size starts, the command fails with
   "Nothing was started" and launches nothing. The same after an idle stop or a spot
   interruption.
 - **`--ondemand`** before the subcommand (or `PULSAR_CLOUD_ONDEMAND=1`) allows on-demand as the
@@ -135,6 +138,16 @@ $3.28/h with one line of output, and that went unnoticed for 82 minutes (about $
   `WARNING: ON-DEMAND <type> at $<price>/h` with the most it can cost, and that worker powers
   itself off after `PULSAR_CLOUD_OD_MAX_HOURS` (2) hours whatever runs.
 - `PULSAR_CLOUD_MARKET=on-demand` (on-demand without trying spot) also needs `--ondemand`.
+- **A worker in another zone moves the data volume** (an EBS volume lives in one zone): a
+  snapshot of the volume, a new volume from it in the worker's zone, attached; the old volume
+  and the snapshot are deleted once the worker is set up. The worker waits up to 60 min for
+  its disk instead of 10, and finds it without knowing its id. A move takes the snapshot time
+  (minutes for a few GB changed) and the first reads of the new volume are slower.
+  `PULSAR_CLOUD_MOVE=0` forbids moves. If the move fails (IAM policy without snapshots), the
+  launched worker is terminated and the old volume stays.
+- **IAM policy version 4** (`fpga/aws_f2/iam/pulsar-f2-builder.json`): c7i.8xlarge / 16xlarge,
+  m7a.4xlarge / 8xlarge / 16xlarge, and snapshots of PULSAR volumes only (create, volume from,
+  delete, describe). Until it is applied, the new types and the moves are skipped with a message.
 - A worker that came out smaller than asked is kept for an hour when the same size is asked
   again (it is not traded for a size that had no capacity a moment ago).
 - Test: `sw/tests/test_cloud.py` runs `cloud.sh` against a fake `aws` and checks that no

@@ -24,7 +24,8 @@
         "servicequotas:ListRequestedServiceQuotaChangeHistoryByQuota",
         "ec2:DescribeSpotPriceHistory",
         "ec2:DescribeSpotInstanceRequests",
-        "cloudwatch:DescribeAlarms"
+        "cloudwatch:DescribeAlarms",
+        "ec2:DescribeSnapshots"
       ],
       "Resource": "*"
     },
@@ -51,7 +52,12 @@
             "c7a.4xlarge",
             "c7a.8xlarge",
             "c7a.16xlarge",
-            "c7i.4xlarge"
+            "c7i.4xlarge",
+            "c7i.8xlarge",
+            "c7i.16xlarge",
+            "m7a.4xlarge",
+            "m7a.8xlarge",
+            "m7a.16xlarge"
           ]
         }
       }
@@ -106,7 +112,8 @@
         "arn:aws:ec2:us-east-1:*:volume/*",
         "arn:aws:ec2:us-east-1:*:security-group/*",
         "arn:aws:ec2:us-east-1:*:key-pair/*",
-        "arn:aws:ec2:us-east-1:*:spot-instances-request/*"
+        "arn:aws:ec2:us-east-1:*:spot-instances-request/*",
+        "arn:aws:ec2:us-east-1::snapshot/*"
       ],
       "Condition": {
         "StringEquals": {
@@ -114,7 +121,8 @@
             "RunInstances",
             "CreateSecurityGroup",
             "ImportKeyPair",
-            "CreateVolume"
+            "CreateVolume",
+            "CreateSnapshot"
           ]
         }
       }
@@ -165,6 +173,50 @@
         "arn:aws:ec2:us-east-1:*:instance/*",
         "arn:aws:ec2:us-east-1:*:volume/*"
       ],
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/project": "pulsar"
+        }
+      }
+    },
+    {
+      "Sid": "SnapshotOnlyPulsarDataVolume",
+      "Effect": "Allow",
+      "Action": "ec2:CreateSnapshot",
+      "Resource": "arn:aws:ec2:us-east-1:*:volume/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/project": "pulsar"
+        }
+      }
+    },
+    {
+      "Sid": "CreateOnlyTaggedSnapshot",
+      "Effect": "Allow",
+      "Action": "ec2:CreateSnapshot",
+      "Resource": "arn:aws:ec2:us-east-1::snapshot/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/project": "pulsar"
+        }
+      }
+    },
+    {
+      "Sid": "VolumeFromPulsarSnapshotOnly",
+      "Effect": "Allow",
+      "Action": "ec2:CreateVolume",
+      "Resource": "arn:aws:ec2:us-east-1::snapshot/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/project": "pulsar"
+        }
+      }
+    },
+    {
+      "Sid": "DeleteOnlyPulsarSnapshots",
+      "Effect": "Allow",
+      "Action": "ec2:DeleteSnapshot",
+      "Resource": "arn:aws:ec2:us-east-1::snapshot/*",
       "Condition": {
         "StringEquals": {
           "aws:ResourceTag/project": "pulsar"

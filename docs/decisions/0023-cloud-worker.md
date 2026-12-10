@@ -223,3 +223,22 @@ rule since then: spot by default, on-demand only when asked.
 - `sw/tests/test_cloud.py`: `cloud.sh` against a fake `aws`.
 - Cost of the rule: on 2026-12-04 us-east-1a had no c7a / c7i spot capacity for about an
   hour; the commands failed and were retried. The data volume pins the worker to one zone.
+
+## Amendment, 2026-12-11 (stage 12): spot in every zone and family before giving up
+
+On 2026-12-10 / 11 spot c7a in us-east-1a was interrupted eight times in eight hours and at
+times had no capacity for any size; the data volume pinned every launch to that zone.
+
+- `cloud.sh` now tries, for each size from the asked one down: the volume's zone with the
+  families c7a, c7i, m7a (same vCPU, the same spot quota), then the zones us-east-1b, c, d, f
+  (`PULSAR_CLOUD_ZONES`, `PULSAR_CLOUD_FAMILIES`). A larger size in another zone is preferred
+  to a smaller one in the volume's zone. On-demand stays last and only with `--ondemand`.
+- A worker launched in another zone gets the data volume moved: snapshot, a new volume from
+  it there, attached; the old volume and the snapshot are deleted after the worker is set up
+  (the copy has served a worker first). The worker waits 60 minutes for its disk (`VOL=any`:
+  the EBS disk that is not the root disk). A failed move terminates the new worker and keeps
+  the old volume. `PULSAR_CLOUD_MOVE=0` turns moves off.
+- IAM policy version 4: the five new instance types and snapshots restricted to resources
+  tagged `project=pulsar`. Applied by the owner.
+- `sw/tests/test_cloud.py`: the order of the attempts, a move, a refused move, refused types,
+  the worker's disk lookup.
