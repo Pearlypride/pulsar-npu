@@ -82,7 +82,8 @@ Details: [docs/architecture.md](docs/architecture.md) · ISA draft: [docs/isa.md
 | 8     | AWS EC2 F2 (VU47P): PULSAR behind the AWS shell, DDR4 / HBM, Vivado build, first run on hardware | part A done (CL, whole-CL simulation, host software, build scripts; ADR-0021, [docs/f2-bringup.md](docs/f2-bringup.md)); part B waits for the F2 quota |
 | 9     | Weight formats below 8 bits (INT4 / INT3 / INT2, codebooks) decoded in front of the array (`W_PACK`), per-layer automatic choice in the compiler | done in simulation (ADR-0024, [docs/weight-formats.md](docs/weight-formats.md), [benchmarks/results/wfmt.md](benchmarks/results/wfmt.md)) |
 | 10    | GPTQ in the compiler: weight codes chosen on calibration data, same formats and hardware; LLM path analysis | done in simulation (ADR-0025, ADR-0026, [benchmarks/results/wfmt.md](benchmarks/results/wfmt.md)) |
-| 11    | `benchmarks/REPORT.md`: TOPS/W vs Jetson Orin Nano and Coral Edge TPU (measured on F2 / KV260) | —      |
+| 11    | A small language model (SmolLM2-135M) through the weight path, in software: integer reference, GPTQ with sequential Hessians, perplexity and ARC-Easy; what the stage-10 accuracy holds for | done in software, no hardware ([docs/llm.md](docs/llm.md), ADR-0026, [benchmarks/results/llm.md](benchmarks/results/llm.md)) |
+| 12    | `benchmarks/REPORT.md`: TOPS/W vs Jetson Orin Nano and Coral Edge TPU (measured on F2 / KV260) | —      |
 
 Each stage ends with green tests and a commit; the next stage does not start
 until the current one is covered by tests.

@@ -58,7 +58,8 @@ RTL, симулятор, компилятор и бенчмарки в одно�
 | 8    | AWS EC2 F2 (VU47P): PULSAR за оболочкой AWS, DDR4 / HBM, сборка в Vivado, первый запуск на железе | часть A готова (CL, симуляция всей CL, хост-софт, скрипты сборки; ADR-0021, [docs/f2-bringup.ru.md](docs/f2-bringup.ru.md)); часть B ждёт квоту F2 |
 | 9    | Форматы весов ниже 8 бит (INT4 / INT3 / INT2, кодовые книги), распаковка перед массивом (`W_PACK`), автоматический выбор по слоям в компиляторе | готово в симуляции (ADR-0024, [docs/weight-formats.ru.md](docs/weight-formats.ru.md), [benchmarks/results/wfmt.md](benchmarks/results/wfmt.md)) |
 | 10   | GPTQ в компиляторе: коды весов выбираются по калибровочным данным, форматы и железо те же; анализ пути к LLM | готово в симуляции (ADR-0025, ADR-0026, [benchmarks/results/wfmt.md](benchmarks/results/wfmt.md)) |
-| 11   | `benchmarks/REPORT.md`: TOPS/W против Jetson Orin Nano и Coral Edge TPU (измерено на F2 / KV260) | —      |
+| 11   | Маленькая языковая модель (SmolLM2-135M) через путь весов, в софте: целочисленный эталон, GPTQ с последовательными гессианами, perplexity и ARC-Easy; для чего верна точность этапа 10 | готово в софте, железа нет ([docs/llm.ru.md](docs/llm.ru.md), ADR-0026, [benchmarks/results/llm.md](benchmarks/results/llm.md)) |
+| 12   | `benchmarks/REPORT.md`: TOPS/W против Jetson Orin Nano и Coral Edge TPU (измерено на F2 / KV260) | —      |
 
 Каждый этап заканчивается зелёными тестами и коммитом; следующий этап не
 начинается, пока текущий не покрыт тестами.
