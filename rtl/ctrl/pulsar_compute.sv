@@ -46,6 +46,8 @@ module pulsar_compute #(
     parameter bit USE_DSP = 1'b0,  // PE multiply-add forced into DSP slices (Vivado)
     parameter bit ACT_LUT = 1'b1,  // activation table present (FUNC_LUT)
     parameter bit W_PACK = 1'b0,  // packed weight formats + decoder (ADR-0024); needs N >= 4
+    parameter bit W_AFF = 1'b0,  // decoder v2: affine formats, w_fmt 7 (ADR-0027); needs W_PACK
+    parameter bit W_ZP = 1'b0,  // decoder v2: zero point per lane; needs W_AFF
     localparam int unsigned WbAw = $clog2(WBUF_ROWS),
     localparam int unsigned AbAw = $clog2(ABUF_ROWS),
     localparam int unsigned AccAw = $clog2(ACC_ROWS),
@@ -350,6 +352,7 @@ module pulsar_compute #(
         3'd0: bits = 4'd8;
         3'd1, 3'd4: bits = 4'd4;
         3'd2, 3'd5: bits = 4'd3;
+        3'd7: bits = sh[2] ? 4'd3 : 4'd4;  // affine (W_AFF): w_shift[2] = 3-bit codes
         default: bits = 4'd2;
       endcase
     end
@@ -373,21 +376,24 @@ module pulsar_compute #(
     assign land = land_q[1];
 
     pulsar_wdec #(
-        .N(N)
+        .N    (N),
+        .W_AFF(W_AFF),
+        .W_ZP (W_ZP)
     ) u_wdec (
         .clk_i,
         .rst_i,
-        .iss_i    (w_iss),
-        .last_i   (burst_last_now),
-        .osel_i   ({pos[PosW-1:3] == pos_hi[PosW-1:3], pos[2:0]}),
-        .fmt_i    (fmt),
-        .shift_i  (sh),
-        .row_i    (wb_rdata_i),
-        .cb_we_i  (front_q == F_CB1),
-        .cb_row_i (pb_rdata_i[127:0]),
-        .w_valid_o(arr_w_valid),
-        .w_last_o (arr_w_last),
-        .w_row_o  (arr_w_row)
+        .iss_i     (w_iss),
+        .last_i    (burst_last_now),
+        .osel_i    ({pos[PosW-1:3] == pos_hi[PosW-1:3], pos[2:0]}),
+        .fmt_i     (fmt),
+        .shift_i   (sh),
+        .row_i     (wb_rdata_i),
+        .cb_we_i   (front_q == F_CB1),
+        .cb_row_i  (pb_rdata_i),
+        .side_sel_i(f_ky[1:0]),
+        .w_valid_o (arr_w_valid),
+        .w_last_o  (arr_w_last),
+        .w_row_o   (arr_w_row)
     );
 
     logic unused_wdec;

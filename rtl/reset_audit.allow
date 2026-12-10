@@ -135,7 +135,11 @@ pulsar_uart_rx.data_o  =sh_q; all 8 bits shifted in each frame before valid_q (r
 pulsar_uart_tx.bit_q  set 0 on accept with busy_q(reset)<=1; used only while busy_q
 pulsar_uart_tx.cnt_q  loaded on accept with busy_q<=1; used only while busy_q (reset)
 pulsar_wcodebook.table_q  written in F_CB1 before the burst of every codebook tile; selected only for beats of that tile (cb_i)
+pulsar_wcodebook.g_lane[*].g_aff.z  =zp_q (W_ZP): written in F_CB1 before the burst of every affine tile; selected only for beats of that tile (aff_i) [stage 12]
+pulsar_wcodebook.mul_q  W_AFF: written in F_CB1 before the burst of every affine tile; selected only for beats of that tile (aff_i) [stage 12]
 pulsar_wcodebook.w_o  =w_q: written when valid_q[1]; the array takes weights only with w_valid_o (valid_q[2], reset) set at the same edge
+pulsar_wdec.aff_q  loaded on iss_i; copied to aff_qq only when valid_q[0] (reset) [stage 12]
+pulsar_wdec.aff_qq  loaded when valid_q[0]; used only by the stage valid_q[1] (reset) enables [stage 12]
 pulsar_wdec.bsel_q  loaded on iss_i, same edge valid_q[0](reset)<=1; used only by the stage valid_q[0] enables
 pulsar_wdec.bsel_qq  loaded when valid_q[0], same edge valid_q[1](reset)<=1; used only by the stage valid_q[1] enables
 pulsar_wdec.cb_q  loaded on iss_i; copied to cb_qq only when valid_q[0] (reset)

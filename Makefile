@@ -81,7 +81,7 @@ SV_SRCS := $(sort $(shell find $(ROOT)/rtl $(ROOT)/fpga -type f \( -name '*.sv' 
 BOARD_DIR := $(ROOT)/fpga/qmtech_xc7a100t
 
 
-.PHONY: bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
+.PHONY: bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
 .PHONY: lab lab-vendor lab-pdf help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
         test test-sw test-rtl test-rtl-local test-random-init test-random-init-local test-random-init-ci \
         reset-audit synth synth-wfmt synth-wfmt-local ci ci-local clean distclean
@@ -113,6 +113,8 @@ ifeq ($(strip $(SV_SRCS)),)
 else
 	$(VERILATOR) --lint-only -Wall -Wno-MULTITOP -F $(SYNTH_FILELIST)
 	$(VERILATOR) --lint-only -Wall -F $(SYNTH_FILELIST) --top-module pulsar_top -GW_PACK=1
+	$(VERILATOR) --lint-only -Wall -F $(SYNTH_FILELIST) --top-module pulsar_top -GW_PACK=1 -GW_AFF=1
+	$(VERILATOR) --lint-only -Wall -F $(SYNTH_FILELIST) --top-module pulsar_top -GW_PACK=1 -GW_AFF=1 -GW_ZP=1
 	$(VERILATOR) --lint-only -Wall -F $(BOARD_DIR)/board_sim.f --top-module pulsar_qmtech_top
 	@[ -f $(BUILD_DIR)/litedram/sim/pulsar_litedram_sim.v ] || \
 	  $(PYTHON) $(ROOT)/fpga/litedram/gen_litedram.py --target sim \
@@ -187,12 +189,12 @@ synth: ## Yosys synthesis + resource report (SYNTH_TOP, SYNTH_TARGETS)
 	  $(foreach p,$(SYNTH_PARAMS),--param $(p)) --jobs $(SYNTH_JOBS) \
 	  --out $(BUILD_DIR)/syn $(SYNTH_TARGETS)
 
-synth-wfmt: ## Yosys estimates with and without the weight decoder, N = 16 and 32 (build/syn_wfmt, ADR-0024; cloud worker)
+synth-wfmt: ## Yosys estimates: no decoder, decoder v1, v2 (multiplier), v2 + zero point; N = 16 and 32 (build/syn_wfmt, ADR-0024; cloud worker)
 	$(call cloud_heavy,synth-wfmt-local)
 synth-wfmt-local:
 	$(PYTHON) $(ROOT)/syn/run_yosys.py \
 	  --yosys $(YOSYS) --filelist $(SYNTH_FILELIST) --top pulsar_top \
-	  --param N/AXI_DATA_W=16/128,32/256 --param W_PACK=0,1 --jobs 4 \
+	  --param N/AXI_DATA_W=16/128,32/256 --param W_PACK/W_AFF/W_ZP=0/0/0,1/0/0,1/1/0,1/1/1 --jobs 8 \
 	  --out $(BUILD_DIR)/syn_wfmt xcup
 	$(PYTHON) $(ROOT)/benchmarks/wfmt_eval.py --report-only
 
@@ -231,6 +233,13 @@ bench-llm: ## Small language model through the weight path, integer reference (d
 bench-llm-local:
 	$(PYTHON) -m pip install -q tokenizers huggingface_hub pyarrow
 	$(PYTHON) $(ROOT)/benchmarks/llm_eval.py $(LLM_ARGS)
+
+bench-llm-v2: ## Language model with the decoder-v2 formats (AF4 / AF3), integer reference (cloud worker)
+	$(call cloud_heavy,bench-llm-v2-local)
+bench-llm-v2-local:
+	$(PYTHON) -m pip install -q tokenizers huggingface_hub pyarrow
+	$(PYTHON) $(ROOT)/benchmarks/llm_v2.py $(LLM_ARGS)
+	$(PYTHON) $(ROOT)/benchmarks/llm_v2.py --model SmolLM2-360M --subset $(LLM_ARGS)
 
 bench-llm-grid: ## Language model, weights only with float activations: weight grids compared (cloud worker)
 	$(call cloud_heavy,bench-llm-grid-local)
@@ -274,7 +283,7 @@ latency-local:
 # to the cycle model and inside the latency bound (ADR-0024). WFMT_LATENCY_FMTS, _IMAGES.
 # Formats run one after another; the images of a format are split over LATENCY_SHARDS
 # simulations in parallel (default: one per two cores, at most 16).
-WFMT_LATENCY_FMTS   ?= INT8 INT4 CB4 INT2 INT4-GPTQ CB4-GPTQ INT2-GPTQ
+WFMT_LATENCY_FMTS   ?= INT8 INT4 CB4 INT2 INT4-GPTQ CB4-GPTQ INT2-GPTQ AF4-GPTQ AF3-GPTQ
 WFMT_LATENCY_IMAGES ?= 300
 LATENCY_SHARDS      ?= $(shell n=$$(( $$(nproc) / 2 )); [ $$n -gt 16 ] && n=16; [ $$n -lt 1 ] && n=1; echo $$n)
 latency-wfmt: ## MNIST with packed weights: RTL latency runs on the DDR model (cloud worker)

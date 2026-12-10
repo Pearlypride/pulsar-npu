@@ -72,7 +72,8 @@ def cfg_from_env() -> PulsarConfig:
                         dma_outstanding=simlib.param("DMA_MAX_OUT", 4),
                         rq_lanes=(0 if simlib.param("RQ_LANES", 0) in (0, simlib.param("N", 16))
                                   else simlib.param("RQ_LANES", 0)),
-                        w_pack=bool(simlib.param("W_PACK", 0)))
+                        w_pack=bool(simlib.param("W_PACK", 0)),
+                        w_aff=bool(simlib.param("W_AFF", 0)), w_zp=bool(simlib.param("W_ZP", 0)))
 
 
 class TopTB:
@@ -687,6 +688,13 @@ def rand_codes(r, fmt: int, shape) -> np.ndarray:
     return np.where(r.random(shape) < 0.3, corner, c)
 
 
+def rand_side(r, blocks: int, n: int, groups: int) -> np.ndarray:
+    """Affine side bytes m << 4 | z (decoder v2, ADR-0027); extremes present."""
+    sd = r.integers(0, 256, (blocks * n, groups))
+    sd.reshape(-1)[:4] = [0x00, 0xFF, 0xF0, 0x0F]
+    return sd
+
+
 def rand_table(r, blocks: int) -> np.ndarray:
     """One 16-entry INT8 table per output block; entry 0 is 0 (padding), extremes present."""
     t = r.integers(-128, 128, (blocks, wfmt.CB_ENTRIES))
@@ -706,6 +714,9 @@ async def wfmt_layers(dut):
     await tb.start(1 << 22)
     for fmt in wfmt.Fmt:
         cb = wfmt.is_codebook(fmt)
+        af = wfmt.is_affine(fmt)
+        if af and not tb.cfg.w_aff:
+            continue
         ms = wfmt.max_shift(fmt)
         # GEMM: 3 x 2 tiles with ragged edges, a different shift per tile.
         m, k, p = 2 * n + 5, 3 * n - 1, 2 * n - 3
@@ -713,8 +724,9 @@ async def wfmt_layers(dut):
         lp = gemm_program(tb.cfg, r.integers(-128, 128, (m, k)), rand_codes(r, fmt, (k, p)),
                           r.integers(-9000, 9000, p), r.uniform(1e-4, 8e-4, p), zp_out=2,
                           func="relu", w_fmt=fmt,
-                          w_shift=None if cb else r.integers(0, ms + 1, (pt, kt)),
-                          w_table=rand_table(r, pt) if cb else None)
+                          w_shift=None if cb or af else r.integers(0, ms + 1, (pt, kt)),
+                          w_table=rand_table(r, pt) if cb else None,
+                          w_side=rand_side(r, pt, n, kt) if af else None, w_group=1)
         report(dut, f"gemm {wfmt.Fmt(fmt).name} {m}x{k}x{p}", await tb.run_program(lp))
         # Convolutions: short rows (M < N, the burst limits the tile period) and long ones.
         for spec, th in [(ConvSpec(5, 4, n + 2, n + 1, 3, 3, 1, 1), 1),
@@ -726,8 +738,10 @@ async def wfmt_layers(dut):
                 rand_codes(r, fmt, (spec.kh, spec.kw, spec.c_in, spec.c_out)),
                 r.integers(-30000, 30000, spec.c_out), r.uniform(1e-5, 6e-5, spec.c_out), spec,
                 zp_a=-3, zp_out=4, func="relu", tile_h=th, w_fmt=fmt,
-                w_shift=None if cb else r.integers(0, ms + 1, (cbo, spec.kh, spec.kw, cbi)),
-                w_table=rand_table(r, cbo) if cb else None)
+                w_shift=None if cb or af else r.integers(0, ms + 1, (cbo, spec.kh, spec.kw, cbi)),
+                w_table=rand_table(r, cbo) if cb else None,
+                w_side=rand_side(r, cbo, n, spec.kh * spec.kw * cbi) if af else None,
+                w_group=1 + th % 2)
             report(dut, f"conv {wfmt.Fmt(fmt).name} {spec}", await tb.run_program(lp),
                    lp.meta["macs_issued"])
 
@@ -754,9 +768,13 @@ async def network_wfmt(dut):
     plans = {"mixed": dict(zip(names, MIXED)), "mixed-rev": dict(zip(names, reversed(MIXED)))}
     plans.update({f: uniform_formats(base, f) for f in ("INT4", "INT3", "INT2", "CB4", "CB3",
                                                          "CB2", "TERN")})
+    if tb.cfg.w_aff:            # decoder v2 (ADR-0027): affine formats, two group sizes
+        plans.update({f: uniform_formats(base, f) for f in ("AF4", "AF3")})
+        plans["mixed-aff"] = dict(zip(names, ["AF4", "CB4", "INT8", "AF3", "INT4", "AF4"]))
     for label, fm in plans.items():
         net = apply_formats(base, {k: v for k, v in fm.items() if v != "INT8"}, n,
-                            scale_group="tile" if label != "INT3" else "block")
+                            scale_group="tile" if label != "INT3" else "block",
+                            aff_group=1 if label == "AF4" else 2, zp=tb.cfg.w_zp)
         cm = compile_network(net, tb.cfg, dram_size=1 << 21)
         xq = tb.rng.integers(-128, 128, (net.input.h, net.input.w, net.input.c))
         perf, _, _ = await tb.run_compiled(cm, xq, f"wfmt {label}")
@@ -780,11 +798,12 @@ async def network_wfmt(dut):
             out.append(np.clip(np.rint(x), -128, 127).astype(np.int64))
         return out
     hs = collect_hessians(base, calib(base, 8), workers=1)
-    for label in ("mixed", "INT4", "CB3", "INT2"):
+    for label in ("mixed", "INT4", "CB3", "INT2") + (("AF4", "mixed-aff") if tb.cfg.w_aff else ()):
         fm = {k: v for k, v in plans[label].items() if v != "INT8"}
-        net = apply_formats(base, fm, n, hs, method="gptq")
+        ao = {"aff_group": 1 if label == "AF4" else 2, "zp": tb.cfg.w_zp}
+        net = apply_formats(base, fm, n, hs, method="gptq", **ao)
         assert any(not np.array_equal(a.w, b.w)
-                   for a, b in zip(net.layers, apply_formats(base, fm, n).layers))
+                   for a, b in zip(net.layers, apply_formats(base, fm, n, **ao).layers))
         cm = compile_network(net, tb.cfg, dram_size=1 << 21)
         xq = tb.rng.integers(-128, 128, (net.input.h, net.input.w, net.input.c))
         perf, _, _ = await tb.run_compiled(cm, xq, f"wfmt gptq {label}")
@@ -874,7 +893,7 @@ TOP_CONFIGS = {
     "N4-wp": PulsarConfig(n=4, axi_w=32, wbuf_rows=512, abuf_rows=512, acc_rows=128,
                           pbuf_rows=48, w_pack=True),
     "N8-wp": PulsarConfig(n=8, axi_w=64, wbuf_rows=1024, abuf_rows=1024, acc_rows=256,
-                          pbuf_rows=48, w_pack=True),
+                          pbuf_rows=48, w_pack=True, w_aff=True),     # decoder v2, no zero point
 }
 
 
@@ -882,8 +901,9 @@ TOP_CONFIGS = {
 # another DMA_MAX_OUT).
 EXTRA = {"N16-out1": (PulsarConfig(dma_outstanding=1), ["gemv_bandwidth", "network_random"]),
          # KV260 configuration with the weight decoder (ADR-0024)
-         "N16-wp": (PulsarConfig(w_pack=True), ["gemm_layers", "conv_layers", "network_random",
-                                                "ddr_wcet", "wfmt_layers", "network_wfmt"])}
+         "N16-wp": (PulsarConfig(w_pack=True, w_aff=True, w_zp=True),
+                    ["gemm_layers", "conv_layers", "network_random", "ddr_wcet", "wfmt_layers",
+                     "network_wfmt"])}
 
 
 @pytest.mark.parametrize("name", list(TOP_CONFIGS) + list(EXTRA))
@@ -915,7 +935,7 @@ def test_resnet_gptq_layers():
     W_PACK RTL (make rtl-gptq)."""
     if not os.environ.get("RESNET_GPTQ_SAMPLE"):
         pytest.skip("set RESNET_GPTQ_SAMPLE to run")
-    simlib.run("pulsar_top", "test_top", PulsarConfig(w_pack=True).rtl_params(),
+    simlib.run("pulsar_top", "test_top", PulsarConfig(w_pack=True, w_aff=True, w_zp=True).rtl_params(),
                block="top-resnet-gptq", testcase="resnet_gptq_layers")
 
 
@@ -933,7 +953,9 @@ def test_mnist_latency(shard):
     if n == 0:
         pytest.skip("set MNIST_LATENCY_IMAGES to run")
     wf = os.environ.get("MNIST_LATENCY_FMT", "")      # e.g. INT4: packed weights, W_PACK build
-    simlib.run("pulsar_top", "test_top", PulsarConfig(w_pack=bool(wf)).rtl_params(),
+    v2 = wf.startswith("AF")                          # decoder v2 formats (ADR-0027)
+    simlib.run("pulsar_top", "test_top",
+               PulsarConfig(w_pack=bool(wf), w_aff=v2, w_zp=v2).rtl_params(),
                block=(f"top-latency-wfmt-{wf}" if wf else "top-latency")
                + (f"-s{shard}of{_LAT_SHARDS}" if _LAT_SHARDS > 1 else ""),
                testcase="mnist_latency",

@@ -80,13 +80,18 @@ M = m_x·m_y activation rows. Output pixel (y, x), m = y·m_x + x, reads ABUF ro
 
 **Packed weights** ([ADR-0024](decisions/0024-sub-8-bit-weight-formats.md),
 [weight-formats.md](weight-formats.md)) — only on hardware built with `W_PACK = 1`;
-otherwise `w_fmt` and `w_shift` must be 0.
+otherwise `w_fmt` and `w_shift` must be 0; `w_fmt = 7` only with `W_AFF`.
 - `w_fmt`: 0 INT8, 1 INT4, 2 INT3, 3 INT2, 4 / 5 / 6 codebook with 4 / 3 / 2-bit indices.
 - The tile occupies `ceil(N·b / 8)` WBUF rows from `w_addr` (b = bits per weight), as a
   little-endian bit stream: weight (row k, lane c) at bits `(k·N + c)·b`.
 - Integer formats: weight = `sign_extend(code) << w_shift` (modulo 2⁸).
 - Codebook formats: weight = `table[code]`; the table is 16 INT8 entries in PBUF row
   `p_addr + 3` (entry e at bits `[8e +: 8]`), so the parameter set has 4 rows.
+- `w_fmt = 7`, affine (decoder v2, builds with `W_AFF`, [ADR-0027](decisions/0027-weight-decoder-v2.md)):
+  weight = `(code − z[c]) · m[c]` (modulo 2⁸), `code` unsigned, 4 bits (`w_shift[2] = 0`) or
+  3 bits (`w_shift[2] = 1`). Lane c's byte `m << 4 | z` is byte `w_shift[1:0]` of the lane's
+  32-bit word in PBUF row `p_addr + 3`, loaded like a codebook table. Without `W_ZP`,
+  z = 2^(b−1).
 
 **GEMM** — `CONV` with `a_stride_x = 1`, `m_y = 1` (the decoder forces them): M = `m_x`
 consecutive ABUF rows.

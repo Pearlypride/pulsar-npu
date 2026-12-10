@@ -27,7 +27,9 @@ module pulsar_top #(
     parameter int unsigned DSP_CHAIN = 0,  // > 0: limit DSP cascade chains (ADR-0015)
     parameter bit USE_DSP = 1'b0,  // 1: PE multiply-add forced into DSP slices (Vivado)
     parameter bit ACT_LUT = 1'b1,  // 0: no activation table (FUNC_LUT unsupported, ADR-0015)
-    parameter bit W_PACK = 1'b0  // 1: packed weight formats + weight decoder (ADR-0024)
+    parameter bit W_PACK = 1'b0,  // 1: packed weight formats + weight decoder (ADR-0024)
+    parameter bit W_AFF = 1'b0,  // 1: decoder v2, affine formats with a multiplier (ADR-0027)
+    parameter bit W_ZP = 1'b0  // 1: decoder v2 zero points (needs W_AFF)
 ) (
     input  logic                    clk_i,
     input  logic                    rst_i,
@@ -434,7 +436,9 @@ module pulsar_top #(
       .DSP_CHAIN (DSP_CHAIN),
       .USE_DSP   (USE_DSP),
       .ACT_LUT   (ACT_LUT),
-      .W_PACK    (W_PACK)
+      .W_PACK    (W_PACK),
+      .W_AFF     (W_AFF),
+      .W_ZP      (W_ZP)
   ) u_compute (
       .clk_i,
       .rst_i,
