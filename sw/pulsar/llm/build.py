@@ -118,9 +118,25 @@ def scales(m: Model, cal: Calib, bits: dict, alpha: float = 0.5, res_margin: flo
 
 
 def _quant_linear(wf: np.ndarray, fmt: str, n: int, hess: Hessian | None, method: str,
-                  row_clip: bool = True):
-    """Float [out, in] weights -> (w8 [out, in] int8, scale [out], info) in a wfmt format."""
+                  row_clip: bool = False, aff_group: int = 8, zp: bool = True):
+    """Float [out, in] weights -> (w8 [out, in] int8, scale [out], info) in a wfmt format.
+    Affine formats AF4 / AF3 (decoder v2, ADR-0027): (m, z) per output channel and group of
+    ``aff_group`` tiles of N inputs."""
     co, ci = wf.shape
+    if fmt in ("AF4", "AF3"):
+        from ..wfmt import affine as A
+        b = 4 if fmt == "AF4" else 3
+        grp = (np.arange(ci) // n) // aff_group
+        ng = int(grp.max()) + 1
+        s, m, z = A.params(wf, grp, ng, b, zp)
+        if method == "gptq":
+            codes, w8, s = A.gptq(wf, hess.matrix(False), grp, s, m, z, b)
+        else:
+            codes, _ = A.rtn(wf, grp, s, m, z, b)
+            w8 = A.w8_of(codes, grp, m, z)
+        assert w8.min() >= -128 and w8.max() <= 127
+        return np.asarray(w8).astype(np.int8), np.asarray(s, np.float64), \
+            {"group": aff_group, "zp": zp, "side_bits": 8 / (aff_group * n)}
     if fmt == "INT8" and method != "gptq":
         s = np.maximum(np.abs(wf).max(axis=1), 1e-30) / 127.0
         return np.rint(wf / s[:, None]).astype(np.int8), s, {}
@@ -158,7 +174,7 @@ def _hessian(xs: list) -> Hessian:
 def quantize(m: Model, cal: Calib, windows: list, formats, *, method: str = "gptq",
              sequential: bool = True, bits: dict | None = None, n: int = 16,
              alpha: float = 0.5, untied_embedding: bool = False, per_channel: tuple = ("a", "m"),
-             row_clip: bool = True,
+             row_clip: bool = False, aff_group: int = 8, zp: bool = True,
              log=None) -> I.QModel:
     """The integer model. ``formats``: one format name for every weight ("INT8", "INT4",
     "INT3", "CB4", ...) or a dict name -> format ("head" and "<layer>.<q|k|v|o|gate|up|down>";
@@ -177,7 +193,7 @@ def quantize(m: Model, cal: Calib, windows: list, formats, *, method: str = "gpt
 
     def put(name, wf, hess, s_out, how=None):
         """Quantize float weights wf [out, in] (already times the input scale)."""
-        w8, s, info = _quant_linear(wf, fm(name), n, hess, how or method, row_clip)
+        w8, s, info = _quant_linear(wf, fm(name), n, hess, how or method, row_clip, aff_group, zp)
         L = I.Linear(w8, s, fmt=fm(name), info=info)
         if s_out is not None:
             L.m, L.sh = I.fixed(s / s_out)
@@ -245,7 +261,8 @@ def quantize(m: Model, cal: Calib, windows: list, formats, *, method: str = "gpt
         # Local Hessians: build the INT8-weight model first, then re-quantize every layer on
         # the inputs it has there.
         base = quantize(m, cal, windows, "INT8", method="round", bits=bits, n=n, alpha=alpha,
-                        untied_embedding=untied_embedding, per_channel=per_channel, row_clip=row_clip)
+                        untied_embedding=untied_embedding, per_channel=per_channel, row_clip=row_clip,
+                        aff_group=aff_group, zp=zp)
         xs = [base.embed(t) for t in windows]
         for i in range(cfg.layers):
             xs = block(base, i, xs)

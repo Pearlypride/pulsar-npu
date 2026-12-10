@@ -231,10 +231,12 @@ class QModel:
                 L.wt64() if wide.get(kind, b["n"] > 8) else L.wt32()
 
     def weight_bits(self) -> float:
-        """Average stored bits per weight of the linear layers and the table."""
+        """Average stored bits per weight of the linear layers and the table (affine
+        formats: codes plus their side bytes)."""
         from ..wfmt.formats import Fmt, bits_of
         tot = sum(L.w8.size for L in self.lin.values())
-        return sum(L.w8.size * bits_of(Fmt[L.fmt]) for L in self.lin.values()) / tot
+        return sum(L.w8.size * (bits_of(Fmt[L.fmt]) + L.info.get("side_bits", 0.0))
+                   for L in self.lin.values()) / tot
 
 
 def silu_lut(s_in: float, s_out: float, bits_in: int, bits_out: int):

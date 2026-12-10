@@ -75,6 +75,7 @@ def _calib_job(i):
 
 def _build_job(key):
     kw = dict(_G["configs"][key])
+    kw.setdefault("row_clip", _G.get("row_clip_default", True))   # stage-11 rows: the stage-9 quantizer
     t0 = time.time()
     cal, cal_w = _G["cals"][kw.pop("calib", None)]
     q = B.quantize(_G["m"], cal, cal_w, **kw)

@@ -57,9 +57,10 @@ from pulsar.wfmt.select import (Calibration, apply_formats, bias_correct,  # noq
 MODELS = ROOT / "benchmarks" / "models"
 DATA = ROOT / "benchmarks" / "data" / "mnist"
 OUT = ROOT / "benchmarks" / "results"
-FORMATS = ["INT4", "INT3", "INT2", "CB4", "CB3", "CB2", "TERN"]
+FORMATS = ["INT4", "INT3", "INT2", "CB4", "CB3", "CB2", "TERN", "AF4", "AF3"]
+CLIP_FORMATS = ("INT4", "INT3", "INT2")     # stage 12: row scale clipped or not, chosen on held-out
 GPTQ = " + GPTQ"                           # row suffix: codes chosen by GPTQ (ADR-0025)
-CFG = PulsarConfig(w_pack=True)            # KV260 configuration with the weight decoder
+CFG = PulsarConfig(w_pack=True, w_aff=True, w_zp=True)   # KV260 configuration, decoder v2
 CFG_RAW = PulsarConfig()                   # the stage-8 hardware (no decoder)
 _G: dict = {}
 
@@ -113,15 +114,20 @@ def _variants(net, n: int, cal_xs, cal_labels, held_xs, held_labels, auto: dict,
     for how, sfx, opts in (("rounding", "", {}),
                            ("GPTQ", GPTQ, {"hessians": hess, "method": "gptq"})):
         memo = quantize_all(net, n, FORMATS, workers=workers, **opts)   # every layer / format
-        per, scores = {}, {}          # bias correction: one choice per format, held-out set
+        per, scores, clip = {}, {}, {}   # bias correction (and row scale): per format, held-out
         for f in FORMATS:
-            raw = apply_formats(net, uniform_formats(net, f), n, memo=memo, **opts)
-            cand = {m: _with_bc(raw, cal, m) for m in MODES}
-            sc = {m: held.score(cand[m]) for m in MODES}
-            scores[f] = {m: sc[m].accuracy if held_labels is not None else -sc[m].nmse
-                         for m in MODES}
-            per[f] = max(MODES, key=lambda m: (scores[f][m], -MODES.index(m)))
-            nets[f + sfx] = cand[per[f]]
+            raws = {"clip": apply_formats(net, uniform_formats(net, f), n, memo=memo, **opts)}
+            if f in CLIP_FORMATS:
+                raws["noclip"] = apply_formats(net, uniform_formats(net, f), n, row_clip=False, **opts)
+            cand = {(c, m): _with_bc(r, cal, m) for c, r in raws.items() for m in MODES}
+            sc = {k: held.score(v) for k, v in cand.items()}
+            sv = {k: sc[k].accuracy if held_labels is not None else -sc[k].nmse for k in cand}
+            order = list(cand)
+            best = max(order, key=lambda k: (sv[k], -order.index(k)))
+            clip[f], per[f] = best
+            scores[f] = {m: sv[(best[0], m)] for m in MODES}
+            scores[f]["row_scale"] = {c: max(sv[(c, m)] for m in MODES) for c in raws}
+            nets[f + sfx] = cand[best]
         mode, hs = per["INT4"], scores["INT4"]         # the automatic mixes: the INT4 choice
         table = None
         for label, kw in auto.items():
@@ -131,6 +137,7 @@ def _variants(net, n: int, cal_xs, cal_labels, held_xs, held_labels, auto: dict,
             table = sel.table
             nets[label + sfx], sels[label + sfx] = qn, sel
         choice[how] = {"chosen": mode, "per_format": per, "per_format_scores": scores,
+                       "row_scale_per_format": clip,
                        "held_out_images": len(held_xs),
                        "metric": "accuracy" if held_labels is not None else "minus output NMSE",
                        "scores": hs}
@@ -263,9 +270,10 @@ def _synth() -> list:
         for r in rep["results"]:
             p, res = r["params"], r["classes"]
             rows.append({"N": int(p.get("N", 0)), "W_PACK": int(p.get("W_PACK", 0)),
+                         "W_AFF": int(p.get("W_AFF", 0)), "W_ZP": int(p.get("W_ZP", 0)),
                          "target": r.get("target"), "LUT": res.get("LUT"), "FF": res.get("FF"),
                          "DSP": res.get("DSP"), "BRAM": res.get("BRAM")})
-        rows.sort(key=lambda r: (r["N"], r["W_PACK"]))
+        rows.sort(key=lambda r: (r["N"], r["W_PACK"], r.get("W_AFF", 0), r.get("W_ZP", 0)))
         dst.write_text(json.dumps(rows, indent=2) + "\n")
     return json.loads(dst.read_text()) if dst.exists() else []
 
@@ -315,14 +323,19 @@ def _table(res: dict, mnist: bool) -> list:
     b8 = res["rows"][0]["weight_bytes"]
     c8 = res["rows"][0]["cycles"]
     acc_col = "accuracy" in res["rows"][0]
+    woof = "accuracy_imagewoof" in res["rows"][0]
     nmse_col = res["rows"][0].get("nmse") is not None
-    head = "| weights | " + ("top-1 accuracy | " if acc_col else "") + "top-1 = INT8 | " + \
+    head = "| weights | " + ("top-1 accuracy | " if acc_col else "") + \
+        ("top-1 Imagewoof | " if woof else "") + "top-1 = INT8 | " + \
         ("output NMSE | " if nmse_col else "") + "weight bytes | of INT8 | cycles | vs INT8 |" + \
         (" bound, cycles |" if mnist else "")
-    lines = [head, "|---|" + ("---:|" if acc_col else "") + "---:|" + ("---:|" if nmse_col else "")
+    lines = [head, "|---|" + ("---:|" if acc_col else "") + ("---:|" if woof else "") + "---:|"
+             + ("---:|" if nmse_col else "")
              + "---:|---:|---:|---:|" + ("---:|" if mnist else "")]
     for r in res["rows"]:
         acc = f"{100 * r['accuracy']:.2f} % | " if acc_col else ""
+        if woof:
+            acc += f"{100 * r['accuracy_imagewoof']:.2f} % | "
         nm = f"{r['nmse']:.2e} | " if nmse_col else ""
         bnd = f" {r['bound_cycles']:,} |" if mnist else ""
         lines.append(f"| {r['format']} | {acc}{100 * r['agree_int8']:.2f} % | {nm}"
@@ -392,14 +405,22 @@ def _above_int8() -> list:
 
 def _imagenette(res: dict) -> list:
     chosen, held = res["bias_correction_chosen"], res["held_out_accuracy"]
+    rsc = res.get("row_scale_chosen") or {}
     modes = ("none", "local", "sequential")
-    bc = ["| weights | method | none | local | sequential | chosen |", "|---|---|---:|---:|---:|---|"]
+    bc = ["| weights | method | row scale | none | local | sequential | chosen |",
+          "|---|---|---|---:|---:|---:|---|"]
     auto = res.get("bias_correction_auto") or chosen
     for how, per in chosen.items():
         for fmt, m in (per.items() if isinstance(per, dict) else ()):   # else: an older file
-            bc.append(f"| {fmt} | {how} | "
-                      + " | ".join(f"{100 * held[f'{fmt} {how} {x}']:.2f} %" for x in modes)
-                      + f" | **{m}** |")
+            for c in ("clip", "noclip"):
+                key = (lambda x: f"{fmt} {how} {x}") if c == "clip" else (lambda x: f"{fmt} {how} noclip {x}")
+                if key(modes[0]) not in held:
+                    continue
+                ch = c == (rsc.get(how, {}).get(fmt, "clip"))
+                bc.append(f"| {fmt} | {how} | {'clipped' if c == 'clip' else 'not clipped'}"
+                          f"{' (chosen)' if ch else ''} | "
+                          + " | ".join(f"{100 * held[key(x)]:.2f} %" for x in modes)
+                          + (f" | **{m}** |" if ch else " | |"))
     L = ["## ResNet-18 on Imagenette (real images, measured top-1)", "",
          f"Dataset: **Imagenette**, a freely available 10-class subset of ImageNet. Top-1 is "
          f"measured on its whole validation split, **{res['test_images']:,} images**, over all "
@@ -493,13 +514,17 @@ def report(data: dict) -> str:
                   f"{'training' if mnist else 'synthetic'} images that are in neither the "
                   f"calibration nor the test set ({bc0['metric']}; ties go to the simpler "
                   "variant). The automatic mixes use the choice made with INT4.", "",
-                  "| weights | method | none | local | sequential | chosen |",
-                  "|---|---|---:|---:|---:|---|"]
+                  "Stage 12: for INT4 / INT3 / INT2 the row scale is chosen the same way, clipped "
+                  "(the stage-9 search) or not clipped (\"row scale\" column: best score of each).", "",
+                  "| weights | method | none | local | sequential | chosen | row scale |",
+                  "|---|---|---:|---:|---:|---|---|"]
             for how, bc in bcs.items():
+                rs = bc.get("row_scale_per_format") or {}
                 for f, m in (bc.get("per_format") or {"INT4": bc["chosen"]}).items():
                     sc = (bc.get("per_format_scores") or {"INT4": bc["scores"]})[f]
+                    rcol = ", ".join(f"{c} {v:.4g}" for c, v in (sc.get("row_scale") or {}).items())
                     L.append(f"| {f} | {how} | " + " | ".join(f"{sc[x]:.4g}" for x in MODES)
-                             + f" | **{m}** |")
+                             + f" | **{m}** | {('**' + rs[f] + '** (' + rcol + ')') if f in rs and rcol else ''} |")
             L.append("")
         L += ["Rows marked **+ GPTQ** have the same format, scale groups, bytes and cycles as "
               "the row above them; only the weight codes differ (chosen by GPTQ on the "
@@ -562,17 +587,28 @@ def report(data: dict) -> str:
         L += ["## Logic cost of the decoder (Yosys estimate)", "",
               "`pulsar_top`, Yosys `synth_xilinx -family xcup`: technology-mapping "
               "**estimates**, no placement, routing or timing. Vivado numbers will differ.", "",
+              "Decoder v1: shift / codebook (ADR-0024). v2 adds the affine formats: a 4-bit "
+              "multiplier per lane (`W_AFF`), and a zero point per lane (`W_ZP`, ADR-0027). "
+              "Differences are against the build without a decoder and against v1.", "",
               "| N | decoder | LUT | FF | DSP | BRAM |", "|---:|---|---:|---:|---:|---:|"]
-        base = {}
+        base, v1 = {}, {}
         for r in syn:
+            name = ("no" if not r["W_PACK"] else "v1" if not r.get("W_AFF") else
+                    "v2, multiplier" if not r.get("W_ZP") else "v2, multiplier + zero point")
             if not r["W_PACK"]:
                 base[r["N"]] = r
+            elif not r.get("W_AFF"):
+                v1[r["N"]] = r
             d = ""
             if r["W_PACK"] and r["N"] in base and base[r["N"]]["LUT"]:
                 b = base[r["N"]]
                 d = f" (+{r['LUT'] - b['LUT']:,} LUT, +{100 * (r['LUT'] / b['LUT'] - 1):.1f} %; " \
-                    f"+{r['FF'] - b['FF']:,} FF)"
-            L.append(f"| {r['N']} | {'yes' if r['W_PACK'] else 'no'}{d} | {r['LUT']:,} | "
+                    f"+{r['FF'] - b['FF']:,} FF"
+                if r.get("W_AFF") and r["N"] in v1:
+                    d += f"; against v1 +{r['LUT'] - v1[r['N']]['LUT']:,} LUT, " \
+                         f"+{r['FF'] - v1[r['N']]['FF']:,} FF"
+                d += ")"
+            L.append(f"| {r['N']} | {name}{d} | {r['LUT']:,} | "
                      f"{r['FF']:,} | {r['DSP']} | {r['BRAM']} |")
         L.append("")
     return "\n".join(L)

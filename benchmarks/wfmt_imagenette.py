@@ -14,6 +14,11 @@ Dataset: Imagenette (benchmarks/imagenette.py), a 10-class subset of ImageNet.
     nothing but the final numbers.
   * GPTQ (stage 10, ADR-0025) takes its Hessians on a fourth part of the *training*
     split.
+  * Stage 12: the integer formats are built with the row scale clipped (the stage-9
+    search) and without clipping, and the choice between the two is made per method and
+    format on the same held-out training images as the bias correction. The decoder-v2
+    formats AF4 / AF3 (ADR-0027; (m, z) per channel and group of tiles) are added. Every
+    row is also measured on Imagewoof (ten other ImageNet classes, never calibrated on).
 Rows: fp32 and INT8 as the baseline, then every format with rounding (stage 9) and with
 GPTQ, and the automatic choices with both. PULSAR numbers are the program semantics (the NumPy network
 reference the golden machine and the RTL are verified against); fp32 and the ONNX
@@ -59,10 +64,12 @@ OUT = ROOT / "benchmarks" / "results"
 PRE = MODELS / "resnet18_pre.onnx"
 FP32 = MODELS / "resnet18_fp32.onnx"
 INT8 = Path(os.environ.get("PULSAR_IMAGENETTE_MODEL", MODELS / "resnet18_imagenette_int8.onnx"))
-CFG = PulsarConfig(w_pack=True)
+CFG = PulsarConfig(w_pack=True, w_aff=True, w_zp=True)      # decoder v2 (ADR-0027)
 GPTQ = " + GPTQ"                                  # row suffix: codes chosen by GPTQ
 SAMPLE = ROOT / "build" / "wfmt_gptq_sample.pkl"  # layers for the RTL check (make rtl-gptq)
 MODES = ("none", "local", "sequential")           # simplest first: ties go to the simpler
+CLIPS = ("clip", "noclip")                        # row scale: stage-9 clipping first (ties)
+AFF = {"AF4": ("AF4", 8), "AF3": ("AF3", 8), "AF4 G1": ("AF4", 1)}   # label -> (format, group)
 _G: dict = {}
 
 
@@ -96,6 +103,10 @@ def _ort_chunk(args):
     sess = ort.InferenceSession(str(model), so, providers=["CPUExecutionProvider"])
     return [int(sess.run(None, {"x": imagenette.load(f)[None]})[0].argmax())
             for f, _ in _G["val"][lo:hi]]
+
+
+def _woof_chunk(args):
+    return _eval_chunk(args, "woof")
 
 
 def _eval_chunk(args, files="val"):
@@ -137,12 +148,24 @@ def _map_chunks(fn, keys, n, workers, chunk=25):
     return {k: np.array(v) for k, v in out.items()}
 
 
+def variants(fmt: str) -> list:
+    """(row-scale mode, bias mode) pairs of a format: both row-scale modes for the integer
+    formats, the codebook and affine quantizers have no clipping search."""
+    clips = CLIPS if fmt in ("INT4", "INT3", "INT2") else ("clip",)
+    return [(c, m) for c in clips for m in MODES]
+
+
 def _build(args):
-    """One uniform format with one method, in every bias-correction variant."""
+    """One uniform format with one method, in every row-scale and bias-correction variant."""
     fmt, how = args
     opts = {"hessians": _G["hess"], "method": "gptq"} if how == "GPTQ" else {}
-    raw = apply_formats(_G["net"], uniform_formats(_G["net"], fmt), CFG.n, **opts)
-    return [_with_bc(raw, _G["cal"], m) for m in MODES]
+    real, group = AFF.get(fmt, (fmt, 8))
+    out = []
+    for clip in dict.fromkeys(c for c, _ in variants(fmt)):
+        raw = apply_formats(_G["net"], uniform_formats(_G["net"], real), CFG.n, aff_group=group,
+                            row_clip=clip == "clip", **opts)
+        out += [_with_bc(raw, _G["cal"], m) for m in MODES]
+    return out
 
 
 def _rtl_sample(net, nets: dict, xq) -> None:
@@ -154,7 +177,8 @@ def _rtl_sample(net, nets: dict, xq) -> None:
     val = {net.input.name: np.asarray(xq, np.int64),
            **{L.y.name: o for L, o in zip(net.layers, outs)}}
     wanted = [("layer1.0/conv1", "INT4"), ("layer2.0/downsample", "CB4"),
-              ("layer3.1/conv2", "INT3"), ("layer4.0/conv1", "INT4"), ("/fc/", "INT2")]
+              ("layer3.1/conv2", "INT3"), ("layer4.0/conv1", "INT4"), ("/fc/", "INT2"),
+              ("layer2.1/conv1", "AF4"), ("layer3.0/conv1", "AF3")]          # decoder v2
     sample = []
     for part, fmt in wanted:
         if fmt + GPTQ not in nets:
@@ -215,23 +239,28 @@ def main() -> None:
     # Bias-correction variant per method and format: chosen on held-out TRAINING images.
     # (Sequential correction helps some formats and collapses others, so one choice made
     # with INT4 does not carry over to INT3.) The automatic mixes use the INT4 choice.
-    formats = ("INT4", "INT3") if a.quick else ("INT4", "INT3", "INT2", "CB4", "CB3", "CB2")
+    formats = ("INT4", "INT3", "AF4") if a.quick else ("INT4", "INT3", "INT2", "CB4", "CB3", "CB2",
+                                                         "AF4", "AF3", "AF4 G1")
     jobs = [(f, h) for f in formats for h in hows]
     tb = time.time()
     with _pool(min(a.jobs, len(jobs))) as pool:
         built = list(pool.map(_build, jobs))
-    cand = {f"{f} {h} {m}": b[i] for (f, h), b in zip(jobs, built) for i, m in enumerate(MODES)}
+    vname = lambda f, h, c, m: f"{f} {h} {m}" if c == "clip" else f"{f} {h} {c} {m}"   # noqa: E731
+    cand = {vname(f, h, c, m): b[i] for (f, h), b in zip(jobs, built)
+            for i, (c, m) in enumerate(variants(f))}
     print(f"uniform variants built in {time.time() - tb:.0f} s", flush=True)
     _G["nets"] = {**cand, "INT8": net}
     hp = _map_chunks(_held_chunk, list(_G["nets"]), len(held), a.jobs, chunk=5)
     hlab = np.array([lab for _, lab in held])
     held_acc = {k: float((v == hlab).mean()) for k, v in hp.items()}
-    chosen = {h: {f: max(MODES, key=lambda m: (held_acc[f"{f} {h} {m}"], -MODES.index(m)))
-                  for f in formats} for h in hows}
+    pick = {h: {f: max(variants(f), key=lambda v: (held_acc[vname(f, h, *v)], -variants(f).index(v)))
+                for f in formats} for h in hows}
+    chosen = {h: {f: pick[h][f][1] for f in formats} for h in hows}
+    clip_chosen = {h: {f: pick[h][f][0] for f in formats} for h in hows}
     mode = {h: chosen[h]["INT4"] for h in hows}
-    print(f"held-out train top-1 {held_acc} -> bias correction: {chosen} "
+    print(f"held-out train top-1 {held_acc} -> row scale: {clip_chosen}, bias correction: {chosen} "
           f"({time.time() - t0:.0f} s)", flush=True)
-    nets = {"INT8": net, **{f + sfx[h]: cand[f"{f} {h} {chosen[h][f]}"]
+    nets = {"INT8": net, **{f + sfx[h]: cand[vname(f, h, *pick[h][f])]
                             for f in formats for h in hows}}
     del cand
     autos = {"AUTO (accuracy loss <= 1.0 pp)": {"max_drop": 0.01},
@@ -260,6 +289,17 @@ def main() -> None:
     _rtl_sample(net, nets, xq0)
     pred = _map_chunks(_eval_chunk, list(nets), len(val), a.jobs, chunk=5)
     print(f"top-1 done at {time.time() - t0:.0f} s", flush=True)
+    from gptq_above_int8 import woof_val                 # Imagewoof: classes never calibrated on
+    woof = woof_val()
+    if a.quick:
+        woof = woof[::80]
+    _G["woof"] = woof
+    wlab = np.array([lab for _, lab in woof])
+    wpred = _map_chunks(_woof_chunk, list(nets), len(woof), a.jobs, chunk=5)
+    _G["val"] = woof
+    wort = _map_chunks(_ort_chunk, [FP32, INT8], len(woof), a.jobs)
+    _G["val"] = val
+    print(f"Imagewoof top-1 done at {time.time() - t0:.0f} s", flush=True)
     with _pool(min(a.jobs, len(nets))) as pool:
         cyc = dict(zip(nets, pool.map(_cycles, list(nets))))
     rows = []
@@ -270,7 +310,10 @@ def main() -> None:
                mode["GPTQ" if how == "gptq" else "rounding"] if key in sels else
                chosen["GPTQ" if how == "gptq" else "rounding"][key.replace(GPTQ, "")],
                "uniform": None if key in sels else key.replace(GPTQ, ""),
+               "row_scale": None if key in ("INT8",) or key in sels else
+               clip_chosen["GPTQ" if how == "gptq" else "rounding"][key.replace(GPTQ, "")],
                "accuracy": float((pred[key] == labels).mean()),
+               "accuracy_imagewoof": float((wpred[key] == wlab).mean()),
                "agree_int8": float((pred[key] == pred["INT8"]).mean()), "nmse": None,
                "weight_bytes": total_weight_bytes(qn, n), "cycles": cyc[key],
                "layers": sels[key].formats if key in sels else None}
@@ -289,6 +332,9 @@ def main() -> None:
            "calibration": "Imagenette training images", "quick": a.quick,
            "held_out_images": len(held), "held_out_accuracy": held_acc,
            "bias_correction_chosen": chosen, "bias_correction_auto": mode, "hessian_images": len(hess_files),
+           "row_scale_chosen": clip_chosen, "imagewoof_images": len(woof),
+           "fp32_accuracy_imagewoof": float((wort[FP32] == wlab).mean()),
+           "ort_int8_accuracy_imagewoof": float((wort[INT8] == wlab).mean()),
            "hessian_seconds": t_hess, "jobs": a.jobs, "seconds": time.time() - t0,
            "fp32_accuracy": float((ort[FP32] == labels).mean()),
            "ort_int8_accuracy": float((ort[INT8] == labels).mean()),
@@ -298,7 +344,7 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / ("wfmt_imagenette_quick.json" if a.quick else "wfmt_imagenette.json")).write_text(json.dumps(res, indent=2) + "\n")
     for r in rows:
-        print(f"{r['format']:45s} top-1 {100 * r['accuracy']:6.2f} %  "
+        print(f"{r['format']:45s} top-1 {100 * r['accuracy']:6.2f} %  Imagewoof {100 * r['accuracy_imagewoof']:6.2f} %  "
               f"bytes {100 * r['weight_bytes'] / b8:5.1f} %  cycles {r['cycles']:,}")
     print(f"fp32 {100 * res['fp32_accuracy']:.2f} %, ORT INT8 {100 * res['ort_int8_accuracy']:.2f} %; "
           f"done in {time.time() - t0:.0f} s")

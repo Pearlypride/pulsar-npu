@@ -137,6 +137,23 @@ def test_row_scale_without_clipping(setup):
     q = B.quantize(m, cal, wins, "INT4", method="round", row_clip=False)
     w8 = q.lin["0.gate"].w8.astype(np.int64)
     assert (np.abs(w8).max(axis=1) >= 7 * 16).all()               # code +-7 or -8 at the largest shift
-    c = B.quantize(m, cal, wins, "INT4", method="round")
+    c = B.quantize(m, cal, wins, "INT4", method="round", row_clip=True)   # the stage-9 quantizer
     assert not np.array_equal(c.lin["0.gate"].w8, q.lin["0.gate"].w8)
+    d = B.quantize(m, cal, wins, "INT4", method="round")                  # LLM default since stage 12
+    assert np.array_equal(d.lin["0.gate"].w8, q.lin["0.gate"].w8)
     assert np.isfinite(B.quantize(m, cal, wins, "INT4", method="gptq", row_clip=False).logits(wins[0])).all()
+
+
+@pytest.mark.parametrize("group,zp", [(1, True), (2, False)])
+def test_affine_formats_on_the_integer_reference(setup, group, zp):
+    """Decoder-v2 formats in the LLM path (stage 12): w8 = (code - z) * m inside INT8, the
+    side bytes counted in the bits per weight, GPTQ better than rounding."""
+    m, cal, wins = setup
+    q = B.quantize(m, cal, wins, "AF4", method="gptq", aff_group=group, zp=zp)
+    assert q.weight_bits() == pytest.approx(4 + 8 / (group * 16))
+    assert all(L.w8.dtype == np.int8 for L in q.lin.values())
+    r = B.quantize(m, cal, wins, "AF4", method="round", aff_group=group, zp=zp)
+    err = lambda qq: float(np.mean([((qq.logits(w) - M.forward(m, w)) ** 2).mean() for w in wins]))  # noqa: E731
+    assert err(q) < err(r)
+    q3 = B.quantize(m, cal, wins, "AF3", method="gptq", aff_group=group, zp=zp)
+    assert err(q) < err(q3)
