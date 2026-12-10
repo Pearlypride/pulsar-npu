@@ -193,3 +193,30 @@ def test_collector_wfmt(tmp_path):
     assert m["rows"][1]["layers"] == [["a", "INT4", 4], ["b", "INT4", 4]] and not m["rows"][1]["auto"]
     assert m["rows"][2]["layers"] == [["a", "CB3", 3], ["b", "TERN", 2]] and m["rows"][2]["auto"]
     assert m["no_decoder"]["cycles"] == 9
+
+
+def test_collector_llm(tmp_path):
+    """Language-model section (stage 11): rows, sensitivities by layer kind, estimates."""
+    import json
+    assert Collector(tmp_path).llm() == {}
+    res = tmp_path / "benchmarks" / "results"
+    res.mkdir(parents=True)
+    bits = {"g": 16, "u": 16, "sg": 16, "m": 16}
+    row = lambda n, p, **kw: {"name": n, "test_ppl": p, "arc_easy": 0.5, **kw}  # noqa: E731
+    (res / "llm_SmolLM2-135M.json").write_text(json.dumps({
+        "model": "SmolLM2-135M", "hf_repo": "x/y", "weights": 10, "quick": False, "window": 512,
+        "test_tokens_scored": 99, "calibration_windows": 2, "held_out_windows": 1, "arc_questions": 4,
+        "arc_std_error_pp": 1.0, "held_ppl_fp": 16.0, "ablation_held_ppl": {"A8": 20.0},
+        "diagnostic_held_ppl": {"W4 GPTQ, table INT8": 18.0},
+        "rows": [row("FP", 20.0), row("W4 GPTQ", 30.0, weight_bits=4.0, act_bits=bits),
+                 row("W8, all A8", 24.0, weight_bits=8.0, act_bits={k: 8 for k in bits})],
+        "sensitivity": {"0.q": {"weights": 4, "INT4": 0.1, "INT3": 0.2}, "1.q": {"weights": 4, "INT4": 0.1, "INT3": 0.3},
+                        "head": {"weights": 8, "INT4": 0.5, "INT3": 1.0}},
+        "auto_formats": {"0.q": "INT3", "1.q": "INT4", "head": "INT8"}}))
+    (res / "llm_capacity.json").write_text(json.dumps({"bits": {"on_chip_total": 8}, "fpgas": {"1": {}}, "models": {}}))
+    m = Collector(tmp_path).llm()
+    assert m["fp"]["ppl"] == 20.0 and [r["name"] for r in m["rows"]] == ["W4 GPTQ", "W8, all A8"]
+    assert m["rows"][0]["ratio"] == 1.5 and m["rows"][0]["mlp16"] and not m["rows"][1]["mlp16"]
+    assert ["q", 8, 0.2, 0.5] in m["sens"] and ["table", 8, 0.5, 1.0] in m["sens"]
+    assert m["auto"] == {"INT8": 0.5, "INT4": 0.25, "INT3": 0.25}
+    assert m["capacity"]["bits"]["on_chip_total"] == 8 and "cycles" not in m

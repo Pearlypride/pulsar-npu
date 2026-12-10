@@ -189,3 +189,17 @@ The Lab tab has a **Weight formats** section fed by `benchmarks/results/wfmt.jso
 
 Every number carries its kind in the card's note: measured in simulation, predicted by
 the model, or a Yosys estimate.
+
+## Language model (stage 11)
+
+The **Language model** section is fed by `benchmarks/results/llm_SmolLM2-*.json`,
+`llm_capacity.json` and `llm_cycles_*.json` ([llm.md](llm.md)). The card header carries
+"software only, no hardware": the rows are the integer reference, not RTL.
+- the main table: weights, activation formats, bits per weight, perplexity on the
+  WikiText-2 test split, the ratio to the float model, ARC-Easy;
+- which activations need more than 8 bits, and where the 4-bit weights break: perplexity
+  on held-out training text (the note says these variants were not measured on the test
+  split);
+- sensitivity by layer kind;
+- two cards marked **estimate**: how many F2 FPGAs a model needs for "everything in SRAM",
+  and the cycles per token of the linear layers from the cycle model.

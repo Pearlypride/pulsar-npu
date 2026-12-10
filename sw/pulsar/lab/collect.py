@@ -592,6 +592,59 @@ class Collector:
                            "no_decoder": res.get("int8_no_decoder", {})})
         return {"quick": bool(d.get("quick")), "models": models, "synth": d.get("synth") or []}
 
+    # -------------------------------------------------------------- language model (stage 11)
+    def llm(self) -> dict:
+        """benchmarks/results/llm_*.json (llm_eval.py, llm_capacity.py, llm_cycles.py; ADR-0026)
+        for the Lab: perplexity / ARC-Easy rows, number-format ablations, layer
+        sensitivities, the on-chip memory estimate and the cycle estimate."""
+        res = self.root / "benchmarks" / "results"
+        p = next(iter(sorted(res.glob("llm_SmolLM2-*M.json"))), None) if res.is_dir() else None
+        if p is None:
+            return {}
+        return self._cached("llm", p.stat().st_mtime, lambda: self._llm(p))
+
+    def _llm(self, p: Path) -> dict:
+        def load(f):
+            try:
+                return json.loads(_read(f)) if f.exists() else None
+            except ValueError:
+                return None
+        d = load(p)
+        if not d:
+            return {}
+        fp = next(r for r in d["rows"] if r["name"] == "FP")
+        rows = [{"name": r["name"], "bits": r["weight_bits"], "ppl": r["test_ppl"],
+                 "ratio": r["test_ppl"] / fp["test_ppl"], "arc": r["arc_easy"],
+                 "mlp16": max(r["act_bits"][k] for k in ("g", "u", "sg", "m")) > 8}
+                for r in d["rows"] if r["name"] != "FP"]
+        kinds: dict = {}
+        for n, v in (d.get("sensitivity") or {}).items():
+            k = kinds.setdefault("table" if n == "head" else n.split(".")[1], [0, 0.0, 0.0])
+            k[0] += v["weights"]
+            k[1] += v["INT4"]
+            k[2] += v["INT3"]
+        auto = d.get("auto_formats") or {}
+        sizes = {n: v["weights"] for n, v in (d.get("sensitivity") or {}).items()}
+        tot = sum(sizes.values()) or 1
+        cap, cyc = load(p.with_name("llm_capacity.json")), load(p.with_name(f"llm_cycles_{d['model']}.json"))
+        out = {"quick": bool(d.get("quick")), "model": d["model"], "repo": d["hf_repo"],
+               "weights": d["weights"], "window": d["window"], "test_tokens": d["test_tokens_scored"],
+               "calibration_windows": d["calibration_windows"], "held_windows": d["held_out_windows"],
+               "arc_questions": d["arc_questions"], "arc_se": d["arc_std_error_pp"],
+               "fp": {"ppl": fp["test_ppl"], "arc": fp["arc_easy"]}, "rows": rows,
+               "held_fp": d["held_ppl_fp"], "ablation": list(d["ablation_held_ppl"].items()),
+               "diag": list((d.get("diagnostic_held_ppl") or {}).items()),
+               "sens": [[k, *v] for k, v in kinds.items()],
+               "auto": {f: sum(sizes.get(n, 0) for n, x in auto.items() if x == f) / tot
+                        for f in ("INT8", "INT4", "INT3")} if auto else None}
+        if cap:
+            out["capacity"] = {"bits": cap["bits"], "fpgas": cap["fpgas"], "models": cap["models"]}
+        if cyc:
+            out["cycles"] = {"clock_mhz": cyc["clock_mhz"], "n": cyc["n"], "rows": [
+                [m, f, v["cycles_per_token"], v["tokens_per_second_one_array"]]
+                for m, per in cyc["memories"].items() for f, v in per.items()]}
+        return out
+
     def snapshot(self) -> dict:
         self.jobs_cache = self.jobs()
         return {"time": time.time(), "root": str(self.root), "machine": self.machine(),
@@ -600,4 +653,4 @@ class Collector:
                 "ci": self.ci(), "metrics": self.metrics(), "actions": self.actions(),
                 "timeline": self.timeline(), "evolution": self.evolution(), "openlane": self.openlane(),
                 "cloud": self.cloud(), "live": self.live(), "showcase": self.showcase(),
-                "wfmt": self.wfmt()}
+                "wfmt": self.wfmt(), "llm": self.llm()}

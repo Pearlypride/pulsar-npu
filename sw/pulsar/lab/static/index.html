@@ -351,6 +351,11 @@ body.present.pm-bench #b-scope { height: calc(100% - 30px) !important; }
     <div id="wfmt"></div>
   </section>
 
+  <section>
+    <h2><span data-i18n="lab.llm.title">Языковая модель</span> <span class="ii" tabindex="0" data-i18n-tip="lab.llm.tip" data-tip="Маленькая открытая языковая модель, пропущенная через путь весов PULSAR в софте. Железа под трансформер нет: это целочисленный эталон на Python.">i</span></h2>
+    <div id="llm"></div>
+  </section>
+
   <section class="two">
     <div><h2 data-i18n="lab.feed.title">Разработка в реальном времени</h2><div class="card feed" id="feed"></div></div>
     <div><h2 data-i18n="lab.timeline.title">Коммиты и решения (ADR)</h2><div class="card"><div class="tl" id="timeline"></div></div></div>
@@ -812,6 +817,40 @@ function renderWfmt() {
       <div class="sub" style="margin-top:8px">${t("lab.wfmt.synth_note")}</div></div>` : ""}</div>`;
 }
 
+function llmName(s) {
+  const pairs = t("lab.llm.terms");
+  if (pairs && pairs !== "lab.llm.terms") for (const p of pairs.split("|")) { const [a, b] = p.split("="); s = s.split(a).join(b); }
+  return s;
+}
+function renderLlm() {
+  const M = S.llm || {}, el = $("llm");
+  if (!el) return;
+  if (!(M.rows || []).length) { el.innerHTML = `<div class="card"><div class="sub">${t("lab.llm.none")}</div></div>`; return; }
+  const est = chip("warn", "≈", t("lab.llm.estimate")), mb = (b) => fmt(b / 8e6, 1) + " " + t("lab.llm.mb");
+  const tbl = (rows) => `<table><tr><th>${t("lab.llm.col_cfg")}</th><th class="num">${t("lab.llm.col_held")}</th><th class="num">${t("lab.llm.col_ratio")}</th></tr>${
+    rows.map(([k, v]) => `<tr><td>${esc(llmName(k))}</td><td class="num">${fmt(v, 2)}</td><td class="num">${fmt(v / M.held_fp, 2)}×</td></tr>`).join("")}</table>`;
+  let h = `<div class="grid"><div class="card" style="grid-column:1/-1"><h3>${esc(M.model)} ${M.quick ? chip("warn", "●", t("lab.wfmt.quick")) : ""} ${chip("info", "∑", t("lab.llm.software"))}</h3>
+    <div class="sub" style="margin-bottom:8px">${t("lab.llm.note", {w: fmt(M.weights), n: fmt(M.test_tokens), win: M.window, q: fmt(M.arc_questions), se: fmt(M.arc_se, 1), c: M.calibration_windows})}</div>
+    <div style="overflow-x:auto"><table><tr><th>${t("lab.llm.col_weights")}</th><th>${t("lab.llm.col_act")}</th><th class="num">${t("lab.llm.col_bits")}</th><th class="num">${t("lab.llm.col_ppl")}</th><th class="num">${t("lab.llm.col_ratio")}</th><th class="num">ARC-Easy</th></tr>
+      <tr><td>${t("lab.llm.fp")}</td><td>float</td><td class="num">16</td><td class="num">${fmt(M.fp.ppl, 2)}</td><td class="num"></td><td class="num">${fmt(100 * M.fp.arc, 1)} %</td></tr>${
+      M.rows.map((r) => `<tr><td>${esc(llmName(r.name))}</td><td>${r.mlp16 ? t("lab.llm.act_mlp16") : "INT8"}</td><td class="num">${fmt(r.bits, 2)}</td><td class="num">${fmt(r.ppl, 2)}</td><td class="num">${fmt(r.ratio, 2)}×</td><td class="num">${fmt(100 * r.arc, 1)} %</td></tr>`).join("")}</table></div>
+    <div class="sub" style="margin-top:8px">${t("lab.llm.legend")}${M.auto ? " " + t("lab.llm.auto", {a: fmt(100 * M.auto.INT8), b: fmt(100 * M.auto.INT4), c: fmt(100 * M.auto.INT3)}) : ""}</div></div>`;
+  h += `<div class="card"><h3>${t("lab.llm.abl")}</h3><div class="sub" style="margin-bottom:8px">${t("lab.llm.abl_note", {fp: fmt(M.held_fp, 2), n: M.held_windows})}</div>${tbl(M.ablation)}</div>`;
+  if ((M.diag || []).length) h += `<div class="card"><h3>${t("lab.llm.diag")}</h3><div class="sub" style="margin-bottom:8px">${t("lab.llm.diag_note")}</div>${tbl(M.diag)}</div>`;
+  if ((M.sens || []).length) h += `<div class="card"><h3>${t("lab.llm.sens")}</h3><div class="sub" style="margin-bottom:8px">${t("lab.llm.sens_note")}</div>
+    <table><tr><th>${t("lab.llm.col_layers")}</th><th class="num">${t("lab.llm.col_w")}</th><th class="num">INT4</th><th class="num">INT3</th></tr>${
+    M.sens.map(([k, w, a, b]) => `<tr><td>${esc(k === "table" ? t("lab.llm.table") : k)}</td><td class="num">${fmt(w)}</td><td class="num">${fmt(a, 3)}</td><td class="num">${fmt(b, 3)}</td></tr>`).join("")}</table></div>`;
+  if (M.capacity) { const C = M.capacity;
+    h += `<div class="card"><h3>${t("lab.llm.cap")} ${est}</h3><div class="sub" style="margin-bottom:8px">${t("lab.llm.cap_note", {a: mb(C.bits.on_chip_total), b: mb(C.bits.after_our_logic), c: mb(C.bits.after_row_packing)})}</div>
+    <table><tr><th>${t("lab.llm.col_model")}</th><th class="num">${t("lab.llm.col_w")}</th><th class="num">4 ${t("lab.llm.bit")}</th><th class="num">3 ${t("lab.llm.bit")}</th><th class="num">2 ${t("lab.llm.bit")}</th></tr>${
+    Object.entries(C.models).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${fmt(v.weights / 1e6, 1)} M</td><td class="num">${v.fpgas_needed["4"]}</td><td class="num">${v.fpgas_needed["3"]}</td><td class="num">${v.fpgas_needed["2"]}</td></tr>`).join("")}</table>
+    <div class="sub" style="margin-top:8px">${t("lab.llm.cap_legend", {a: fmt(C.fpgas["1"].max_weights_4bit / 1e6), b: fmt(C.fpgas["8"].max_weights_4bit / 1e6)})}</div></div>`; }
+  if (M.cycles) h += `<div class="card"><h3>${t("lab.llm.cyc")} ${est}</h3><div class="sub" style="margin-bottom:8px">${t("lab.llm.cyc_note", {n: M.cycles.n, f: fmt(M.cycles.clock_mhz)})}</div>
+    <table><tr><th>${t("lab.llm.col_mem")}</th><th>${t("lab.llm.col_weights")}</th><th class="num">${t("lab.llm.col_cyc")}</th><th class="num">${t("lab.llm.col_tps")}</th></tr>${
+    M.cycles.rows.map(([m, f, c, s]) => `<tr><td>${esc(llmName(m))}</td><td>${f}</td><td class="num">${fmt(c / 1e6, 2)} M</td><td class="num">${fmt(s, 1)}</td></tr>`).join("")}</table></div>`;
+  el.innerHTML = h + "</div>";
+}
+
 const TOOLICON = {Bash: "⌘", Edit: "✎", Write: "✎", Read: "◎", Agent: "◆", WebSearch: "⌕", WebFetch: "⌕", Skill: "★"};
 const toolName = (tool) => { const m = /^mcp__(?:Claude_)?([^_]+(?:_[^_]+)*?)__(.+)$/.exec(tool || ""); return m ? `${m[1]}·${m[2].replace(/_tool$/, "")}` : tool; };
 // 24-hour log stamps in both languages ("10:19:29 PM" does not fit the feed's time column)
@@ -867,7 +906,7 @@ function renderOpenlane() {
 const dur_ = (s) => dur(s);
 const R = {machine: renderTiles, jobs: () => { renderTiles(); renderJobs(); }, pipelines: renderJobs, logs: renderLogs,
   builds: renderBuilds, tests: () => { renderTests(); renderTiles(); }, model_vs_rtl: () => { renderTests(); renderTiles(); },
-  ci: () => { renderTests(); renderTiles(); }, metrics: renderMetrics, wfmt: renderWfmt, actions: renderFeed, timeline: renderTimeline, showcase: () => {},
+  ci: () => { renderTests(); renderTiles(); }, metrics: renderMetrics, wfmt: renderWfmt, llm: renderLlm, actions: renderFeed, timeline: renderTimeline, showcase: () => {},
   evolution: () => window.__chipEvolution && window.__chipEvolution(S.evolution),
   openlane: renderOpenlane, cloud: () => { renderTiles(); renderJobs(); },
   live: () => window.__chipLive && window.__chipLive(S.live),
