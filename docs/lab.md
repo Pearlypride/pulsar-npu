@@ -203,3 +203,19 @@ The **Language model** section is fed by `benchmarks/results/llm_SmolLM2-*.json`
 - sensitivity by layer kind;
 - two cards marked **estimate**: how many F2 FPGAs a model needs for "everything in SRAM",
   and the cycles per token of the linear layers from the cycle model.
+
+## Hardware: AWS F2 (stage 13)
+
+The **Hardware: AWS F2** section is fed by `benchmarks/results/f2_hw.json`
+(`benchmarks/f2_hw.py`, `make f2-hw`; [f2-bringup.md](f2-bringup.md), step 6). It is the
+only section with numbers from a real device; its cards carry the chip "measured on AWS F2
+(VU47P)".
+- networks on the card: runs, wrong outputs, cycles (min / median / max), next to the
+  model's set over stall phases, the share of runs inside it, the set of the model before
+  the session, the XSIM run and the bound;
+- DDR4 memory: every timing parameter as assumed before the session and as measured;
+- repeatability: how often a one-burst program gives its most frequent cycle count, the
+  worst run, and the 32-minute stability run.
+
+The legend says which columns are measured and which are model output. Without the result
+file the section says that there are no hardware measurements yet.

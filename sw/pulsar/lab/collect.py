@@ -684,6 +684,47 @@ class Collector:
                 for m, per in cyc["memories"].items() for f, v in per.items()]}
         return out
 
+    # -------------------------------------------------------------- F2 hardware (stage 13)
+    def f2hw(self) -> dict:
+        """benchmarks/results/f2_hw.json (benchmarks/f2_hw.py): the first measurements on the
+        card next to the models. Every number keeps its kind: measured on AWS F2 (VU47P),
+        model (DDR4 timing fitted to the card), assumed (the timing before the session), XSIM."""
+        p = self.root / "benchmarks" / "results" / "f2_hw.json"
+        if not p.exists():
+            return {}
+        return self._cached("f2hw", p.stat().st_mtime, lambda: self._f2hw(p))
+
+    def _f2hw(self, p: Path) -> dict:
+        try:
+            d = json.loads(_read(p))
+            nets = []
+            for name, n in d["networks"].items():
+                m = n["measured"]
+                side = lambda k: {"set": n[k]["set"], "bound": n[k]["bound"],  # noqa: E731
+                                  "inside": n[k]["inside_share"], "diff_pct": n[k]["median_diff_pct"]}
+                nets.append({"net": name, "runs": m["runs"], "wrong": m["wrong_output"] + m["bad_status"],
+                             "min": m["min"], "p50": m["p50"], "p99": m["p99"], "max": m["max"],
+                             "model": side("model"), "assumed": side("assumed"), "xsim": n.get("xsim"),
+                             "exact": all(v["measured"] == [v["model"]] for v in n["exact_counters"].values())})
+            soak = (d["networks"].get("mnist") or {}).get("series", {}).get("soak_mnist")
+            f, st = d["micro"]["fit"], d["micro"]["stall"]
+            keys = ("rd_latency", "b_latency", "row_miss", "miss_serial", "t_refi", "t_rfc")
+            return {"source": d["source"], "session": d["session"], "nets": nets,
+                    "soak": soak and {"minutes": soak["seconds"] / 60, "runs": soak["runs"],
+                                      "wrong": soak["wrong_output"] + soak["bad_status"],
+                                      "min": soak["min"], "max": soak["max"],
+                                      "memory_checks": soak["memory_checks"],
+                                      "bytes_differ": soak["memory_bytes_differ"]
+                                      + soak["memory_bytes_differ_final_full"]},
+                    "params": [[k, d["ddr4"]["assumed"][k], d["ddr4"]["measured"][k]] for k in keys],
+                    "fit": {"programs": f["programs"], "mean_abs": f["mean_abs_error"],
+                            "max_abs": f["max_abs_error"], "assumed_mean_abs": f["assumed_mean_abs_error"]},
+                    "stall": {"period": st["period"], "length": st["length"], "runs": st["runs"]},
+                    "tails": [[k, v["runs"], v["mode"], v["within_1_of_mode"], v["max_over_mode"]]
+                              for k, v in d["micro"]["tails"].items()]}
+        except (ValueError, KeyError, TypeError):
+            return {}
+
     def snapshot(self) -> dict:
         self.jobs_cache = self.jobs()
         return {"time": time.time(), "root": str(self.root), "machine": self.machine(),
@@ -692,4 +733,4 @@ class Collector:
                 "ci": self.ci(), "metrics": self.metrics(), "actions": self.actions(),
                 "timeline": self.timeline(), "evolution": self.evolution(), "openlane": self.openlane(),
                 "cloud": self.cloud(), "live": self.live(), "showcase": self.showcase(),
-                "wfmt": self.wfmt(), "llm": self.llm()}
+                "wfmt": self.wfmt(), "llm": self.llm(), "f2hw": self.f2hw()}

@@ -347,6 +347,11 @@ body.present.pm-bench #b-scope { height: calc(100% - 30px) !important; }
   </section>
 
   <section>
+    <h2><span data-i18n="lab.f2hw.title">Железо: AWS F2</span> <span class="ii" tabindex="0" data-i18n-tip="lab.f2hw.tip" data-tip="Первые замеры на настоящей плате: счётчики тактов самой карты. Рядом — модель и симуляция, каждая со своей подписью.">i</span></h2>
+    <div id="f2hw"></div>
+  </section>
+
+  <section>
     <h2><span data-i18n="lab.wfmt.title">Форматы весов</span> <span class="ii" tabindex="0" data-i18n-tip="lab.wfmt.tip" data-tip="Веса короче 8 бит: упакованы в памяти, перед массивом их распаковывает блок с фиксированной задержкой 2 такта. Активации остаются INT8.">i</span></h2>
     <div id="wfmt"></div>
   </section>
@@ -822,6 +827,34 @@ function renderWfmt() {
       <div class="sub" style="margin-top:8px">${t("lab.wfmt.synth_note")}</div></div>` : ""}</div>`;
 }
 
+function renderF2hw() {
+  const H = S.f2hw || {}, el = $("f2hw");
+  if (!el) return;
+  if (!(H.nets || []).length) { el.innerHTML = `<div class="card"><div class="sub">${t("lab.f2hw.none")}</div></div>`; return; }
+  const meas = chip("ok", "●", t("lab.f2hw.measured")), mdl = chip("info", "∑", t("lab.f2hw.model")), s = H.session || {};
+  const us = (c) => fmt(c / 250, c < 1e6 ? 2 : 0), rng = (a) => fmt(a[0]) + " – " + fmt(a[1]);
+  const netName = (n) => t("lab.f2hw.net_" + n) === "lab.f2hw.net_" + n ? n : t("lab.f2hw.net_" + n);
+  let h = `<div class="grid"><div class="card" style="grid-column:1/-1"><h3>${t("lab.f2hw.nets")} ${meas}</h3>
+    <div class="sub" style="margin-bottom:8px">${t("lab.f2hw.session", {i: esc(s.instance), z: esc(s.zone), a: esc(s.afi), d: esc(s.date), n: s.n, w: s.axi_w, f: fmt(s.clock_mhz, 4)})}</div>
+    <div style="overflow-x:auto"><table><tr><th>${t("lab.f2hw.col_net")}</th><th class="num">${t("lab.f2hw.col_runs")}</th><th class="num">${t("lab.f2hw.col_wrong")}</th>
+      <th class="num">${t("lab.f2hw.col_cycles")}</th><th class="num">${t("lab.f2hw.col_us")}</th><th class="num">${t("lab.f2hw.col_model")}</th><th class="num">${t("lab.f2hw.col_inside")}</th><th class="num">${t("lab.f2hw.col_diff")}</th>
+      <th class="num">${t("lab.f2hw.col_assumed")}</th><th class="num">XSIM</th><th class="num">${t("lab.f2hw.col_bound")}</th></tr>${
+      H.nets.map((n) => `<tr><td>${esc(netName(n.net))}</td><td class="num">${fmt(n.runs)}</td><td class="num">${n.wrong}</td>
+        <td class="num">${fmt(n.min)} / <b>${fmt(n.p50)}</b> / ${fmt(n.max)}</td><td class="num">${us(n.p50)}</td>
+        <td class="num">${rng(n.model.set)}</td><td class="num">${fmt(100 * n.model.inside, 1)} %</td><td class="num">${n.model.diff_pct >= 0 ? "+" : ""}${fmt(n.model.diff_pct, 2)} %</td>
+        <td class="num">${rng(n.assumed.set)}</td><td class="num">${n.xsim ? fmt(n.xsim) : "—"}</td>
+        <td class="num">${fmt(n.model.bound)} (${fmt(n.model.bound / n.max, 2)}×)</td></tr>`).join("")}</table></div>
+    <div class="sub" style="margin-top:8px">${t("lab.f2hw.legend")}</div></div>`;
+  h += `<div class="grid" style="grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))"><div class="card"><h3>${t("lab.f2hw.ddr")} ${meas}</h3><div class="sub" style="margin-bottom:8px">${t("lab.f2hw.ddr_note", {n: H.fit.programs, a: fmt(H.fit.assumed_mean_abs, 1), b: fmt(H.fit.mean_abs, 1), r: fmt(H.stall.runs)})}</div>
+    <table><tr><th>${t("lab.f2hw.col_param")}</th><th class="num">${t("lab.f2hw.col_was")}</th><th class="num">${t("lab.f2hw.col_now")}</th></tr>${
+    H.params.map(([k, a, b]) => `<tr><td>${t("lab.f2hw.p_" + k)}</td><td class="num">${fmt(a)}</td><td class="num"><b>${fmt(b)}</b></td></tr>`).join("")}</table></div>`;
+  h += `<div class="card"><h3>${t("lab.f2hw.repeat")} ${meas}</h3><div class="sub" style="margin-bottom:8px">${t("lab.f2hw.repeat_note")}</div>
+    <table><tr><th>${t("lab.f2hw.col_prog")}</th><th class="num">${t("lab.f2hw.col_runs")}</th><th class="num">${t("lab.f2hw.col_mode")}</th><th class="num">${t("lab.f2hw.col_pm1")}</th><th class="num">${t("lab.f2hw.col_tail")}</th></tr>${
+    H.tails.map(([k, r, m, w, x]) => `<tr><td>${esc(k)}</td><td class="num">${fmt(r)}</td><td class="num">${fmt(m)}</td><td class="num">${fmt(100 * w, 1)} %</td><td class="num">+${fmt(x)}</td></tr>`).join("")}</table>
+    ${H.soak ? `<div class="sub" style="margin-top:10px">${t("lab.f2hw.soak", {m: fmt(H.soak.minutes, 0), r: fmt(H.soak.runs), w: H.soak.wrong, a: fmt(H.soak.min), b: fmt(H.soak.max), c: H.soak.memory_checks, d: H.soak.bytes_differ})}</div>` : ""}</div>`;
+  el.innerHTML = h + "</div></div>";
+}
+
 function llmName(s) {
   const pairs = t("lab.llm.terms");
   if (pairs && pairs !== "lab.llm.terms") for (const p of pairs.split("|")) { const [a, b] = p.split("="); s = s.split(a).join(b); }
@@ -921,7 +954,7 @@ function renderOpenlane() {
 const dur_ = (s) => dur(s);
 const R = {machine: renderTiles, jobs: () => { renderTiles(); renderJobs(); }, pipelines: renderJobs, logs: renderLogs,
   builds: renderBuilds, tests: () => { renderTests(); renderTiles(); }, model_vs_rtl: () => { renderTests(); renderTiles(); },
-  ci: () => { renderTests(); renderTiles(); }, metrics: renderMetrics, wfmt: renderWfmt, llm: renderLlm, actions: renderFeed, timeline: renderTimeline, showcase: () => {},
+  ci: () => { renderTests(); renderTiles(); }, metrics: renderMetrics, wfmt: renderWfmt, llm: renderLlm, f2hw: renderF2hw, actions: renderFeed, timeline: renderTimeline, showcase: () => {},
   evolution: () => window.__chipEvolution && window.__chipEvolution(S.evolution),
   openlane: renderOpenlane, cloud: () => { renderTiles(); renderJobs(); },
   live: () => window.__chipLive && window.__chipLive(S.live),

@@ -241,3 +241,36 @@ def test_collector_llm(tmp_path):
     os.utime(res / "llm_SmolLM2-135M.json", (2.1e9, 2.1e9))
     v = Collector(tmp_path).llm()["v2"][0]
     assert v["rows"][0]["chosen"] and v["rows"][0]["ratio"] == 1.2 and v["max_bits"] == 4.5
+
+
+def test_collector_f2hw(tmp_path):
+    """benchmarks/results/f2_hw.json -> the Lab's hardware section: measured numbers next to
+    the model's, each kind kept apart; nothing without the file, nothing from a broken one."""
+    res = tmp_path / "benchmarks" / "results"
+    res.mkdir(parents=True)
+    assert Collector(tmp_path).f2hw() == {}
+    side = {"set": [100, 120], "bound": 200, "inside_share": 0.9, "median_diff_pct": 1.5}
+    net = {"measured": {"runs": 10, "wrong_output": 0, "bad_status": 0, "min": 101, "p50": 111, "p99": 119, "max": 121},
+           "model": side, "assumed": {**side, "set": [90, 110]}, "xsim": 112,
+           "exact_counters": {"insns": {"measured": [7], "model": 7}},
+           "series": {"soak_mnist": {"seconds": 1920, "runs": 5, "wrong_output": 0, "bad_status": 0, "min": 101,
+                                     "max": 121, "memory_checks": 3, "memory_bytes_differ": 0,
+                                     "memory_bytes_differ_final_full": 0}}}
+    timing = {"rd_latency": 35, "b_latency": 15, "row_miss": 9, "miss_serial": 12, "t_refi": 870, "t_rfc": 106}
+    d = {"source": "measured on AWS F2 (VU47P)", "session": {"instance": "f2.6xlarge", "clock_mhz": 250.0},
+         "networks": {"mnist": net}, "ddr4": {"measured": timing, "assumed": {**timing, "rd_latency": 32}},
+         "micro": {"fit": {"programs": 85, "mean_abs_error": 2.0, "max_abs_error": 22, "assumed_mean_abs_error": 9.0},
+                   "stall": {"period": 869.8, "length": 106.4, "runs": 200000},
+                   "tails": {"end": {"runs": 200000, "mode": 51, "within_1_of_mode": 0.84, "max_over_mode": 107}}}}
+    (res / "f2_hw.json").write_text(json.dumps(d))
+    h = Collector(tmp_path).f2hw()
+    assert h["source"] == "measured on AWS F2 (VU47P)" and h["session"]["instance"] == "f2.6xlarge"
+    n = h["nets"][0]
+    assert (n["net"], n["runs"], n["wrong"], n["p50"], n["xsim"], n["exact"]) == ("mnist", 10, 0, 111, 112, True)
+    assert n["model"]["set"] == [100, 120] and n["assumed"]["set"] == [90, 110] and n["model"]["bound"] == 200
+    assert h["params"][0] == ["rd_latency", 32, 35] and h["soak"]["minutes"] == 32 and h["soak"]["bytes_differ"] == 0
+    assert h["tails"] == [["end", 200000, 51, 0.84, 107]] and h["fit"]["programs"] == 85
+    assert "f2hw" in Collector(tmp_path).snapshot()
+    (res / "f2_hw.json").write_text("{broken")
+    os.utime(res / "f2_hw.json", (2e9, 2e9))
+    assert Collector(tmp_path).f2hw() == {}
