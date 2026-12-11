@@ -148,18 +148,29 @@ scripts/f2_afi.sh build/f2/n16/cl_pulsar/build/checkpoints/<tag>.Developer_CL.ta
 aws ec2 describe-fpga-images --fpga-image-ids <afi-id>        # wait for "available"
 ```
 
-## 5. Run on F2 (PAID: f2.6xlarge; stop it right after the test)
+## 5. Run on F2 (PAID: f2.6xlarge ≈ $1.98/h; terminated right after the session)
+
+`scripts/f2_run.sh` does the whole session from the laptop. The instance powers itself off
+at a deadline set at launch, and a power-off terminates it, so nothing keeps running if the
+laptop or the network fails.
 
 ```bash
-# instance with the FPGA Developer AMI (or AL2023 + aws-fpga sdk_setup.sh)
-source ~/aws-fpga/sdk_setup.sh
-sudo .venv/bin/pulsar-f2 afi-load agfi-0123456789abcdef0
-sudo .venv/bin/pulsar-f2 probe          # magic, N, DDR4 calibrated, CL clock measured
-sudo .venv/bin/pulsar-f2 run selftest
-sudo .venv/bin/pulsar-f2 run mnist --image 7
-sudo .venv/bin/pulsar-f2 run resnet18 --image synthetic:0
-aws ec2 stop-instances --instance-ids <id>          # immediately after
+scripts/f2_run.sh up --minutes 120      # PAID from here: launch, wait for SSH
+scripts/f2_run.sh setup                 # AWS FPGA tools, Python, this repository's host software
+scripts/f2_run.sh f2 afi-load agfi-0004fac1139abe576
+scripts/f2_run.sh f2 probe              # magic, N, DDR4 calibrated, CL clock against the host clock
+scripts/f2_run.sh f2 run selftest
+scripts/f2_run.sh f2 run mnist --image 7
+scripts/f2_run.sh f2 bench mnist --runs 1000 --out build/f2/hw/s1/bench_mnist.json
+scripts/f2_run.sh f2 soak mnist --minutes 32 --out build/f2/hw/s1/soak_mnist.json
+scripts/f2_run.sh f2 micro --out build/f2/hw/s1/micro.json
+scripts/f2_run.sh pull                  # build/f2/hw/ of the instance -> build/f2/hw/
+scripts/f2_run.sh down                  # terminate, cost of the session
 ```
+
+`status` shows the minutes left and the cost so far, `extend <minutes>` moves the deadline,
+`spent` adds up all F2 sessions against the limit (`PULSAR_F2_LIMIT`, $30 by default; `up`
+refuses to launch above it).
 
 `sudo` is needed because the BARs are the device's sysfs `resource*` files (root only). A
 udev rule giving a group read / write on them works too.
@@ -167,17 +178,46 @@ udev rule giving a group read / write on them works too.
 Exit code of `run`:
 - 0: output bit-exact, cycles inside the sampled set, at or below the bound;
 - 1: wrong output or above the bound;
-- 2: outside the sampled set. The DDR4 model then needs calibration: keep the numbers.
+- 2: outside the sampled set (see step 6: on the card this happens for a share of the runs).
 
 ## 6. Calibrate the DDR4 model
 
-Collect the cycle counts:
-- repeated `run` of the self-test, MNIST and ResNet-18;
-- the microbenchmarks of ADR-0021 (single bursts, stride sweep, bandwidth).
+Done once, in the first session (stage 13, 2026-12-11). The method, so that it can be
+repeated after a new AFI or a new shell:
 
-Then fit A2–A9 so that all ten counters match `F2Path` for some refresh phase of every run.
-Put the measured values into `F2_DDR4` (`sw/pulsar/perf/f2.py`), mark them measured in
-ADR-0021, and redo `pulsar-f2 bounds`.
+```bash
+F="scripts/f2_run.sh f2"; O=build/f2/hw/s1
+$F probe --seconds 20                                   # CL clock against the instance's clock
+$F micro --out $O/micro.json                            # set 1: single bursts, strides, bandwidth
+$F micro --set 2 --runs 1000 --rounds 100 --out $O/micro2.json
+$F micro --set 3 --rounds 200 --out $O/micro3.json
+$F micro --only end,load1,store1 --runs 200000 --rounds 0 --cycles-only --out $O/micro_tails.json
+$F micro --only end,load1,store1,stride17 --runs 10 --rounds 0 --cycles-only \
+   --gaps 0,0.0001,0.001,0.01,0.1 --gap-runs 300 --out $O/micro_gaps.json
+$F prefix selftest --runs 400 --reload --out $O/prefix_selftest.json
+scripts/f2_run.sh pull && scripts/f2_run.sh down
+.venv/bin/python benchmarks/f2_hw.py pack build/f2/hw/s1   # raw results -> benchmarks/results/f2_hw/s1/
+make f2-hw                                              # the fit and the comparison (cloud worker)
+```
+
+- **Train / held-out.** The DDR4 parameters are fitted on micro programs only
+  (`pulsar.f2.calib`): latency, row miss and write response on the most frequent cycle count
+  of the short programs, the stall from the tail of 200,000 runs of a one-burst program.
+  The networks are never fitted: they are the check.
+- **What a run can and cannot match.** Outputs and the counters that do not depend on
+  memory timing are equal to the model in every run. The cycle count is not reproducible
+  on the card: the memory stall is not tied to START, and the crossing between the CL clock
+  and the DDR4 controller's clock moves a burst by a cycle. The model gives a set of counts
+  over stall phases and a bound.
+- **`micro --set 4`, `--set 5` and `prefix`** are diagnostics: they locate which instruction
+  of a network leaves the model. They are not part of the fit.
+- **Exit code 2 of `run`** (outside the sampled set) no longer means "calibrate": the set is
+  a sample of phases, and the model does not yet describe reads behind writes (ADR-0021). Code
+  1 (wrong output or above the bound) keeps its meaning.
+
+Result of the first session: [benchmarks/results/f2_hw.md](../benchmarks/results/f2_hw.md)
+(every number there is measured on AWS F2 (VU47P), or labelled model / assumed / XSIM);
+the decisions are in ADR-0021, "Part B, step 5".
 
 ## 7. Next AFI: weight decoder v2 (plan only, nothing built)
 
@@ -188,12 +228,12 @@ separate step with its own go-ahead. The order, with what each step costs:
 | # | step | where | estimate |
 |---|---|---|---|
 | 1 | CL parameters: `W_PACK` / `W_AFF` / `W_ZP` through `pulsar_cl_core` and `cl_pulsar.sv` (three more `PULSAR_*` defines from `F2Spec.defines()`), a configuration `n16v2` in `pulsar.f2.spec`, feature bits in the CL `CONFIG` register so that `probe` tells the AFIs apart | repository | no AWS |
-| 2 | a start stamp: the CL cycle counter latched at START, readable after the run (see the calibration notes: it lets runs be ordered by refresh phase) | repository | no AWS |
+| 2 | measurement registers for the DDR4 port, readable after the run: the free-running CL cycle counter latched at START (orders runs by stall phase), and the cycle of the first AR, the first R beat, the last W beat and the last B of a run. Stage 13 had only totals: `rd_cmd` stayed an estimate, and the delay of a read behind writes had to be inferred from whole programs | repository | no AWS |
 | 3 | CL simulation (`sim/aws_f2`): the n16 suite unchanged for `n16v2` (INT8 programs must give the same counters: the decoder is bypassed), plus a packed MNIST (AF4, AF3, mixed) bit-exact with all counters equal to the model | cloud worker | ≈ $0.1 |
 | 4 | HDK XSIM with the real `sh_ddr` on the build instance, trace with a packed network | r6i.2xlarge, ≈ 1 h | ≈ $0.5 |
 | 5 | Vivado build (`scripts/f2_build.sh n16v2`) | r6i.2xlarge, ≈ 45 – 60 min | ≈ $0.5 |
 | 6 | AFI from the tarball | S3 | cents |
-| 7 | F2 session: self-test, MNIST INT8 (must equal this stage's numbers), MNIST AF4 / AF3 with GPTQ, ResNet-18 AF4; cycles against the recomputed bound | f2.6xlarge, ≈ 1 h | ≈ $2 |
+| 7 | F2 session: self-test, MNIST INT8 (same outputs and memory-independent counters as in stage 13, cycles in the same distribution: the card is not reproducible to the cycle), MNIST AF4 / AF3 with GPTQ, ResNet-18 AF4; cycles against the recomputed bound | f2.6xlarge, ≈ 1 h | ≈ $2 |
 
 **Known risk: timing.** The current AFI closed 250 MHz with WNS +0.041 ns. The decoder adds
 logic (Yosys estimate at N = 16: +2,836 LUT, +679 FF over no decoder, ADR-0027) next to the

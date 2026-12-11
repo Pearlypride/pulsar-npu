@@ -247,6 +247,93 @@ Fitting method: run the self-test, MNIST and microbenchmark programs many times.
 all ten counters with `F2Path` over the parameter space of A2–A8. Then update `F2_DDR4` and
 this table, with each value marked as measured.
 
+### Part B, step 5: the first session on the card (2026-12-11, stage 13)
+
+Measured on AWS F2 (VU47P): f2.6xlarge, us-east-1a, shell 0x10212415, AFI
+`agfi-0004fac1139abe576` (n16). Raw results: `benchmarks/results/f2_hw/s1/`; summary:
+`benchmarks/results/f2_hw.md` (`make f2-hw`). Session: 80 minutes, $2.65.
+
+**Equal to the model in every run** (1,088,705 network runs):
+- the outputs, bit for bit, against the golden model;
+- the counters that do not depend on memory timing (`insns`, `array_rows`,
+  `array_wait_drain`);
+- 982,675 MNIST runs in 32 minutes without a wrong output; the program and
+  weight memory read back 31 times, no byte differs.
+
+**Not equal to the cycle, and it cannot be.** The card is not reproducible run to run: the
+one-instruction program `end` takes 51 cycles in 81.3 % of 200,000 runs
+and up to 158 in the rest. Two causes:
+- the memory stall (A6) is not synchronised with START;
+- a burst moves by a cycle in the asynchronous crossing between the CL clock and the DDR4
+  controller's clock.
+
+So "cycles equal to the model" does not exist on hardware. What a run is checked against
+on the card: the output, the memory-independent counters, and the bound. The model's set
+over stall phases is reported as the model's error, not as a pass criterion: it is narrower
+than the spread on the card (table below). In simulation (Verilator, XSIM trace) the CL
+still equals the model to the cycle for a given memory timing.
+
+**The assumptions after the session:**
+
+| # | assumed | measured on the card |
+|---|---|---|
+| A1 | 250 MHz | 250.0002 MHz against the instance's clock over 20 s. The shell's 4 ns counter does not run in this shell, so `probe` uses the host clock |
+| A2 | read latency 32 | **35** (fit) |
+| A3 | write response 16 | **15** (fit) |
+| A4 | row miss 8 | **9**, and misses are served one at a time, **12** cycles apart (`miss_serial`, new) |
+| A5 | 128 KiB window, one "bank" | confirmed: 64 KiB, 256 KiB, 2 or 4 banks fit worse |
+| A6 | stall of 138 cycles every 1,950 | a stall of **106** cycles every **870** (3.48 µs), from the tail of 200,000 runs. It holds back DRAM commands, not AXI beats (`cmd_refresh`, new): data already commanded keeps flowing, W beats are accepted |
+| A7 | 1 beat per cycle | consistent: medians of the long micro programs are within 2.6 % of the model on average (max 8.1 %) |
+| A8 | AR / AW always accepted | not observable from the counters. A read behind writes is late (below); the model's independent, always-ready channels do not describe that |
+| A9 | `wc_extra` 16 | the worst one-burst run is 116 cycles over the most frequent count = stall + 10. 16 kept |
+| A10 | controller idle, all rows closed at START | **false**: rows stay open between runs and over idle gaps up to 0.1 s. The fit uses the steady state (each program run twice). In the model a network's set changes by at most one row miss (one open row); the bound never relied on it |
+| A11 | no host traffic during a run | by construction |
+
+`rd_cmd` (when the read command leaves, 16) cannot be measured from the counters: an
+estimate. `F2_DDR4` holds the measured values; `F2_DDR4_ASSUMED` keeps the old ones for
+comparison and for the language-model estimates of stage 11 / 12, which predate the session.
+
+**Method.** The parameters are fitted on micro programs only (`pulsar.f2.calib`,
+`benchmarks/f2_hw.py`): 85 programs shorter than 440 cycles, the most frequent count of
+each. Mean absolute error 15.5 cycles with the assumed timing, 2.0 after the fit
+(max 22). The networks are held out:
+
+| run (n16) | runs | measured min / median / max | model set (runs inside) | median, card − model | bound (over measured max) | assumed set (runs inside) | assumed bound |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| self-test | 102,000 | 4,249 / 4,396 / 4,604 | 4,107 – 4,560 (99.5 %) | +3.06 % | 8,509 (1.85×) | 4,051 – 4,389 (47.0 %) | 9,139 |
+| MNIST | 985,675 | 26,624 / 26,894 / 27,174 | 26,437 – 26,784 (20.2 %) | +1.04 % | 37,322 (1.37×) | 26,543 – 26,851 (36.8 %) | 40,487 |
+| ResNet-18 | 1,030 | 10,289,570 / 10,291,802 / 10,293,787 | 10,293,576 – 10,294,392 (0.1 %) | -0.02 % | 11,787,010 (1.15×) | 10,288,731 – 10,290,168 (0.6 %) | 12,328,223 |
+
+No run is above the bound. The bound is a calculation validated by these runs, not a proof.
+
+Read plainly:
+- the fit helps where it was made: the micro programs (15.5 → 2.0 cycles) and the self-test
+  (47.0 % → 99.5 % of the runs inside the set);
+- it does not help MNIST: the median is 1.04 % above the fitted model, against 0.63 % with
+  the assumed timing, and fewer runs are inside the set. The assumed timing was closer by
+  compensation: a read latency too low, a stall too long and too rare;
+- for ResNet-18 both medians are within 0.02 %, and almost no run is inside either set: the
+  runs spread over 4,217 cycles, the fitted set over 816. The set varies one thing, the
+  stall phase at START, with a period of exactly 870 cycles; on the card the period is not
+  a whole number of CL cycles (869.8) and every burst can move by a cycle.
+The table in "Latency on F2" above is the prediction before the session (assumed timing);
+its n32 rows have no hardware behind them.
+
+**Open: the self-test and MNIST are above the model's median** (ResNet-18 is 0.02 % below
+it). Prefix runs (the first k instructions
+of a network, then END) show where: at a LOAD that follows a STORE of a layer's output.
+Micro programs written for it (102 short ones, sets 4 and 5, not in the fit): 64 % are
+within 5 cycles of the model, 19 are more than 20 above it. On time: STOREs whose bursts start
+and end on a 64-byte DDR4 beat. Late: bursts that start or end inside a beat (about 6 – 16
+cycles per burst for the next read), and instructions fetched during a long transfer.
+Hypothesis, not verified: the controller serves reads and writes on one DRAM bus in turn.
+The model has independent channels. Next step: a model of that bus from the data already
+collected (no card time), and, if it confirms, the compiler aligning stored segments to 64
+bytes.
+
+**`pulsar-f2 run`.** Exit code 2 (outside the sampled set) is kept, but on the card it is
+expected for a share of the runs; code 1 (wrong output, above the bound) is the failure.
+
 ## Consequences
 
 - An F2 run can check the same three things as the boards:
@@ -280,6 +367,11 @@ this table, with each value marked as measured.
 - **N=32.** Пришлось научить выборку команд принимать порт шире 128 бит (проверено на
   N=8/256).
 - **HBM.** Пока только заготовка.
+- **Первый запуск на карте (этап 13).** Выходы и счётчики, не зависящие от памяти, равны
+  модели во всех 1 088 705 прогонах. Число тактов на карте не повторяется от прогона к
+  прогону, поэтому «до такта» на железе не бывает: проверяются выход, счётчики и граница.
+  Параметры DDR4 измерены (A1–A10 в таблице выше); чтение сразу за записью модель пока не
+  описывает.
 
 ## Links
 

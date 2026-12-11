@@ -17,7 +17,9 @@ benchmarks — in one open repository.
 > CPU / GPU: [benchmarks/results/jitter.md](benchmarks/results/jitter.md). Bring-up guide:
 > [docs/board-bringup.md](docs/board-bringup.md) (RU). **Hardware plan:** the QMTECH board is
 > not ordered; phase A stays the supported open-source target, phase B (DDR3) is frozen
-> in simulation (ADR-0018). Next targets: AWS EC2 F2 (VU47P), then AMD KV260.
+> in simulation (ADR-0018). **First hardware:** AWS EC2 F2 (VU47P), N = 16 at 250 MHz, stage 13:
+> outputs bit-exact in 1,088,705 runs, numbers and what the model does not yet describe in
+> [benchmarks/results/f2_hw.md](benchmarks/results/f2_hw.md). Next: AMD KV260.
 
 ## Goals
 
@@ -79,12 +81,13 @@ Details: [docs/architecture.md](docs/architecture.md) · ISA draft: [docs/isa.md
 | 5     | Cycle-accurate report (cycles, array utilization, memory traffic), power estimate | done |
 | 6     | Board port: QMTECH XC7A100T with openXC7, UART loader, on-chip memory (phase A); DDR3 plan (phase B) | done (board not run yet) |
 | 7     | Whole ResNet-18 on PULSAR (POOL, residual Add, DAG compiler); phase B: DDR3 via LiteDRAM in simulation, cycle-exact memory model; latency-jitter benchmark vs CPU / GPU | done in simulation (QMTECH frozen) |
-| 8     | AWS EC2 F2 (VU47P): PULSAR behind the AWS shell, DDR4 / HBM, Vivado build, first run on hardware | part A done (CL, whole-CL simulation, host software, build scripts; ADR-0021, [docs/f2-bringup.md](docs/f2-bringup.md)); part B waits for the F2 quota |
+| 8     | AWS EC2 F2 (VU47P): PULSAR behind the AWS shell, DDR4 / HBM, Vivado build, first run on hardware | part A done (CL, whole-CL simulation, host software, build scripts; ADR-0021, [docs/f2-bringup.md](docs/f2-bringup.md)); part B: AFI built and simulated with the real DDR4 controller (stage 8c), first run on the card in stage 13 |
 | 9     | Weight formats below 8 bits (INT4 / INT3 / INT2, codebooks) decoded in front of the array (`W_PACK`), per-layer automatic choice in the compiler | done in simulation (ADR-0024, [docs/weight-formats.md](docs/weight-formats.md), [benchmarks/results/wfmt.md](benchmarks/results/wfmt.md)) |
 | 10    | GPTQ in the compiler: weight codes chosen on calibration data, same formats and hardware; LLM path analysis | done in simulation (ADR-0025, ADR-0026, [benchmarks/results/wfmt.md](benchmarks/results/wfmt.md)) |
 | 11    | A small language model (SmolLM2-135M) through the weight path, in software: integer reference, GPTQ with sequential Hessians, perplexity and ARC-Easy; what the stage-10 accuracy holds for | done in software, no hardware ([docs/llm.md](docs/llm.md), ADR-0026, [benchmarks/results/llm.md](benchmarks/results/llm.md)) |
 | 12    | Weight decoder v2: 4-bit multiplier and zero point per lane (`W_AFF`, `W_ZP`), AF4 / AF3; row scale chosen per network; CNN accuracy measured inside and outside the calibration classes | done in simulation (ADR-0027, [benchmarks/results/wfmt.md](benchmarks/results/wfmt.md), [benchmarks/results/llm.md](benchmarks/results/llm.md)) |
-| 13    | `benchmarks/REPORT.md`: TOPS/W vs Jetson Orin Nano and Coral Edge TPU (measured on F2 / KV260) | —      |
+| 13    | First run on AWS F2 (VU47P): self-test, MNIST and ResNet-18 on the card, hardware counters against the model, DDR4 model calibrated on micro programs, 32-minute stability run | **measured on AWS F2 (VU47P)**, N = 16, 250 MHz: 1,088,705 runs, every output bit-exact; median MNIST 26,894 cycles (107.6 µs), ResNet-18 10,291,802 cycles (41.2 ms). Cycle counts are not reproducible on the card; the calibrated model is within 3.1 % / 1.0 % / 0.02 % of the medians (self-test / MNIST / ResNet-18) and every run is below the bound ([benchmarks/results/f2_hw.md](benchmarks/results/f2_hw.md), ADR-0021) |
+| 14    | `benchmarks/REPORT.md`: TOPS/W vs Jetson Orin Nano and Coral Edge TPU (measured on F2 / KV260) | —      |
 
 Each stage ends with green tests and a commit; the next stage does not start
 until the current one is covered by tests.
