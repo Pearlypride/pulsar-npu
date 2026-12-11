@@ -93,8 +93,10 @@ def test_mmio_on_fake_sysfs(tmp_path):
     (other / "device").write_text("0x9048\n")
     (dev / "resource0").write_bytes(bytes(0x2000))
     (dev / "resource4").write_bytes(bytes(1 << 16))
+    (dev / "enable").write_text("0\n")
     assert find_devices(tmp_path) == [dev]
     m = Mmio(0, root=tmp_path, window=1 << 16)
+    assert (dev / "enable").read_text() == "1"      # memory decoding turned on
     m.do(("wr", S.CL_SCRATCH, 0xCAFEF00D))
     assert m.do(("rd", S.CL_SCRATCH)) == 0xCAFEF00D
     m.do(("mem_wr", 0x100, b"pulsar"))
@@ -231,3 +233,146 @@ def test_lab_parses_xsim_log(tmp_path):
     (d / "xsim.json").write_text(json.dumps({"config": "n16", "state": "running", "start": 1}))
     b = next(x for x in Collector(tmp_path).builds() if x["dir"] == "build/f2/n16")
     assert b["xsim"]["record"]["state"] == "running" and "vivado" not in b
+
+
+# ------------------------------------------------------------------ stage 13: measurements
+def _selftest_card(**kw):
+    from pulsar.f2 import hw
+    spec = S.CONFIGS["n16"]
+    net = board_network("selftest", ROOT)
+    cm = cli.compile_for(spec, net)
+    card = ModelCard(spec, cm, **kw)
+    ses.run(ses.load(cm), card)
+    xs, _ = cli._inputs("selftest", net, 3)
+    return spec, cm, card, xs, hw.golden_outputs(cm, xs, workers=1)
+
+
+def test_hw_bench_on_model_card():
+    """Every run checked against the golden model; with the refresh phase following time the
+    cycle counts differ between runs and stay between the ideal and the bound."""
+    from pulsar.f2 import hw
+    spec, cm, card, xs, ys = _selftest_card(phase_from_time=True)
+    res = ses.run(hw.bench(cm, xs, ys, 7), card)
+    cyc = res["counters"]["cycles"]
+    assert res["runs"] == 7 == len(cyc) and not res["wrong_output"] and not res["bad_status"]
+    ideal = predict(cm, spec.path(spec.mem.ideal())).total_cycles
+    bound = predict(cm, spec.path(spec.mem.wcet())).total_cycles
+    assert all(ideal <= c <= bound for c in cyc) and len(set(cyc)) > 1
+    sm = hw.summary(cyc)
+    assert sm["runs"] == 7 and sm["min"] == min(cyc) and sum(c for _, c in sm["hist"]) == 7
+    assert hw.summary(sm["hist"])["max"] == max(cyc)
+
+
+def test_hw_bench_reports_a_wrong_output():
+    from pulsar.f2 import hw
+    spec, cm, card, xs, ys = _selftest_card()
+    y = cm.y_buf
+
+    class Flip:
+        n = 0
+
+        def do(self, req):
+            out = card.do(req)
+            if req[0] == "mem_rd" and req[1] == y.addr:
+                self.n += 1
+                if self.n == 3:                       # one bit of the third output read
+                    k = (y.pad * y.wp + y.pad) * cm.cfg.beat_bytes
+                    out = out[:k] + bytes([out[k] ^ 1]) + out[k + 1:]
+            return out
+
+    res = ses.run(hw.bench(cm, xs, ys, 5), Flip())
+    assert res["wrong_output"] == [2] and not res["bad_status"]
+
+
+def test_hw_soak_counts_and_checks_memory():
+    from pulsar.f2 import hw
+    spec, cm, card, xs, ys = _selftest_card(phase_from_time=True)
+    t = [0.0]
+
+    def clock():
+        t[0] += 0.4
+        return t[0]
+
+    res = ses.run(hw.soak(cm, xs, ys, 10.0, bound=10 ** 9, check_s=2.0, clock=clock), card)
+    assert res["runs"] > 5 and res["memory_checks"] >= 2
+    assert (res["wrong_output"], res["bad_status"], res["above_bound"],
+            res["memory_bytes_differ"], res["memory_bytes_differ_final_full"]) == (0, 0, 0, 0, 0)
+    assert sum(c for _, c in res["hist"]["cycles"]) == res["runs"]
+    # a corrupted weight is found by the final full compare
+    addr, n = max(ses.constant_regions(cm), key=lambda r: r[1])
+    card.dram[addr + n - 1] ^= 0x10
+    assert ses.run(hw.verify_constants(cm, full=True), card) == 1
+
+
+def test_hw_micro_programs_on_model_card():
+    """The micro programs are valid programs for the cycle model, sit in their own pages
+    above the networks, and the card model returns the model's counters for them."""
+    from pulsar.f2 import hw
+    from pulsar.isa.encoding import Load, Store
+    spec = S.CONFIGS["n16"]
+    progs = hw.micro_programs(spec.cfg)
+    names = [m.name for m in progs]
+    assert len(set(names)) == len(names) and {"end", "load1", "store1", "stride17"} <= set(names)
+    for m in progs:
+        for i in m.insns:
+            rows = i.seg_count * i.seg_rows
+            assert rows <= (spec.cfg.wbuf_rows if isinstance(i, Load) else spec.cfg.acc_rows)
+            assert isinstance(i, (Load, Store)) and i.dram_addr % 64 == 0
+            assert i.dram_addr + (i.seg_count - 1) * i.dram_stride + i.seg_rows * 16 <= spec.dram_bytes
+    card = ModelCard(spec, mem_bytes=1 << 30)
+    few = [m for m in progs if m.name in ("end", "load1", "load64", "store16", "stride13")]
+    res = ses.run(hw.micro(few, 2), card)
+    for i, m in enumerate(few):
+        want = hw.micro_counters(spec, m, i)
+        assert res[m.name]["bad_status"] == 0
+        assert [res[m.name]["counters"]["cycles"][r] for r in range(2)] == [want["cycles"]] * 2
+        assert all(res[m.name]["counters"][k][0] == want[k] for k in S.COUNTERS)
+    # more rows cost more cycles; a lone read costs the DDR4 latency over the fetch alone
+    c = {m.name: hw.micro_counters(spec, m, 0)["cycles"] for m in progs}
+    assert c["end"] < c["load1"] < c["load16"] < c["load256"] < c["load1024"]
+    assert c["store1"] < c["store64"] < c["store1024"]
+    slow = hw.micro_counters(spec, progs[1], 1, MemTiming(rd_latency=F2_DDR4.rd_latency + 5,
+                                                          b_latency=F2_DDR4.b_latency))
+    fast = hw.micro_counters(spec, progs[1], 1, MemTiming(rd_latency=F2_DDR4.rd_latency,
+                                                          b_latency=F2_DDR4.b_latency))
+    assert slow["cycles"] - fast["cycles"] == 10       # the fetch burst and the LOAD burst
+    inter = ses.run(hw.micro_interleaved(few, 2), card)
+    assert all(len(v) == 2 for v in inter.values())
+
+
+def test_cli_bench_and_micro_on_model(tmp_path, capsys):
+    f = tmp_path / "b.json"
+    rc = cli.main(["--model", "bench", "selftest", "--runs", "5", "--inputs", "2", "--phases", "4",
+                   "--out", str(f)])
+    out = capsys.readouterr().out
+    assert rc == 0 and "all bit-exact" in out, out
+    d = json.loads(f.read_text())
+    assert d["kind"] == "bench" and d["runs"] == 5 and d["device"] == "model"
+    assert len(d["counters"]["cycles"]) == 5 and d["above_bound"] == 0
+    assert d["predicted"]["bound"] >= d["cycles"]["max"] >= d["cycles"]["min"] >= d["predicted"]["ideal"]
+    f = tmp_path / "m.json"
+    rc = cli.main(["--model", "micro", "--runs", "2", "--rounds", "1", "--only", "end,load1",
+                   "--out", str(f)])
+    d = json.loads(f.read_text())
+    assert rc == 0 and set(d["programs"]) == {"end", "load1"} and d["ddr4_model"]["rd_latency"] == 32
+    assert len(d["interleaved"]["load1"]) == 1
+
+
+def test_calibration_recovers_a_known_ddr4_timing():
+    """Micro results made by the card model with another DDR4 timing: the latency fit finds
+    that timing from the minima (zero residual), starting from the assumptions of ADR-0021."""
+    from dataclasses import replace
+    from pulsar.f2 import calib, hw
+    spec = S.CONFIGS["n16"]
+    true = replace(spec.mem, rd_latency=37, b_latency=20, row_miss=11)
+    card = ModelCard(spec, timing=true, mem_bytes=1 << 30, phase_from_time=True)
+    names = ("end", "load1", "load16", "store1", "store16", "stride10", "stride14", "stride20")
+    progs = [m for m in hw.micro_programs(spec.cfg) if m.name in names]
+    res = ses.run(hw.micro(progs, 12), card)
+    table = calib.micro_table(spec, {"programs": res})
+    fit = calib.fit_latency(spec, table, params=("rd_latency", "b_latency", "row_miss"))
+    assert fit["params"] == {"rd_latency": 37, "b_latency": 20, "row_miss": 11}, fit
+    assert fit["abs_error"] == 0 and fit["abs_error_start"] > 0
+    m, addr, c = table[1]
+    cmp_ = calib.compare(c, calib.phase_cycles(spec, m, addr, true, step=64))
+    assert cmp_["min_diff"] == 0 and cmp_["measured"]["runs"] == 12

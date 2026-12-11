@@ -249,6 +249,28 @@ async def cl_xsim_trace(dut):
                   [c["cycles"] for c in got])
 
 
+@cocotb.test()
+async def cl_micro(dut):
+    """The microbenchmark programs of the DDR4 calibration (pulsar.f2.hw, stage 13), twice
+    each: all ten counters equal the cycle model for the refresh phase of each start. So on
+    hardware a difference from the model in these programs comes from the real sh_ddr."""
+    from pulsar.f2 import hw
+    tb = ClTB(dut, 1 << 30)
+    await tb.start()
+    await tb.run(ses.wait_ddr(interval_s=200e-9))
+    progs = hw.micro_programs(tb.spec.cfg)
+    res = await tb.run(hw.micro(progs, 2))
+    assert len(tb.starts) == 2 * len(progs)
+    for i, m in enumerate(progs):
+        assert res[m.name]["bad_status"] == 0, m.name
+        for r in range(2):
+            got = {n: res[m.name]["counters"][n][r] for n in S.COUNTERS}
+            want = hw.micro_counters(tb.spec, m, i, tb.timing, tb.starts[2 * i + r])
+            assert got == want, f"{m.name} run {r}: measured {got} != predicted {want}"
+    dut._log.info("cl_micro: %d programs, cycles %s", len(progs),
+                  {m.name: res[m.name]["counters"]["cycles"] for m in progs})
+
+
 def _run(name: str, cases, extra=None):
     sp = S.CONFIGS[name]
     simlib.run("pulsar_cl_core", "test_cl", sp.cfg.rtl_params(), block="aws_f2_cl",
@@ -257,7 +279,7 @@ def _run(name: str, cases, extra=None):
 
 
 def test_cl_n16():
-    _run("n16", ["cl_registers", "cl_selftest", "cl_mnist", "cl_xsim_trace"])
+    _run("n16", ["cl_registers", "cl_selftest", "cl_mnist", "cl_xsim_trace", "cl_micro"])
 
 
 def test_cl_resnet18():

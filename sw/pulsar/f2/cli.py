@@ -16,6 +16,13 @@
         Exit code 0 = all three, 1 = wrong output or above the bound, 2 = outside the set
         (the DDR4 model needs calibration: report the numbers).
 
+  pulsar-f2 bench mnist --runs 1000 --out f.json   every run checked against the golden
+        model, all ten hardware counters of every run recorded (pulsar.f2.hw)
+  pulsar-f2 soak mnist --minutes 30 --out f.json   the same for a given time; constant
+        memory read back and compared every minute
+  pulsar-f2 micro --runs 2000 --out f.json         microbenchmark programs for the DDR4
+        calibration (ADR-0021 A2-A8)
+
 Options: --config n16|n32 (must match the AFI; probe tells), --slot, --model (run against
 the Python model of the card instead of an F2: no AWS needed).
 """
@@ -141,6 +148,103 @@ def _progress(done, total):
         print(file=sys.stderr)
 
 
+def _inputs(net_name: str, net, count: int, first: int = 0) -> tuple[list, list]:
+    """``count`` inputs of a network: MNIST test images first .. , synthetic ResNet-18
+    images, seeded random tensors for the self-test."""
+    xs, labels = [], []
+    for k in range(first, first + count):
+        img = f"synthetic:{k}" if net_name == "resnet18" else str(k)
+        xq, label = _input(net_name, net, img)
+        xs.append(xq)
+        labels.append(label)
+    return xs, labels
+
+
+def _meta(args, spec, info: dict, clk: dict | None) -> dict:
+    import datetime
+    import socket
+    return {"when_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+            "device": "model" if args.model else "AWS F2 (VU47P)", "host": socket.gethostname(),
+            "config": spec.name, "afi": getattr(args, "afi", None), "probe": info, "clock": clk,
+            "ddr4_model": {k: getattr(spec.mem, k) for k in
+                           ("rd_latency", "rd_gap", "wr_gap", "b_latency", "row_miss", "row_bits",
+                            "banks", "t_refi", "t_rfc", "wc_extra")}}
+
+
+def _write(path: str, d: dict) -> None:
+    f = Path(path)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(d))
+    print(f"wrote {f}")
+
+
+def measure(args, spec, dev, info) -> int:
+    """bench / soak / micro on a device."""
+    from . import hw
+    clk = ses.run(ses.measure_clock(), dev)
+    meta = _meta(args, spec, info, clk)
+    mhz = spec.clock_mhz
+    if args.cmd == "micro":
+        progs = hw.micro_programs(spec.cfg)
+        if args.only:
+            progs = [m for m in progs if m.name in args.only.split(",")]
+
+        def prog(i, n, name, lo, hi):
+            print(f"  [{i}/{n}] {name}: cycles {lo:,} .. {hi:,}", flush=True)
+        t0 = time.monotonic()
+        res = ses.run(hw.micro(progs, args.runs, prog), dev)
+        inter = ses.run(hw.micro_interleaved(progs, args.rounds), dev) if args.rounds else {}
+        _write(args.out, {"kind": "micro", **meta, "runs": args.runs, "programs": res,
+                          "interleaved": inter, "wall_s": time.monotonic() - t0})
+        return 1 if any(r["bad_status"] for r in res.values()) else 0
+
+    net = board_network(args.net, ROOT)
+    cm = compile_for(spec, net)
+    if args.reload or not ses.run(ses.loaded(cm), dev):
+        t0 = time.monotonic()
+        print(f"loading {cm.dram.top >> 10} KiB through PCIS (BAR4)", flush=True)
+        ses.run(ses.load(cm, progress=_progress), dev)
+        print(f"  done in {time.monotonic() - t0:.2f} s")
+    n_in = min(args.inputs, args.runs) if args.cmd == "bench" else args.inputs
+    xs, labels = _inputs(args.net, net, n_in)
+    print(f"golden model on {len(xs)} inputs...", flush=True)
+    ys = hw.golden_outputs(cm, xs)
+    b = bounds(spec, cm, args.phases)
+    pred = {k: b[k] for k in ("ideal", "set", "bound", "phases", "t_refi")}
+    t0 = time.monotonic()
+    if args.cmd == "bench":
+        res = ses.run(hw.bench(cm, xs, ys, args.runs), dev)
+        cyc = res["counters"]["cycles"]
+        bad = len(res["wrong_output"]) + len(res["bad_status"])
+        above = sum(c > b["bound"] for c in cyc)
+    else:
+        def prog(t, runs, errors, lo, hi):
+            print(f"  {t / 60:5.1f} min: {runs:,} runs, {errors} errors, cycles {lo:,} .. {hi:,}",
+                  flush=True)
+        res = ses.run(hw.soak(cm, xs, ys, args.minutes * 60.0, b["bound"], progress=prog), dev)
+        cyc = res["hist"]["cycles"]
+        bad = (res["wrong_output"] + res["bad_status"] + res["memory_bytes_differ"]
+               + res["memory_bytes_differ_final_full"])
+        above = res["above_bound"]
+    wall = time.monotonic() - t0
+    sm = hw.summary(cyc)
+    correct = None
+    if labels[0] is not None:
+        correct = sum(int(y.reshape(-1).argmax()) == lb for y, lb in zip(ys, labels))
+    _write(args.out, {"kind": args.cmd, **meta, "net": args.net, "predicted": pred,
+                      "golden_correct": correct, "golden_inputs": len(xs), "wall_s": wall,
+                      "cycles": {k: v for k, v in sm.items() if k != "hist"},
+                      "above_bound": above, **res})
+    inside = sum(c for v, c in sm["hist"] if b["set"][0] <= v <= b["set"][1])
+    print(f"{args.net}: {sm['runs']:,} runs in {wall:.1f} s; outputs "
+          + ("all bit-exact with the golden model" if not bad else f"ERRORS: {bad}"))
+    print(f"  cycles min {sm['min']:,} / median {sm['p50']:,.0f} / max {sm['max']:,} "
+          f"({sm['max'] / mhz:.2f} us at {mhz:g} MHz)")
+    print(f"  predicted set {b['set'][0]:,} .. {b['set'][1]:,}: {inside:,} runs inside; "
+          f"ideal {b['ideal']:,}; bound {b['bound']:,}: {above} runs above")
+    return 1 if (bad or above) else 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="pulsar-f2", description=__doc__.splitlines()[0])
     ap.add_argument("--config", default="n16", choices=sorted(S.CONFIGS))
@@ -159,6 +263,24 @@ def main(argv=None) -> int:
     r.add_argument("--image", default="0", help="MNIST index / .pgm / .npy, synthetic:K")
     r.add_argument("--reload", action="store_true")
     r.add_argument("--phases", type=int, default=None)
+    for name in ("bench", "soak"):
+        m = sub.add_parser(name)
+        m.add_argument("net", choices=["mnist", "resnet18", "selftest"])
+        m.add_argument("--inputs", type=int, default=1000, help="distinct inputs cycled over")
+        m.add_argument("--reload", action="store_true")
+        m.add_argument("--phases", type=int, default=None)
+        m.add_argument("--out", required=True)
+        m.add_argument("--afi", default=None, help="AGFI id, recorded in the result")
+        if name == "bench":
+            m.add_argument("--runs", type=int, default=1000)
+        else:
+            m.add_argument("--minutes", type=float, default=30.0)
+    m = sub.add_parser("micro")
+    m.add_argument("--runs", type=int, default=2000)
+    m.add_argument("--rounds", type=int, default=200, help="interleaved rounds (0: none)")
+    m.add_argument("--only", default="", help="comma-separated program names")
+    m.add_argument("--out", required=True)
+    m.add_argument("--afi", default=None)
     args = ap.parse_args(argv)
     spec = S.CONFIGS[args.config]
 
@@ -181,7 +303,9 @@ def main(argv=None) -> int:
     cm = compile_for(spec, net) if net is not None else None
     if args.model:
         from .device import ModelCard
-        dev = ModelCard(spec, cm)
+        if args.cmd in ("bench", "soak"):
+            cm = compile_for(spec, board_network(args.net, ROOT))
+        dev = ModelCard(spec, cm, mem_bytes=1 << 30, phase_from_time=args.cmd != "run")
     else:
         from .device import Mmio
         dev = Mmio(args.slot, window=spec.dram_bytes)
@@ -197,6 +321,8 @@ def main(argv=None) -> int:
         print(f"CL clock: {clk['mhz']:.3f} MHz measured ({clk['cycles']} cycles in "
               f"{clk['global_ticks']} shell ticks of 4 ns), nominal {info['clk_mhz_nominal']} MHz")
         return 0
+    if args.cmd in ("bench", "soak", "micro"):
+        return measure(args, spec, dev, info)
     # run
     if args.reload or not ses.run(ses.loaded(cm), dev):
         t0 = time.monotonic()

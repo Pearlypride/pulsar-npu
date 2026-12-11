@@ -54,6 +54,14 @@ class Mmio:
                 f"found {len(devs)}. Load it first: pulsar-f2 afi-load <agfi-id>")
         self.path = devs[slot]
         self._files, self._maps = [], []
+        # No kernel driver binds the application PF, so memory decoding may be off (the
+        # BARs would read all ones): sysfs "enable" turns it on (pci_enable_device).
+        en = self.path / "enable"
+        try:
+            if en.read_text().strip() == "0":
+                en.write_text("1")
+        except OSError:
+            pass
         self.bar0 = self._map("resource0", 0x2000)
         wc = self.path / "resource4_wc"
         self.bar4 = self._map("resource4", window)
@@ -111,9 +119,13 @@ class ModelCard:
     the host is going to load (the model runs that program when START names its address);
     ``timing``: DDR4 timing of the cycle model (default the spec's)."""
 
-    def __init__(self, spec: S.F2Spec, cm=None, timing=None, mem_bytes: int = 1 << 28):
+    def __init__(self, spec: S.F2Spec, cm=None, timing=None, mem_bytes: int = 1 << 28,
+                 phase_from_time: bool = False):
         self.spec, self.cm = spec, cm
         self.timing = timing or spec.mem
+        # False: every run starts at the timing's refresh phase (one cycle count per
+        # program). True: the phase follows the card's virtual time, as on hardware.
+        self.phase_from_time = phase_from_time
         self.dram = bytearray(mem_bytes)
         self.regs = {S.CSR_PROG: 0, S.CSR_STATUS: 0, S.CSR_CTRL: 0, S.CL_SCRATCH: 0}
         self.counters = dict.fromkeys(S.COUNTERS, 0)
@@ -169,18 +181,38 @@ class ModelCard:
             return self.regs.get(off, 0)
         raise ValueError(op)
 
+    def _timing(self):
+        t = self.timing
+        if self.phase_from_time and t.t_refi:
+            from dataclasses import replace
+            t = replace(t, refresh_phase=(t.refresh_phase + self._cycles()) % t.t_refi)
+        return t
+
     def _run(self):
         from pulsar.compiler.predict import predict
         from pulsar.golden.machine import Machine
         cm = self.cm
-        if cm is None or self.regs[S.CSR_PROG] != cm.prog_addr:
-            self.regs[S.CSR_STATUS] = 0b100          # ERROR: unknown program
-            return
-        top = cm.dram.top
-        img = np.frombuffer(bytes(self.dram[:top]), np.uint8).copy()
-        out = Machine(cm.cfg, img).run(cm.program, max_insns=10 ** 8).dram
-        self.dram[:top] = bytes(np.asarray(out, np.uint8)[:top])
-        pred = predict(cm, self.spec.path(self.timing))
-        self.counters = dict(pred.sim.counters)
+        prog = self.regs[S.CSR_PROG]
+        if cm is not None and prog == cm.prog_addr:
+            top = cm.dram.top
+            img = np.frombuffer(bytes(self.dram[:top]), np.uint8).copy()
+            out = Machine(cm.cfg, img).run(cm.program, max_insns=10 ** 8).dram
+            self.dram[:top] = bytes(np.asarray(out, np.uint8)[:top])
+            self.counters = dict(predict(cm, self.spec.path(self._timing())).sim.counters)
+        else:
+            # Another program in card memory (pulsar.f2.hw micro programs): counters from
+            # the cycle model; its effect on memory is not modelled.
+            from pulsar.perf.cyclesim import simulate
+            words = []
+            for k in range(4096):
+                w = int.from_bytes(self.dram[prog + 16 * k:prog + 16 * k + 16], "little")
+                words.append(w)
+                if w & 0xF == 7:                     # END
+                    break
+            else:
+                self.regs[S.CSR_STATUS] = 0b100      # ERROR: no program there
+                return
+            self.counters = dict(simulate(words, self.spec.cfg, self.spec.path(self._timing()),
+                                          prog).counters)
         self.t += self.counters["cycles"] / (self.spec.clock_mhz * 1e6)
         self.regs[S.CSR_STATUS] = 0b010
