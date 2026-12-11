@@ -1,0 +1,13 @@
+{
+ "instance": "f2.6xlarge",
+ "zone": "us-east-1a",
+ "shell": "0x10212415",
+ "pci_device": "1d0f:f0aa",
+ "ami": "FPGA Developer AMI 1.19.3 (Rocky 8.10)",
+ "date": "2026-12-11",
+ "clock_mhz": 250.0002,
+ "clock_cycles": 5000087778,
+ "clock_seconds": 20.000334,
+ "minutes": 80,
+ "cost_usd": 2.65
+}
