@@ -57,7 +57,8 @@
             "c7i.16xlarge",
             "m7a.4xlarge",
             "m7a.8xlarge",
-            "m7a.16xlarge"
+            "m7a.16xlarge",
+            "f2.6xlarge"
           ]
         }
       }

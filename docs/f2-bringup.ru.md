@@ -44,7 +44,7 @@ pulsar-f2 bounds resnet18                 # идеал / выборка множ
 разрешает только в us-east-1:
 - запуск инстансов только с тегом `project=pulsar`, только перечисленных типов
   (`r6i.2xlarge`, `r6i.4xlarge`; с этапа 8d ещё `c7a.4xlarge` / `c7i.4xlarge` для облачного
-  воркера, [cloud.ru.md](cloud.ru.md); `f2.6xlarge` добавим, когда одобрят квоту), только из
+  воркера, [cloud.ru.md](cloud.ru.md); с этапа 13 — `f2.6xlarge`, единственный инстанс с FPGA, на который хватает квоты в 24 vCPU), только из
   образов Amazon, Marketplace или Canonical (Ubuntu), с дисками не больше 300 ГБ;
 - (этап 8d) spot-запросы, создание и подключение диска данных с тегом, сигналы CloudWatch
   `pulsar-*`, просмотр цен spot;

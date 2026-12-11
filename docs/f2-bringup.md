@@ -45,7 +45,7 @@ The work runs as a dedicated IAM user `pulsar-f2` with the managed policy
 allows, in us-east-1 only:
 - launching instances only with the tag `project=pulsar`, only of the listed types
   (`r6i.2xlarge`, `r6i.4xlarge`; since stage 8d also `c7a.4xlarge` / `c7i.4xlarge` for the
-  cloud worker, [cloud.md](cloud.md); `f2.6xlarge` is added when the quota arrives), only from
+  cloud worker, [cloud.md](cloud.md); since stage 13 `f2.6xlarge`, the one FPGA instance the 24-vCPU quota allows), only from
   Amazon, Marketplace or Canonical (Ubuntu) images, with volumes of at most 300 GB;
 - (stage 8d) spot requests, a tagged data volume created and attached, `pulsar-*`
   CloudWatch alarms, spot price lookups;
