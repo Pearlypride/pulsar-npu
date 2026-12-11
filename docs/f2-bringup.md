@@ -179,6 +179,32 @@ Then fit A2–A9 so that all ten counters match `F2Path` for some refresh phase 
 Put the measured values into `F2_DDR4` (`sw/pulsar/perf/f2.py`), mark them measured in
 ADR-0021, and redo `pulsar-f2 bounds`.
 
+## 7. Next AFI: weight decoder v2 (plan only, nothing built)
+
+The AFI on F2 today (`agfi-0004fac1139abe576`, stage 8c) has no weight decoder: INT8 weights
+only. An AFI with the decoder of ADR-0024 / ADR-0027 (`W_PACK`, `W_AFF`, `W_ZP`) is a
+separate step with its own go-ahead. The order, with what each step costs:
+
+| # | step | where | estimate |
+|---|---|---|---|
+| 1 | CL parameters: `W_PACK` / `W_AFF` / `W_ZP` through `pulsar_cl_core` and `cl_pulsar.sv` (three more `PULSAR_*` defines from `F2Spec.defines()`), a configuration `n16v2` in `pulsar.f2.spec`, feature bits in the CL `CONFIG` register so that `probe` tells the AFIs apart | repository | no AWS |
+| 2 | a start stamp: the CL cycle counter latched at START, readable after the run (see the calibration notes: it lets runs be ordered by refresh phase) | repository | no AWS |
+| 3 | CL simulation (`sim/aws_f2`): the n16 suite unchanged for `n16v2` (INT8 programs must give the same counters: the decoder is bypassed), plus a packed MNIST (AF4, AF3, mixed) bit-exact with all counters equal to the model | cloud worker | ≈ $0.1 |
+| 4 | HDK XSIM with the real `sh_ddr` on the build instance, trace with a packed network | r6i.2xlarge, ≈ 1 h | ≈ $0.5 |
+| 5 | Vivado build (`scripts/f2_build.sh n16v2`) | r6i.2xlarge, ≈ 45 – 60 min | ≈ $0.5 |
+| 6 | AFI from the tarball | S3 | cents |
+| 7 | F2 session: self-test, MNIST INT8 (must equal this stage's numbers), MNIST AF4 / AF3 with GPTQ, ResNet-18 AF4; cycles against the recomputed bound | f2.6xlarge, ≈ 1 h | ≈ $2 |
+
+**Known risk: timing.** The current AFI closed 250 MHz with WNS +0.041 ns. The decoder adds
+logic (Yosys estimate at N = 16: +2,836 LUT, +679 FF over no decoder, ADR-0027) next to the
+weight scratchpad in SLR2. Its own path is registered (fixed latency 3), so it should not be
+the critical path, but the placement changes. If WNS goes negative: first another
+placement / phys_opt directive, then a register stage on the worst path (the stage-8c report hid
+its cell names, so the first job is a report that names the path), then `--dsp on`. A build that misses timing is
+not turned into an AFI.
+
+**Not in this plan:** N = 32, HBM, the LLM path on hardware.
+
 ---
 
 **Кратко (RU)** — см. [f2-bringup.ru.md](f2-bringup.ru.md).
