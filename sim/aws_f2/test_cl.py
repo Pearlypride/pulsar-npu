@@ -105,6 +105,7 @@ class ClTB:
                 mem = self.ddr
                 assert not (mem._rq or mem._awq or mem._bq), "DDR busy at START"
                 mem._open.clear()
+                mem._cmd_free = 0
                 self.starts.append(c)
             running = run
             m = AxiMasterSignals(

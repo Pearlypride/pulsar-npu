@@ -22,7 +22,7 @@ from pulsar.f2.device import Mmio, ModelCard, find_devices
 from pulsar.lab import parsers as P
 from pulsar.lab.collect import Collector
 from pulsar.perf.axi_mem import AxiMasterSignals, MemTiming
-from pulsar.perf.f2 import F2_DDR4, F2Path
+from pulsar.perf.f2 import F2_DDR4, F2_DDR4_ASSUMED, F2Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -181,7 +181,9 @@ def test_f2_ddr4_bound_dominates_phases():
     cm = cli.compile_for(spec, board_network("selftest", ROOT))
     d = cli.bounds(spec, cm, phases=8, workers=2)
     assert d["ideal"] <= d["set"][0] <= d["set"][1] <= d["bound"]
-    assert F2_DDR4.t_refi == 1950 and F2_DDR4.t_rfc == 138
+    # the measured timing (stage 13) and the assumptions it replaced
+    assert (F2_DDR4.t_refi, F2_DDR4.t_rfc, F2_DDR4.cmd_refresh) == (870, 106, True)
+    assert (F2_DDR4_ASSUMED.t_refi, F2_DDR4_ASSUMED.t_rfc, F2_DDR4_ASSUMED.cmd_refresh) == (1950, 138, False)
 
 
 def test_xsim_trace_replays_on_the_card_model():
@@ -340,6 +342,83 @@ def test_hw_micro_programs_on_model_card():
     assert all(len(v) == 2 for v in inter.values())
 
 
+def test_hw_micro_sets_2_and_3():
+    """The later program sets: unique names over all sets, one page each, inside the card's
+    memory window, and the card model runs them with the model's counters."""
+    from pulsar.f2 import hw
+    from pulsar.isa.encoding import Load, Store
+    spec = S.CONFIGS["n16"]
+    sets = [hw.micro_programs(spec.cfg), hw.micro_programs2(spec.cfg), hw.micro_programs3(spec.cfg)]
+    names = [m.name for progs in sets for m in progs]
+    assert len(set(names)) == len(names)
+    for progs in sets[1:]:
+        for m in progs:
+            assert len(m.words()) * 8 <= hw.PAGE, m.name
+            for i in m.insns:
+                if isinstance(i, (Load, Store)):
+                    rows = i.seg_count * i.seg_rows
+                    assert i.dram_addr % 64 == 0 and rows >= 1, m.name
+                    assert i.dram_addr + (i.seg_count - 1) * i.dram_stride + i.seg_rows * 16 <= spec.dram_bytes
+    card = ModelCard(spec, mem_bytes=1 << 30)
+    for progs, pick in ((sets[1], ("pair17", "back17", "segs8_12", "loads8")),
+                        (sets[2], ("nop16", "loadP16", "ld_st16", "mix4", "segrow4"))):
+        few = [m for m in progs if m.name in pick]
+        assert len(few) == len(pick)
+        res = ses.run(hw.micro(few, 1, cycles_only=True), card)
+        for i, m in enumerate(few):
+            assert res[m.name]["bad_status"] == 0
+            assert res[m.name]["counters"]["cycles"] == [hw.micro_counters(spec, m, i)["cycles"]]
+
+
+def test_hw_micro_sets_4_and_5():
+    """The diagnostic sets (a LOAD after a STORE, bursts off the 64-byte beat): unique
+    names over all five sets, one page each, inside the card's memory window; the card model
+    runs them with the model's cycle count."""
+    from pulsar.f2 import hw
+    from pulsar.isa.encoding import Load, Store
+    spec = S.CONFIGS["n16"]
+    sets = [f(spec.cfg) for f in (hw.micro_programs, hw.micro_programs2, hw.micro_programs3,
+                                  hw.micro_programs4, hw.micro_programs5)]
+    names = [m.name for progs in sets for m in progs]
+    assert len(set(names)) == len(names)
+    off_beat = 0
+    for progs in sets[3:]:
+        for m in progs:
+            assert len(m.words()) * 8 <= hw.PAGE, m.name
+            for i in m.insns:
+                if isinstance(i, (Load, Store)):
+                    assert i.seg_count * i.seg_rows >= 1, m.name
+                    assert i.dram_addr + (i.seg_count - 1) * i.dram_stride + i.seg_rows * 16 <= spec.dram_bytes
+                    off_beat += i.dram_addr % 64 != 0
+    assert off_beat > 20                       # the sets do leave the beat grid
+    card = ModelCard(spec, mem_bytes=1 << 30)
+    for progs in sets[3:]:
+        few = progs[:: max(1, len(progs) // 5)][:5]
+        res = ses.run(hw.micro(few, 1, cycles_only=True), card)
+        for i, m in enumerate(few):
+            assert res[m.name]["bad_status"] == 0
+            assert res[m.name]["counters"]["cycles"] == [hw.micro_counters(spec, m, i)["cycles"]]
+
+
+def test_cli_prefix_on_model(tmp_path, capsys):
+    """`pulsar-f2 prefix`: the first k instructions of a network plus END, every counter of
+    every run; cycles and executed instructions grow with k, the whole program last."""
+    from pulsar.f2 import hw
+    f = tmp_path / "p.json"
+    rc = cli.main(["--model", "prefix", "selftest", "--runs", "2", "--step", "40", "--out", str(f)])
+    assert rc == 0, capsys.readouterr().out
+    d = json.loads(f.read_text())
+    assert d["kind"] == "prefix" and d["net"] == "selftest" and d["addr"] == hw.PREFIX_PROG
+    ks = sorted(int(k) for k in d["prefixes"])
+    assert ks[0] == 0 and ks[-1] == d["insns"] - 1 and len(ks) >= 4
+    med = [min(d["prefixes"][str(k)]["counters"]["cycles"]) for k in ks]
+    assert med == sorted(med) and med[0] < 200 < med[-1]
+    for k in ks:
+        p = d["prefixes"][str(k)]
+        assert p["bad_status"] == 0 and set(p["counters"]) == set(S.COUNTERS)
+        assert p["counters"]["insns"] == [k] * 2              # END itself is not counted
+
+
 def test_cli_bench_and_micro_on_model(tmp_path, capsys):
     f = tmp_path / "b.json"
     rc = cli.main(["--model", "bench", "selftest", "--runs", "5", "--inputs", "2", "--phases", "4",
@@ -354,7 +433,7 @@ def test_cli_bench_and_micro_on_model(tmp_path, capsys):
     rc = cli.main(["--model", "micro", "--runs", "2", "--rounds", "1", "--only", "end,load1",
                    "--out", str(f)])
     d = json.loads(f.read_text())
-    assert rc == 0 and set(d["programs"]) == {"end", "load1"} and d["ddr4_model"]["rd_latency"] == 32
+    assert rc == 0 and set(d["programs"]) == {"end", "load1"} and d["ddr4_model"]["rd_latency"] == F2_DDR4.rd_latency
     assert len(d["interleaved"]["load1"]) == 1
 
 
@@ -370,9 +449,26 @@ def test_calibration_recovers_a_known_ddr4_timing():
     progs = [m for m in hw.micro_programs(spec.cfg) if m.name in names]
     res = ses.run(hw.micro(progs, 12), card)
     table = calib.micro_table(spec, {"programs": res})
-    fit = calib.fit_latency(spec, table, params=("rd_latency", "b_latency", "row_miss"))
+    fit = calib.fit_latency(spec, table, params=("rd_latency", "b_latency", "row_miss"),
+                            steady=False, stat=min)
     assert fit["params"] == {"rd_latency": 37, "b_latency": 20, "row_miss": 11}, fit
     assert fit["abs_error"] == 0 and fit["abs_error_start"] > 0
     m, addr, c = table[1]
     cmp_ = calib.compare(c, calib.phase_cycles(spec, m, addr, true, step=64))
     assert cmp_["min_diff"] == 0 and cmp_["measured"]["runs"] == 12
+
+
+def test_calibration_finds_the_stall_from_one_burst_runs():
+    """Runs of the one-burst program at every stall phase of a known timing: the tail of
+    the cycle counts gives the period exactly and the length within a cycle."""
+    from dataclasses import replace
+    from pulsar.f2 import calib, hw
+    spec = S.CONFIGS["n16"]
+    t = replace(spec.mem, cmd_refresh=True, rd_cmd=10, t_refi=600, t_rfc=80)
+    end = hw.micro_programs(spec.cfg)[0]
+    c = calib.phase_cycles(spec, end, hw.micro_addr(0), t, step=1)
+    fit = calib.fit_stall(c)
+    assert fit["max_delay"] == 80 and abs(fit["period"] - 600) < 1 and abs(fit["length"] - 80) <= 1.01
+    # a command that arrives during the stall waits for its end: every delay 1 .. 80
+    e = c - calib.mode(c)
+    assert set(e[e > 0].tolist()) == set(range(1, 81)) and (e > 0).sum() <= 82

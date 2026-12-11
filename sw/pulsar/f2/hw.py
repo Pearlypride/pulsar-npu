@@ -212,6 +212,175 @@ def micro_programs(cfg: PulsarConfig) -> list[Micro]:
     return uniq
 
 
+def micro_programs2(cfg: PulsarConfig) -> list[Micro]:
+    """Second set (after the first F2 session): how the latency of a burst depends on where
+    the previous one went, how bursts in flight add up, and long programs that contain
+    several refreshes."""
+    bb, d = cfg.beat_bytes, MICRO_DATA
+    out = []
+    for s in range(6, 30):
+        out.append(Micro(f"pair{s}", (Load(Buf.W, 0, d, 2, 1, 1 << s),),
+                         ((d, bb), (d + (1 << s), bb)), f"two single-row reads {1 << s} bytes apart"))
+    for s in (12, 14, 16, 17, 18, 20, 24, 28):
+        out.append(Micro(f"back{s}", (Load(Buf.W, 0, d, 1, 1), Load(Buf.W, 1, d + (1 << s), 1, 1),
+                                      Load(Buf.W, 2, d, 1, 1)),
+                         ((d, bb), (d + (1 << s), bb)),
+                         f"read, read {1 << s} bytes away, read the first again"))
+    for s in (6, 12, 17, 24):
+        for n in (2, 4, 8, 16, 32, 64):
+            if s == 24 and n == 64:
+                continue                            # would leave the 1 GiB window
+            reads = tuple((d + (i << s), bb) for i in range(n))
+            out.append(Micro(f"segs{n}_{s}", (Load(Buf.W, 0, d, n, 1, 1 << s),), reads,
+                             f"{n} single-row reads {1 << s} bytes apart"))
+    k = min(1024, cfg.wbuf_rows)
+    for n in (8, 32):
+        out.append(Micro(f"loads{n}", tuple(Load(Buf.W, 0, d, 1, k) for _ in range(n)),
+                         ((d, k * bb),), f"{n} LOADs of {k} rows: several refreshes inside"))
+        out.append(Micro(f"stores{n}", tuple(Store(0, d + (1 << 20), 1, min(k, cfg.acc_rows))
+                                             for _ in range(n)), (),
+                         f"{n} STOREs of {k} rows: several refreshes inside"))
+    return out
+
+
+def micro_programs3(cfg: PulsarConfig) -> list[Micro]:
+    """Third set: what a network does and the first two sets do not - long instruction
+    fetch, LOADs into the other scratchpads, reads and writes together, many short
+    transfers from different pages of one 128 KiB window."""
+    from pulsar.isa.encoding import Nop
+    bb, d = cfg.beat_bytes, MICRO_DATA
+    pg = lambda i: d + (i % 32) * PAGE                      # noqa: E731
+    out = []
+    for n in (16, 64, 240):
+        out.append(Micro(f"nop{n}", tuple(Nop() for _ in range(n)), (),
+                         f"fetch only: {n} instructions"))
+    for k in (1, 16, 64):
+        out.append(Micro(f"loadA{k}", (Load(Buf.A, 0, d, 1, k),), ((d, k * bb),),
+                         f"LOAD of {k} rows into the activation scratchpad"))
+        out.append(Micro(f"loadP{k}", (Load(Buf.P, 0, d, 1, k),), ((d, k * 4 * cfg.n),),
+                         f"LOAD of {k} parameter rows"))
+    for k in (1, 16, 64, 256):
+        out.append(Micro(f"ld_st{k}", (Load(Buf.W, 0, d, 1, k), Store(0, d + (1 << 16), 1, k)),
+                         ((d, k * bb),), f"LOAD of {k} rows, then STORE of {k} rows elsewhere"))
+        out.append(Micro(f"st_ld{k}", (Store(0, d, 1, k), Load(Buf.W, 0, d, 1, k)),
+                         ((d, k * bb),), f"STORE of {k} rows, then LOAD of the same rows"))
+    for n in (4, 16, 64):
+        out.append(Micro(f"multi{n}", tuple(Load(Buf.W, (16 * i) % 512, pg(i), 1, 16) for i in range(n)),
+                         tuple((pg(i), 16 * bb) for i in range(min(n, 32))),
+                         f"{n} LOADs of 16 rows from different pages of one window"))
+        out.append(Micro(f"multis{n}", tuple(Store((16 * i) % 512, pg(i), 1, 16) for i in range(n)), (),
+                         f"{n} STOREs of 16 rows to different pages of one window"))
+        mix = tuple(Load(Buf.W, (16 * i) % 512, pg(i), 1, 16) if i % 2 == 0
+                    else Store((16 * i) % 512, pg(i + 15), 1, 16) for i in range(n))
+        out.append(Micro(f"mix{n}", mix, tuple((pg(i), 16 * bb) for i in range(0, min(n, 32), 2)),
+                         f"{n} alternating LOADs and STOREs of 16 rows"))
+        out.append(Micro(f"segrow{n}", (Load(Buf.W, 0, d, n, 4, 4 * bb),),
+                         ((d, n * 4 * bb),), f"one LOAD of {n} adjacent segments of 4 rows"))
+    return out
+
+
+def micro_programs4(cfg: PulsarConfig) -> list[Micro]:
+    """Fourth set (after the prefix runs of stage 13 showed where the networks leave the
+    model): a LOAD right after a STORE of several segments, as a layer's output is stored
+    and read back. Segment count, segment size, alignment to the 64-byte DDR4 beat, the
+    distance of the LOAD (the stored bytes or another window) and idle instructions between
+    the two are varied."""
+    from pulsar.isa.encoding import Nop
+    bb, d = cfg.beat_bytes, MICRO_DATA
+    far = d + (1 << 20)
+
+    def parts(n, r, s, off):
+        tag = f"{n}x{r}s{s}" + (f"o{off}" if off else "")
+        span = ((n - 1) * s + r * bb + off + 63) // 64 * 64 // bb     # rows over the stored bytes
+        what = f"STORE of {n} segments of {r} rows, {s} bytes apart" + (f", {off} bytes into a beat" if off else "")
+        return tag, Store(0, d + off, n, r, s), span, what
+
+    out = []
+    shapes = [(1, 40, 0, 0), (2, 10, 192, 0), (4, 10, 192, 0), (6, 10, 192, 0), (12, 10, 192, 0),
+              (24, 10, 192, 0), (12, 10, 192, 208), (12, 12, 192, 0), (12, 4, 64, 0), (12, 1, 64, 0),
+              (12, 1, 16, 0), (6, 5, 80, 0), (6, 4, 64, 0), (3, 3, 48, 0), (12, 16, 256, 0), (32, 4, 64, 0)]
+    for shape in shapes:
+        tag, st, span, what = parts(*shape)
+        out.append(Micro(f"ss{tag}", (st,), (), what))
+        out.append(Micro(f"ssld{tag}", (st, Load(Buf.A, 0, d, 1, span)), ((d, span * bb),),
+                         f"{what}, then LOAD of the {span} rows over them"))
+    for shape in ((12, 10, 192, 0), (6, 5, 80, 0)):
+        tag, st, span, what = parts(*shape)
+        out.append(Micro(f"ssfar{tag}", (st, Load(Buf.A, 0, far, 1, span)), ((far, span * bb),),
+                         f"{what}, then LOAD of {span} rows from another window"))
+        out.append(Micro(f"ldss{tag}", (Load(Buf.A, 0, d, 1, span), st), ((d, span * bb),),
+                         f"LOAD of {span} rows, then {what}"))
+        for k in (8, 32, 64, 128):
+            out.append(Micro(f"ssnop{k}_{tag}", (st, *(Nop() for _ in range(k)), Load(Buf.A, 0, d, 1, span)),
+                             ((d, span * bb),), f"{what}, {k} NOPs, then LOAD of the {span} rows over them"))
+    for r in (4, 5, 10, 30, 156):
+        out.append(Micro(f"st_ldA{r}", (Store(0, d, 1, r), Load(Buf.A, 0, d, 1, r)), ((d, r * bb),),
+                         f"STORE of one segment of {r} rows, then LOAD of the same rows"))
+    return out
+
+
+def micro_programs5(cfg: PulsarConfig) -> list[Micro]:
+    """Fifth set: data for a model in which reads and writes share the DRAM bus (set 4 showed
+    that they do). Write bursts that start off the 64-byte beat, one at a time and in
+    numbers; instruction fetch during a long STORE and during a long LOAD; LOADs that start
+    off the beat; partial last beats."""
+    from pulsar.isa.encoding import Nop
+    bb, d = cfg.beat_bytes, MICRO_DATA
+    far = d + (1 << 20)
+    ld = Load(Buf.A, 0, far, 1, 16)
+    reads = ((far, 16 * bb),)
+    nops = lambda k: tuple(Nop() for _ in range(k))        # noqa: E731
+    out = []
+    for off in (0, 16, 32, 48):
+        for r in (1, 4, 5, 10, 40):
+            out.append(Micro(f"u{off}r{r}", (Store(0, d + off, 1, r), ld), reads,
+                             f"STORE of {r} rows {off} bytes into a beat, then LOAD of 16 rows elsewhere"))
+    for off in (0, 16):
+        for n in (1, 2, 4, 8, 16, 32):
+            out.append(Micro(f"un{n}o{off}", (Store(0, d + off, n, 4, 64), ld), reads,
+                             f"STORE of {n} segments of 4 rows {off} bytes into a beat, then LOAD elsewhere"))
+            out.append(Micro(f"uns{n}o{off}", (Store(0, d + off, n, 4, 64),), (),
+                             f"STORE of {n} segments of 4 rows {off} bytes into a beat"))
+    for k in (8, 16, 32, 64, 128):
+        out.append(Micro(f"stnop{k}", (Store(0, d, 1, 1024), *nops(k)), (),
+                         f"STORE of 1024 rows, then {k} NOPs: instruction fetch during the write"))
+        out.append(Micro(f"ldnop{k}", (Load(Buf.A, 0, d, 1, 1024), *nops(k)), ((d, 1024 * bb),),
+                         f"LOAD of 1024 rows, then {k} NOPs: instruction fetch during the read"))
+        out.append(Micro(f"st16nop{k}", (Store(0, d, 1, 16), *nops(k), ld), reads,
+                         f"STORE of 16 rows, {k} NOPs, LOAD of 16 rows elsewhere"))
+    for off in (16, 32, 48):
+        for n in (1, 4, 12):
+            out.append(Micro(f"lu{n}o{off}", (Load(Buf.W, 0, d + off, n, 4, 64),),
+                             ((d, (n * 64 + 64)),), f"LOAD of {n} segments of 4 rows {off} bytes into a beat"))
+    for r in (2, 3, 6, 7, 8, 12, 16):
+        out.append(Micro(f"tail{r}", (Store(0, d, 12, r, 256), ld), reads,
+                         f"STORE of 12 segments of {r} rows on the beat, then LOAD elsewhere"))
+    for n in (4, 16):
+        mix = tuple(Load(Buf.W, (16 * i) % 512, d + (i % 32) * PAGE, 1, 16) if i % 2 == 0
+                    else Store((16 * i) % 512, d + ((i + 15) % 32) * PAGE + 16, 1, 16) for i in range(n))
+        out.append(Micro(f"umix{n}", mix, tuple((d + i * PAGE, 16 * bb) for i in range(0, min(n, 32), 2)),
+                         f"{n} alternating LOADs and STOREs of 16 rows, the STOREs 16 bytes into a beat"))
+    return out
+
+
+def micro_gaps(progs: list[Micro], gaps_s, runs: int):
+    """Each program ``runs`` times with the host idle for a given time before every START:
+    does what the previous run left (open rows) survive the gap? (ADR-0021 A10)"""
+    yield from micro_setup(progs)
+    out = {}
+    for i, m in enumerate(progs):
+        out[m.name] = {}
+        for g in gaps_s:
+            cyc = []
+            for _ in range(runs):
+                if g:
+                    yield ("sleep", g)
+                res = yield from ses.run_program(micro_addr(i))
+                cyc.append(res["cycles"])
+            out[m.name][str(g)] = cyc
+    return out
+
+
 def micro_addr(index: int) -> int:
     return MICRO_PROG + index * PAGE
 
@@ -231,23 +400,55 @@ def micro_setup(progs: list[Micro]):
     yield from ses.sync_mem(MICRO_PROG)
 
 
-def micro(progs: list[Micro], runs: int, progress=None):
+def micro(progs: list[Micro], runs: int, progress=None, cycles_only: bool = False):
     """Every micro program ``runs`` times in a row, then the next (so a run starts from the
     state its own previous run left, except the first). Counters of every run."""
     yield from micro_setup(progs)
     out = {}
     for i, m in enumerate(progs):
-        cnt = {k: [] for k in S.COUNTERS}
+        names = ["cycles"] if cycles_only else S.COUNTERS
+        cnt = {k: [] for k in names}
         bad = 0
         for _ in range(runs):
             res = yield from ses.run_program(micro_addr(i))
             bad += not _status_ok(res["status"])
-            for name in S.COUNTERS:
+            for name in names:
                 cnt[name].append(res[name])
         out[m.name] = {"what": m.what, "addr": micro_addr(i), "words": [f"{w:032x}" for w in m.words()],
                        "bad_status": bad, "counters": cnt}
         if progress:
             progress(i + 1, len(progs), m.name, min(cnt["cycles"]), max(cnt["cycles"]))
+    return out
+
+
+PREFIX_PROG = 0x0600_0000   # one program slot for prefixes of a network's program
+
+
+def prefix_program(cm: CompiledModel, k: int) -> Program:
+    """The first ``k`` instructions of a compiled network, then END (END waits for the
+    queues and both engines, so every prefix is a valid program)."""
+    return Program([*list(cm.program)[:k], End()])
+
+
+def prefixes(cm: CompiledModel, blob: bytes, ks: list[int], runs: int, progress=None):
+    """Counters of every prefix in ``ks`` of a loaded network, ``runs`` times in a row each.
+    Shows at which instruction the measured cycles leave the model's."""
+    yield ("mem_wr", cm.x_buf.addr, blob)
+    out = {}
+    for n, k in enumerate(ks):
+        raw = prefix_program(cm, k).to_bytes()
+        yield ("mem_wr", PREFIX_PROG, raw + bytes(-len(raw) % PAGE))
+        yield from ses.sync_mem(PREFIX_PROG)
+        cnt = {name: [] for name in S.COUNTERS}
+        bad = 0
+        for _ in range(runs):
+            res = yield from ses.run_program(PREFIX_PROG, max_polls=10 ** 6)
+            bad += not _status_ok(res["status"])
+            for name in S.COUNTERS:
+                cnt[name].append(res[name])
+        out[str(k)] = {"bad_status": bad, "counters": cnt}
+        if progress:
+            progress(n + 1, len(ks), f"prefix {k}", min(cnt["cycles"]), max(cnt["cycles"]))
     return out
 
 

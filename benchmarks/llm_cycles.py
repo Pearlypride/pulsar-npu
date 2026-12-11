@@ -36,7 +36,8 @@ from pulsar.compiler.ir import ConvLayer, Network, TensorSpec  # noqa: E402
 from pulsar.config import PulsarConfig  # noqa: E402
 from pulsar.perf.axi_mem import MemTiming  # noqa: E402
 from pulsar.perf.cyclesim import simulate  # noqa: E402
-from pulsar.perf.f2 import F2_DDR4  # noqa: E402
+# The tables predate the measured DDR4 timing of stage 13: they keep the assumed one.
+from pulsar.perf.f2 import F2_DDR4_ASSUMED as F2_DDR4  # noqa: E402
 from pulsar.wfmt.quant import quantize_layer  # noqa: E402
 
 CFG = PulsarConfig(w_pack=True)

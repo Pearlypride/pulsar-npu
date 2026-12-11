@@ -18,6 +18,14 @@ Timing model (ADR-0011, DDR effects ADR-0012):
   * DDR (optional): a burst whose row is not open in its bank pays ``row_miss`` extra
     latency (B latency for writes); during refresh windows no R beat is returned and
     no W beat accepted.
+  * Controller with data FIFOs (``cmd_refresh``, the DDR4 controller of the AWS F2 shell as
+    measured in stage 13): a refresh holds back the *commands* to the DRAM, not the AXI
+    beats. Read data whose command was issued before the refresh keeps flowing during it; W
+    beats are accepted during it and the write response waits. Every R beat has its own
+    command: beat k of a burst accepted at edge c is commanded at c + rd_cmd + k * rd_gap or
+    later (commands are issued in order; one that falls into a refresh window waits for its
+    end) and is valid rd_latency - rd_cmd cycles after its command. A row miss adds
+    ``row_miss`` to the burst's data and holds the next command back by ``miss_serial``.
 The prediction is exact for a given timing; ``MemTiming.wcet()`` gives the timing used
 for the guaranteed-latency bound.
 """
@@ -47,12 +55,18 @@ class MemTiming:
     # describe (command-bus queueing of row misses in several banks, clock-domain
     # crossings); calibrated as max measured latency - (rd_latency + row_miss + t_rfc).
     wc_extra: int = 0
+    # Controller with data FIFOs (see the module docstring); all off = the model above.
+    cmd_refresh: bool = False  # refresh holds back DRAM commands, not AXI beats
+    rd_cmd: int = 0            # cycles from AR acceptance to the first DRAM command
+    miss_serial: int = 0       # a row miss holds the next command back by this many cycles
 
     def __post_init__(self) -> None:
         if min(self.rd_latency, self.rd_gap, self.wr_gap, self.b_latency) < 1:
             raise ValueError("all timing parameters must be >= 1")
         if self.t_refi and not 0 < self.t_rfc < self.t_refi:
             raise ValueError("need 0 < t_rfc < t_refi")
+        if not 0 <= self.rd_cmd <= self.rd_latency:
+            raise ValueError("need 0 <= rd_cmd <= rd_latency")
 
     def ideal(self) -> "MemTiming":
         """The same memory without DDR effects (the 'ideal' prediction)."""
@@ -126,6 +140,7 @@ class _RBurst:
     addr: int
     beats: int
     ready: int  # first cycle the first beat may be valid
+    times: deque | None = None  # cmd_refresh: first valid cycle of every remaining beat
 
 
 @dataclass
@@ -141,6 +156,7 @@ class DetAxiMem:
     _bq: deque = field(default_factory=deque)   # cycles at which BVALID rises
     _open: dict = field(default_factory=dict)   # bank -> open row
     beats: int = 0                              # R + W beats transferred (bandwidth)
+    _cmd_free: int = 0                          # cmd_refresh: first cycle of the next read command
 
     def _miss(self, addr: int) -> int:
         t = self.timing
@@ -152,12 +168,35 @@ class DetAxiMem:
         self._open[bank] = row
         return t.row_miss if miss else 0
 
+    def _after_refresh(self, cmd: int) -> int:
+        """The cycle a DRAM command wanted at ``cmd`` is issued (cmd_refresh)."""
+        t = self.timing
+        if not t.t_refi:
+            return cmd
+        ph = (cmd + t.refresh_phase) % t.t_refi
+        return cmd + t.t_rfc - ph if ph < t.t_rfc else cmd
+
+    def _read_times(self, c: int, addr: int, beats: int) -> deque:
+        """First valid cycle of every beat of a read burst accepted at edge ``c``."""
+        t = self.timing
+        cmd = max(c + t.rd_cmd, self._cmd_free)
+        miss = self._miss(addr)
+        lat = t.rd_latency - t.rd_cmd + miss
+        out = deque()
+        for _ in range(beats):
+            cmd = self._after_refresh(cmd)
+            out.append(cmd + lat)
+            cmd += t.rd_gap
+        self._cmd_free = cmd + (t.miss_serial if miss else 0)
+        return out
+
     def outputs(self) -> AxiSlaveSignals:
         o = AxiSlaveSignals()
-        refresh = self.timing.refreshing(self.cycle)
+        fifo = self.timing.cmd_refresh
+        refresh = self.timing.refreshing(self.cycle) and not fifo
         if self._rq and not refresh:
             b = self._rq[0]
-            if self.cycle >= max(b.ready, self._r_next):
+            if self.cycle >= max(b.times[0] if fifo else b.ready, self._r_next):
                 o.rvalid, o.rid, o.rlast = True, b.rid, b.beats == 1
                 if self.data is not None:
                     o.rdata = int.from_bytes(self.data[b.addr:b.addr + self.beat_bytes], "little")
@@ -172,11 +211,16 @@ class DetAxiMem:
             b = self._rq[0]
             b.addr += bb
             b.beats -= 1
+            if b.times is not None:
+                b.times.popleft()
             self._r_next = c + t.rd_gap
             self.beats += 1
             if b.beats == 0:
                 self._rq.popleft()
-        if m.arvalid:
+        if m.arvalid and t.cmd_refresh:
+            times = self._read_times(c, m.araddr, m.arlen + 1)
+            self._rq.append(_RBurst(m.arid, m.araddr, m.arlen + 1, times[0], times))
+        elif m.arvalid:
             self._rq.append(_RBurst(m.arid, m.araddr, m.arlen + 1,
                                     c + t.rd_latency + self._miss(m.araddr)))
         if o.wready and m.wvalid:
@@ -191,9 +235,14 @@ class DetAxiMem:
             self.beats += 1
             if aw[1] == 0:
                 self._awq.popleft()
-                self._bq.append(c + t.b_latency + aw[2])
+                # cmd_refresh: the write command waits for the end of a refresh
+                done = self._after_refresh(c) if t.cmd_refresh else c
+                self._bq.append(done + t.b_latency + aw[2])
         if m.awvalid:
-            self._awq.append([m.awaddr, m.awlen + 1, self._miss(m.awaddr)])
+            miss = self._miss(m.awaddr)        # the write opens its row either way
+            # cmd_refresh: the response comes when the data is queued, before the DRAM
+            # write, so it does not wait for the row
+            self._awq.append([m.awaddr, m.awlen + 1, 0 if t.cmd_refresh else miss])
         if o.bvalid and m.bready:
             self._bq.popleft()
         self.cycle += 1

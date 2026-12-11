@@ -46,6 +46,7 @@ class SimResult:
     cmp_pops: list = field(default_factory=list)  # (busy cycle, insn index) leaving compute queue
 
     mem_beats: int = 0                             # AXI data beats moved (R + W)
+    mem: object = None                             # memory model after the run (a copy)
 
     @property
     def cycles(self) -> int:
@@ -513,4 +514,5 @@ def simulate(words: list[int], cfg: PulsarConfig,
             seen_row = True
         front, slot = nf, new_slot
     res.mem_beats = mem.beats
+    res.mem = mem                                  # the memory model's state at the end
     return res

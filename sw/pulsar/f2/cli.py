@@ -160,6 +160,21 @@ def _inputs(net_name: str, net, count: int, first: int = 0) -> tuple[list, list]
     return xs, labels
 
 
+def clock_by_host(dev, seconds: float = 2.0) -> dict:
+    """CL clock against the host's monotonic clock: the 64-bit CL cycle counter read twice,
+    each read bracketed by the host clock (the bracket bounds the error)."""
+    def stamp():
+        t0 = time.monotonic_ns()
+        c = ses.run(ses._rd64(S.CL_CYCLES_LO, S.CL_CYCLES_HI), dev)
+        t1 = time.monotonic_ns()
+        return c, (t0 + t1) / 2e9, (t1 - t0) / 1e3
+    c0, t0, j0 = stamp()
+    time.sleep(seconds)
+    c1, t1, j1 = stamp()
+    return {"cycles": c1 - c0, "seconds": t1 - t0, "mhz": (c1 - c0) / (t1 - t0) / 1e6,
+            "read_us": max(j0, j1)}
+
+
 def _meta(args, spec, info: dict, clk: dict | None) -> dict:
     import datetime
     import socket
@@ -168,7 +183,8 @@ def _meta(args, spec, info: dict, clk: dict | None) -> dict:
             "config": spec.name, "afi": getattr(args, "afi", None), "probe": info, "clock": clk,
             "ddr4_model": {k: getattr(spec.mem, k) for k in
                            ("rd_latency", "rd_gap", "wr_gap", "b_latency", "row_miss", "row_bits",
-                            "banks", "t_refi", "t_rfc", "wc_extra")}}
+                            "banks", "t_refi", "t_rfc", "wc_extra", "cmd_refresh", "rd_cmd",
+                            "miss_serial")}}
 
 
 def _write(path: str, d: dict) -> None:
@@ -182,20 +198,28 @@ def measure(args, spec, dev, info) -> int:
     """bench / soak / micro on a device."""
     from . import hw
     clk = ses.run(ses.measure_clock(), dev)
+    if clk["mhz"] is None and not args.model:
+        clk = {**clk, "by_host": clock_by_host(dev, 1.0)}
     meta = _meta(args, spec, info, clk)
     mhz = spec.clock_mhz
     if args.cmd == "micro":
-        progs = hw.micro_programs(spec.cfg)
+        progs = {1: hw.micro_programs, 2: hw.micro_programs2, 3: hw.micro_programs3,
+                 4: hw.micro_programs4, 5: hw.micro_programs5}[args.set](spec.cfg)
         if args.only:
             progs = [m for m in progs if m.name in args.only.split(",")]
 
         def prog(i, n, name, lo, hi):
             print(f"  [{i}/{n}] {name}: cycles {lo:,} .. {hi:,}", flush=True)
         t0 = time.monotonic()
-        res = ses.run(hw.micro(progs, args.runs, prog), dev)
+        res = ses.run(hw.micro(progs, args.runs, prog, cycles_only=args.cycles_only), dev)
         inter = ses.run(hw.micro_interleaved(progs, args.rounds), dev) if args.rounds else {}
-        _write(args.out, {"kind": "micro", **meta, "runs": args.runs, "programs": res,
-                          "interleaved": inter, "wall_s": time.monotonic() - t0})
+        gaps = {}
+        if args.gaps:
+            gaps = ses.run(hw.micro_gaps(progs, [float(g) for g in args.gaps.split(",")],
+                                         args.gap_runs), dev)
+        _write(args.out, {"kind": "micro", **meta, "set": args.set, "runs": args.runs,
+                          "programs": res, "interleaved": inter, "gaps": gaps,
+                          "wall_s": time.monotonic() - t0})
         return 1 if any(r["bad_status"] for r in res.values()) else 0
 
     net = board_network(args.net, ROOT)
@@ -205,6 +229,18 @@ def measure(args, spec, dev, info) -> int:
         print(f"loading {cm.dram.top >> 10} KiB through PCIS (BAR4)", flush=True)
         ses.run(ses.load(cm, progress=_progress), dev)
         print(f"  done in {time.monotonic() - t0:.2f} s")
+    if args.cmd == "prefix":
+        xs, _ = _inputs(args.net, net, 1)
+        ks = sorted({*range(0, len(cm.program), args.step), len(cm.program) - 1})
+
+        def prog(i, n, name, lo, hi):
+            print(f"  [{i}/{n}] {name}: cycles {lo:,} .. {hi:,}", flush=True)
+        t0 = time.monotonic()
+        res = ses.run(hw.prefixes(cm, hw.input_blob(cm, xs[0]), ks, args.runs, prog), dev)
+        _write(args.out, {"kind": "prefix", **meta, "net": args.net, "runs": args.runs,
+                          "insns": len(cm.program), "addr": hw.PREFIX_PROG, "prefixes": res,
+                          "wall_s": time.monotonic() - t0})
+        return 1 if any(r["bad_status"] for r in res.values()) else 0
     n_in = min(args.inputs, args.runs) if args.cmd == "bench" else args.inputs
     xs, labels = _inputs(args.net, net, n_in)
     print(f"golden model on {len(xs)} inputs...", flush=True)
@@ -254,7 +290,8 @@ def main(argv=None) -> int:
     a = sub.add_parser("afi-load")
     a.add_argument("agfi")
     sub.add_parser("afi-describe")
-    sub.add_parser("probe")
+    pr = sub.add_parser("probe")
+    pr.add_argument("--seconds", type=float, default=2.0, help="clock measurement interval")
     b = sub.add_parser("bounds")
     b.add_argument("net", choices=["mnist", "resnet18", "selftest"])
     b.add_argument("--phases", type=int, default=None)
@@ -275,10 +312,21 @@ def main(argv=None) -> int:
             m.add_argument("--runs", type=int, default=1000)
         else:
             m.add_argument("--minutes", type=float, default=30.0)
+    m = sub.add_parser("prefix")
+    m.add_argument("net", choices=["mnist", "resnet18", "selftest"])
+    m.add_argument("--runs", type=int, default=300)
+    m.add_argument("--step", type=int, default=1, help="every step-th prefix length")
+    m.add_argument("--reload", action="store_true")
+    m.add_argument("--out", required=True)
+    m.add_argument("--afi", default=None)
     m = sub.add_parser("micro")
     m.add_argument("--runs", type=int, default=2000)
     m.add_argument("--rounds", type=int, default=200, help="interleaved rounds (0: none)")
     m.add_argument("--only", default="", help="comma-separated program names")
+    m.add_argument("--set", type=int, default=1, choices=[1, 2, 3, 4, 5], help="program set")
+    m.add_argument("--cycles-only", action="store_true", help="keep only the cycle counter")
+    m.add_argument("--gaps", default="", help="idle seconds before START, comma-separated")
+    m.add_argument("--gap-runs", type=int, default=200)
     m.add_argument("--out", required=True)
     m.add_argument("--afi", default=None)
     args = ap.parse_args(argv)
@@ -318,10 +366,19 @@ def main(argv=None) -> int:
     ses.run(ses.wait_ddr(), dev)
     if args.cmd == "probe":
         clk = ses.run(ses.measure_clock(), dev)
-        print(f"CL clock: {clk['mhz']:.3f} MHz measured ({clk['cycles']} cycles in "
-              f"{clk['global_ticks']} shell ticks of 4 ns), nominal {info['clk_mhz_nominal']} MHz")
+        if clk["mhz"] is not None:
+            print(f"CL clock: {clk['mhz']:.3f} MHz measured ({clk['cycles']} cycles in "
+                  f"{clk['global_ticks']} shell ticks of 4 ns), nominal {info['clk_mhz_nominal']} MHz")
+        else:
+            # Stage 13: on the F2 shell sh_cl_glcount0 reads 0, so the reference is the
+            # instance's own clock (two register reads bracketed by clock_gettime).
+            h = clock_by_host(dev, args.seconds)
+            print(f"CL clock: {h['mhz']:.4f} MHz measured against the host clock "
+                  f"({h['cycles']:,} cycles in {h['seconds']:.6f} s, read jitter <= "
+                  f"{h['read_us']:.1f} us); the shell's 4 ns counter does not run; nominal "
+                  f"{info['clk_mhz_nominal']} MHz")
         return 0
-    if args.cmd in ("bench", "soak", "micro"):
+    if args.cmd in ("bench", "soak", "micro", "prefix"):
         return measure(args, spec, dev, info)
     # run
     if args.reload or not ses.run(ses.loaded(cm), dev):

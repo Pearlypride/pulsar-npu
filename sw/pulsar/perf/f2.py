@@ -29,28 +29,49 @@ from .axi_mem import AxiMasterSignals, AxiSlaveSignals, DetAxiMem, MemTiming
 F2_MHZ = 250.0          # clk_main_a0: fixed at 250 MHz in the F2 shell (all recipes A0-A2)
 DDR_BEAT = 64           # sh_ddr AXI data width, bytes
 
-# DDR4 behind sh_ddr, in clk_main_a0 cycles (4 ns). ASSUMPTIONS, not measurements
-# (ADR-0021 lists each with its source and how to calibrate it on F2):
+# DDR4 behind sh_ddr, in clk_main_a0 cycles (4 ns).
+#
+# F2_DDR4_ASSUMED: what stages 8-12 used before the card was available. ASSUMPTIONS
+# (ADR-0021 lists each with its source):
 #   DIMM: 64 GB RDIMM M393A8G40BB4-CWE (2 ranks of x4 16 Gb devices, ECC), run by the
 #   shell's DDR4 IP at tCK 938 ps (DDR4-2133), CL 15, CWL 11, 4:1 controller clock, address
 #   map ROW_COLUMN_BANK_INTLV, read-priority arbitration (aws-fpga-resources cl_ddr4.xci).
-#   rd_latency  32  = 128 ns from AR at the sh_ddr port to the first R beat, row open:
-#                     clock crossing 250 <-> 266.5 MHz both ways, AXI front end, CAS 14 ns,
-#                     PHY; estimate (no published figure)
-#   b_latency   16  = 64 ns from the last W beat to BVALID; estimate
+#   rd_latency  32  = 128 ns from AR at the sh_ddr port to the first R beat, row open
+#   b_latency   16  = 64 ns from the last W beat to BVALID
 #   row_miss     8  = tRP + tRCD = 2 x 15 tCK = 28.1 ns, plus a cycle of controller time
 #   row_bits    17, banks 1: consecutive 64-byte bursts rotate over the 16 banks of a rank
 #                     (bank-group interleaving), so a 128 KiB window holds one open row per
-#                     bank; touching another 128 KiB window re-opens rows (thrash between
-#                     streams). Coarse: the real map interleaves banks at 64 bytes.
-#   t_refi    1950  = tREFI 7.8 us (normal temperature range)
-#   t_rfc      138  = tRFC 550 ns of 16 Gb devices; only rank 0 is used (< 32 GB)
-#   rd_gap 1, wr_gap 1: one 64-byte beat per 4 ns = 16 GB/s, under the 17.1 GB/s peak of
-#                     DDR4-2133 x64 (PULSAR needs at most 4 GB/s at N = 16, 8 at N = 32)
-#   wc_extra    16  = bound only: controller reordering, ECC, ZQ calibration, crossing
-#                     jitter that the model does not describe; to be calibrated
-F2_DDR4 = MemTiming(rd_latency=32, rd_gap=1, wr_gap=1, b_latency=16, row_miss=8,
-                    row_bits=17, banks=1, t_refi=1950, t_rfc=138, wc_extra=16)
+#                     bank; touching another 128 KiB window re-opens rows
+#   t_refi    1950  = tREFI 7.8 us;  t_rfc 138 = tRFC 550 ns of 16 Gb devices
+#   wc_extra    16  = bound only: effects the model does not describe
+F2_DDR4_ASSUMED = MemTiming(rd_latency=32, rd_gap=1, wr_gap=1, b_latency=16, row_miss=8,
+                            row_bits=17, banks=1, t_refi=1950, t_rfc=138, wc_extra=16)
+
+# F2_DDR4: MEASURED on AWS F2 (VU47P), stage 13 (f2.6xlarge, us-east-1a, shell 0x10212415,
+# AFI agfi-0004fac1139abe576, 2026-12-11; benchmarks/f2_hw.py, benchmarks/results/f2_hw.md).
+# Fitted to the cycle counters of 85 short programs (pulsar.f2.hw.micro_programs*), each run
+# 1,000-2,000 times, and to 200,000 runs of a one-burst program (pulsar.f2.calib):
+#   rd_latency  35  = 140 ns, row open (the mode; single runs differ by a cycle because the
+#                     250 <-> 266.5 MHz crossing is asynchronous)
+#   b_latency   15  = 60 ns from the last W beat to BVALID; does not depend on the row
+#   row_miss     9  = 36 ns more for a read of a row that is not open
+#   miss_serial 12  : reads of rows that are not open are served one after another, 12
+#                     cycles apart (in the assumed model they overlapped)
+#   row_bits    17, banks 1: confirmed - a 128 KiB window behaves as one open row, and the
+#                     open row survives from one run to the next
+#   t_refi     870, t_rfc 106: every 3.48 us the controller holds DRAM commands back for
+#                     424 ns (assumed: 7.8 us / 552 ns). Read data already commanded keeps
+#                     coming and write data is still accepted (cmd_refresh). The period is
+#                     close to tREFI / 2, the refresh of two ranks in turn; the cause was
+#                     not identified, only the timing was measured.
+#   rd_cmd      16  : NOT measurable from the counters (4 .. 28 fit equally); an estimate
+#   wc_extra    16  = bound only. The longest delay of a one-burst run over its mode was 116
+#                     cycles in 600,000 runs = t_rfc + 10; 16 is kept.
+# What the model does not describe: the +-1 cycle of the clock crossing, and why networks
+# take about 1 % (MNIST) to 3 % (self-test) more cycles than it predicts (see f2_hw.md).
+F2_DDR4 = MemTiming(rd_latency=35, rd_gap=1, wr_gap=1, b_latency=15, row_miss=9,
+                    row_bits=17, banks=1, t_refi=870, t_rfc=106, wc_extra=16,
+                    cmd_refresh=True, rd_cmd=16, miss_serial=12)
 
 INFO = 16               # pulsar_f2_upsizer INFO
 ALIGN = ~63             # pulsar_f2_mux: PCIS addresses aligned to 64 bytes
