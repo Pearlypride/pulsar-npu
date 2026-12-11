@@ -26,6 +26,7 @@ INT8. The latency stays known to the cycle. Measurements:
 | INT3, INT2 | 3, 2 | `code << shift` | the same logic |
 | CB4, CB3, CB2 | 4, 3, 2 | `table[code]` | 16 INT8 entries per block of N output channels |
 | TERN | 2 | −64, 0 or +64 | a compiler option: INT2 codes without −2; not a main path |
+| AF4, AF3 | 4, 3 | `(code − z) · m` | decoder v2 (stage 12, [ADR-0027](decisions/0027-weight-decoder-v2.md)): 4-bit m and z per output channel and group of G tiles |
 
 - **Scale.** Each output channel has its own scale already: the requantization
   multiplier. The shift is the scale of a group of weights. One group is a tile (N input
@@ -46,6 +47,21 @@ INT8. The latency stays known to the cycle. Measurements:
   - a codebook tile spends 2 more cycles loading its table.
 - The cycle model (`pulsar.perf.cyclesim`, `PulsarConfig(w_pack=True)`) has both, so the
   predicted cycles and the DDR latency bound include them.
+
+### Decoder v2 (stage 12, ADR-0027)
+
+- Two more build parameters, both default 0: **`W_AFF`** (needs `W_PACK`) adds the affine
+  formats, **`W_ZP`** (needs `W_AFF`) their zero point. `PulsarConfig(w_aff=..., w_zp=...)`.
+- ISA: `w_fmt = 7`; `w_shift[2]` = 3-bit codes, `w_shift[1:0]` = which of the four bytes of
+  the lane word holds this tile's (m, z).
+- Every lane (output channel) c of a tile decodes `(code − z[c]) · m[c]` modulo 2⁸: a 5 × 4-bit
+  signed product in the stage that does the shift and the table lookup. Latency stays 3
+  cycles for every format. Without `W_ZP`, z = 2^(b−1) (a symmetric grid).
+- The bytes come from PBUF row `p_addr + 3`, loaded in the same two cycles as a codebook
+  table. One PBUF row holds four groups. A group is G consecutive tiles of the K loop
+  (G = 8 at N = 16: 128 inputs per output channel), chosen by the compiler per layer;
+  memory 8 / (G · N) bits per weight (0.0625 at G = 8, 0.5 at G = 1).
+- `W_PACK = 0` is not touched; `W_PACK = 1, W_AFF = 0` is decoder v1 as before.
 
 ## Compiler
 
@@ -132,8 +148,37 @@ INT4 + GPTQ against INT8:
   calibration classes, not a better network. Outside those classes the same network is
   2–6 points below INT8.
 - So "INT4 + GPTQ loses nothing" is true for the distribution the compiler was calibrated
-  on. Calibrate on data that covers what the network will see; an ImageNet-wide number
+  on (decoder v1; stage 12 below: decoder v2 holds it on both sets). Calibrate on data that covers what the network will see; an ImageNet-wide number
   needs calibration images of all 1000 classes and was not measured.
+- Full tables: `benchmarks/results/wfmt.md`.
+
+### Stage 12: what the formats hold outside the calibration classes
+
+`make bench-imagenette` measures every row on Imagenette (the ten calibration classes) and on
+Imagewoof (ten other ImageNet classes, never used for calibration or any choice). ResNet-18,
+GPTQ, points against INT8 (78.80 % / 76.89 %):
+
+| weights | of INT8 bytes | Imagenette | Imagewoof |
+|---|---:|---:|---:|
+| INT4 (shift per tile, v1) | 50.0 % | +1.32 | −4.43 |
+| CB4 (codebook, v1) | 50.2 % | +1.25 | −7.99 |
+| **AF4** (decoder v2, (m, z) per 128 inputs) | 50.9 % | +0.08 | **−0.97** |
+| AF4, (m, z) per 16 inputs | 56.3 % | +0.66 | −0.71 |
+| INT3 (v1) | 37.5 % | −0.59 | −11.33 |
+| **AF3** (v2) | 38.4 % | −0.51 | **−2.93** |
+
+- Only the decoder-v2 formats keep their accuracy outside the calibration classes: AF4 is
+  within 1 point of INT8 on both sets. The v1 formats looked better on the calibration
+  classes and lost 4–11 points elsewhere.
+- **"INT4 without loss" is not a property of PULSAR's v1 format**: it held on the
+  calibration distribution only. With decoder v2, 4 bits cost under 1 point on both sets
+  measured here (ResNet-18; ten classes each; not ImageNet-1k).
+- The automatic mixes with GPTQ still over-fit the calibration: the "loss ≤ 1 pp" mix
+  (25.6 % of the bytes) loses 2.0 points on Imagenette and 38 on Imagewoof. The budget is
+  checked on calibration images; it is not a guarantee elsewhere.
+- Row scale clipped / not clipped (chosen per format on held-out training images): not
+  clipped for INT4 (both methods), clipped for INT3 and the others.
+- MNIST, 10,000 test images (INT8 98.20 %): AF4 + GPTQ 98.15 %, AF3 + GPTQ 98.19 %.
 - Full tables: `benchmarks/results/wfmt.md`.
 
 ## Tests

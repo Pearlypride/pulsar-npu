@@ -174,7 +174,7 @@ window.PULSAR_I18N.register({
     "present.fmt.b4.w": "4 бита", "present.fmt.b4.t": "Основной для LLM", "present.fmt.b4.d": "Веса с групповыми масштабами: вдвое меньше памяти, чем INT8.",
     "present.fmt.b23.w": "2–3 бита", "present.fmt.b23.t": "Ниже 4 бит", "present.fmt.b23.d": "Кодовые книги с распаковкой прямо в железе.",
     "present.fmt.tern.w": "−1 · 0 · 1", "present.fmt.tern.t": "Тернарные веса", "present.fmt.tern.d": "Опция в духе BitNet.",
-    "present.fmt.comp.t": "Компилятор:", "present.fmt.comp.d": "битность выбирается для каждого слоя — минимальная без потери качества. Подбор идёт офлайн, поэтому время по-прежнему известно до запуска.",
+    "present.fmt.comp.t": "Компилятор:", "present.fmt.comp.d": "битность выбирается для каждого слоя — минимальная, при которой потеря на калибровочных данных укладывается в бюджет. На других данных потеря бывает больше — это измерено и подписано. Подбор идёт офлайн, поэтому время по-прежнему известно до запуска.",
     "present.notes.formats": "Формат — главный рычаг, чтобы модель поместилась в SRAM. Важно, что подбор битности делается заранее, при компиляции: на кристалле ничего не меняется динамически, и детерминизм сохраняется.",
 
     "present.road.kick": "Дорожная карта", "present.road.h": "Ступени PULSAR",
@@ -364,7 +364,7 @@ window.PULSAR_I18N.register({
     "present.fmt.b4.w": "4 bits", "present.fmt.b4.t": "The main format for LLMs", "present.fmt.b4.d": "Weights with group-wise scales: half the memory of INT8.",
     "present.fmt.b23.w": "2–3 bits", "present.fmt.b23.t": "Below 4 bits", "present.fmt.b23.d": "Codebooks decompressed right in the hardware.",
     "present.fmt.tern.w": "−1 · 0 · 1", "present.fmt.tern.t": "Ternary weights", "present.fmt.tern.d": "An option in the spirit of BitNet.",
-    "present.fmt.comp.t": "Compiler:", "present.fmt.comp.d": "bit width is chosen per layer — the lowest that keeps the quality. The search runs offline, so timing is still known before the run.",
+    "present.fmt.comp.t": "Compiler:", "present.fmt.comp.d": "bit width is chosen per layer — the lowest whose loss on the calibration data stays within a budget. On other data the loss can be larger; that is measured and stated. The search runs offline, so timing is still known before the run.",
     "present.notes.formats": "The number format is the main lever for fitting a model into SRAM. Crucially, the bit width is chosen at compile time: nothing changes dynamically on chip, so determinism holds.",
 
     "present.road.kick": "Roadmap", "present.road.h": "PULSAR, step by step",

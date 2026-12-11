@@ -59,7 +59,8 @@ RTL, симулятор, компилятор и бенчмарки в одно�
 | 9    | Форматы весов ниже 8 бит (INT4 / INT3 / INT2, кодовые книги), распаковка перед массивом (`W_PACK`), автоматический выбор по слоям в компиляторе | готово в симуляции (ADR-0024, [docs/weight-formats.ru.md](docs/weight-formats.ru.md), [benchmarks/results/wfmt.md](benchmarks/results/wfmt.md)) |
 | 10   | GPTQ в компиляторе: коды весов выбираются по калибровочным данным, форматы и железо те же; анализ пути к LLM | готово в симуляции (ADR-0025, ADR-0026, [benchmarks/results/wfmt.md](benchmarks/results/wfmt.md)) |
 | 11   | Маленькая языковая модель (SmolLM2-135M) через путь весов, в софте: целочисленный эталон, GPTQ с последовательными гессианами, perplexity и ARC-Easy; для чего верна точность этапа 10 | готово в софте, железа нет ([docs/llm.ru.md](docs/llm.ru.md), ADR-0026, [benchmarks/results/llm.md](benchmarks/results/llm.md)) |
-| 12   | `benchmarks/REPORT.md`: TOPS/W против Jetson Orin Nano и Coral Edge TPU (измерено на F2 / KV260) | —      |
+| 12   | Распаковка весов v2: 4-битный множитель и нулевая точка на дорожку (`W_AFF`, `W_ZP`), AF4 / AF3; масштаб строки выбирается под сеть; точность CNN на классах калибровки и за их пределами | готово в симуляции (ADR-0027, [benchmarks/results/wfmt.md](benchmarks/results/wfmt.md), [benchmarks/results/llm.md](benchmarks/results/llm.md)) |
+| 13   | `benchmarks/REPORT.md`: TOPS/W против Jetson Orin Nano и Coral Edge TPU (измерено на F2 / KV260) | —      |
 
 Каждый этап заканчивается зелёными тестами и коммитом; следующий этап не
 начинается, пока текущий не покрыт тестами.

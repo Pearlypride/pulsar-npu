@@ -83,7 +83,8 @@ Details: [docs/architecture.md](docs/architecture.md) · ISA draft: [docs/isa.md
 | 9     | Weight formats below 8 bits (INT4 / INT3 / INT2, codebooks) decoded in front of the array (`W_PACK`), per-layer automatic choice in the compiler | done in simulation (ADR-0024, [docs/weight-formats.md](docs/weight-formats.md), [benchmarks/results/wfmt.md](benchmarks/results/wfmt.md)) |
 | 10    | GPTQ in the compiler: weight codes chosen on calibration data, same formats and hardware; LLM path analysis | done in simulation (ADR-0025, ADR-0026, [benchmarks/results/wfmt.md](benchmarks/results/wfmt.md)) |
 | 11    | A small language model (SmolLM2-135M) through the weight path, in software: integer reference, GPTQ with sequential Hessians, perplexity and ARC-Easy; what the stage-10 accuracy holds for | done in software, no hardware ([docs/llm.md](docs/llm.md), ADR-0026, [benchmarks/results/llm.md](benchmarks/results/llm.md)) |
-| 12    | `benchmarks/REPORT.md`: TOPS/W vs Jetson Orin Nano and Coral Edge TPU (measured on F2 / KV260) | —      |
+| 12    | Weight decoder v2: 4-bit multiplier and zero point per lane (`W_AFF`, `W_ZP`), AF4 / AF3; row scale chosen per network; CNN accuracy measured inside and outside the calibration classes | done in simulation (ADR-0027, [benchmarks/results/wfmt.md](benchmarks/results/wfmt.md), [benchmarks/results/llm.md](benchmarks/results/llm.md)) |
+| 13    | `benchmarks/REPORT.md`: TOPS/W vs Jetson Orin Nano and Coral Edge TPU (measured on F2 / KV260) | —      |
 
 Each stage ends with green tests and a commit; the next stage does not start
 until the current one is covered by tests.
