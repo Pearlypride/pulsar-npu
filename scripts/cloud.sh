@@ -585,7 +585,10 @@ use_cloud() {
     1|yes|on|cloud) return 0 ;;
   esac
   [ -z "${PULSAR_WORKER:-}" ] && [ -z "${CI:-}" ] || return 1
-  aws configure list-profiles 2> /dev/null | grep -qx "$AWS_PROFILE" || {
+  # the list is read whole first: grep -q leaving early would break the pipe (pipefail)
+  local profiles
+  profiles=$(aws configure list-profiles 2> /dev/null) || true
+  grep -qx "$AWS_PROFILE" <<< "$profiles" || {
     say "no AWS profile '$AWS_PROFILE': running here"; return 1; }
 }
 

@@ -89,7 +89,7 @@ def registers(t: Trace, spec: S.F2Spec):
     cfg = spec.cfg
     t.m("probe")
     t.r(S.CL_MAGIC, S.MAGIC)
-    t.r(S.CL_CONFIG, cfg.n | (cfg.axi_w << 8), 0xFF_FFFF)
+    t.r(S.CL_CONFIG, spec.config_word())
     t.r(S.CSR_ID, cfg.n, 0xFF)
     t.r(S.CL_CLK_MHZ, 250)
     t.m("wait for DDR4 calibration")
@@ -110,9 +110,16 @@ def registers(t: Trace, spec: S.F2Spec):
     t.r(S.CL_PCIS_WR, 0)
 
 
-def network(t: Trace, cm, inputs: list[tuple[str, np.ndarray]], name: str):
-    """session.load, then session.infer for each input, outputs compared bit by bit."""
+def network(t: Trace, cm, inputs: list[tuple[str, np.ndarray]], name: str,
+            spec: S.F2Spec | None = None):
+    """session.load, then session.infer for each input, outputs compared bit by bit.
+    ``spec`` with the on-chip memory selected: the run is exact, so PULSAR's cycle counter
+    and both port probes are compared with the model in the trace itself."""
     from pulsar.golden.machine import Machine
+    sram = spec is not None and spec.memory == S.MEM_SRAM
+    if sram:
+        from pulsar.compiler.predict import predict
+        sim = predict(cm, spec.path(probe=S.PortProbe())).sim
     t.m(f"{name}: load {cm.dram.top} bytes")
     t.write(0, bytes(cm.dram.data[:cm.dram.top]))
     t.sync(0)
@@ -134,19 +141,30 @@ def network(t: Trace, cm, inputs: list[tuple[str, np.ndarray]], name: str):
         for i, _ in enumerate(S.COUNTERS):
             t.lines.append(f"K {i:x} {S.CSR_CNT0 + 4 * i:x}")
         t.w(S.CSR_STATUS, 0b010)
+        if sram:
+            for i, cname in enumerate(S.COUNTERS):
+                t.r(S.CSR_CNT0 + 4 * i, sim.counters[cname])
+            for i, pname in enumerate(S.PROBE):
+                t.r(S.CL_PROBE_SRAM + 4 * i, sim.mem.probe.v[pname])
+                t.r(S.CL_PROBE_DDR + 4 * i, 0)
+            t.r(S.CL_STATUS, S.ST_MEM_SEL, S.ST_MEM_SEL | S.ST_SRAM_QFULL | S.ST_BUSY)
         golden = Machine(cm.cfg, img).run(cm.program, max_insns=10 ** 8)
         y = cm.y_buf
         n_out = y.rows() * cm.cfg.beat_bytes
         t.m(f"{name} {label}: output")
         t.compare(y.addr, bytes(golden.dram[y.addr:y.addr + n_out]))
-        t.runs.append({"name": name, "label": label, "cm": cm})
+        t.runs.append({"name": name, "label": label, "cm": cm,
+                       "memory": S.MEM_SRAM if sram else S.MEM_DDR4})
 
 
 def build(spec: S.F2Spec, root: Path, mnist_image: str = "7") -> tuple[str, list[dict]]:
     """The trace of the XSIM test: registers, selftest (one random input), MNIST (one test
-    image). ResNet-18 is out of reach of an event simulator with a DDR4 model."""
+    image). ResNet-18 is out of reach of an event simulator with a DDR4 model. A
+    configuration with the on-chip memory then switches to it (MEM_SEL) and runs MNIST from
+    there, INT8 and with AF4 weights when it has the decoder: counters and port probes are
+    compared with the exact model inside the trace; then it switches back."""
     from pulsar.board.session import board_network
-    from .cli import _input, compile_for
+    from .cli import _input, compile_for, network_for
     t = Trace()
     registers(t, spec)
     rng = np.random.default_rng(0)
@@ -158,6 +176,25 @@ def build(spec: S.F2Spec, root: Path, mnist_image: str = "7") -> tuple[str, list
     cm = compile_for(spec, net)
     xq, _ = _input("mnist", net, mnist_image)
     network(t, cm, [(f"image:{mnist_image}", xq)], "mnist")
+    if spec.sram_aw:
+        on = spec.on_sram()
+        t.m("on-chip memory: MEM_SEL = 1")
+        t.sync(0)
+        t.w(S.CL_MEM_SEL, 1)
+        t.p(S.CL_MEM_SEL, 3, 3, 1000)
+        network(t, cm, [(f"image:{mnist_image}", xq)], "mnist-sram", on)
+        if spec.cfg.w_aff:
+            net4 = network_for(spec, "mnist", "AF4")
+            cm4 = compile_for(spec, net4)
+            network(t, cm4, [(f"image:{mnist_image}", _input("mnist", net4, mnist_image)[0])],
+                    "mnist-af4-sram", on)
+        t.m("back to the DDR4: MEM_SEL = 0")
+        t.sync(0)
+        t.w(S.CL_MEM_SEL, 0)
+        t.p(S.CL_MEM_SEL, 0, 3, 1000)
+        # the DDR4 kept the image loaded before: the first beats of the MNIST program
+        t.compare(cm.prog_addr & ~(BEAT - 1), bytes(cm.dram.data[cm.prog_addr & ~(BEAT - 1):
+                                                                 cm.prog_addr + 256]))
     return t.text(), t.runs
 
 
@@ -236,8 +273,15 @@ def check(log_text: str, spec: S.F2Spec, runs: list[dict]) -> tuple[bool, list[s
     if len(res["runs"]) != len(runs):
         out.append(f"{len(res['runs'])} of {len(runs)} runs reported counters")
     for run, meas in zip(runs, res["runs"]):
-        b = bounds(spec, run["cm"])
         c = meas["cycles"]
+        if run.get("memory") == S.MEM_SRAM:
+            b = bounds(spec.on_sram(), run["cm"])
+            exact = c == b["ideal"] == b["bound"]
+            ok &= exact
+            out.append(f"{run['name']} {run['label']}: {c:,} cycles from the on-chip memory; "
+                       f"model {b['ideal']:,} ({'EQUAL' if exact else 'DIFFERENT'})")
+            continue
+        b = bounds(spec, run["cm"])
         lo, hi = b["set"]
         where = "inside the sampled set" if lo <= c <= hi else "OUTSIDE the sampled set"
         within = c <= b["bound"]

@@ -472,3 +472,169 @@ def test_calibration_finds_the_stall_from_one_burst_runs():
     # a command that arrives during the stall waits for its end: every delay 1 .. 80
     e = c - calib.mode(c)
     assert set(e[e > 0].tolist()) == set(range(1, 81)) and (e > 0).sum() <= 82
+
+
+# ------------------------------------------------------------------ stage 14: on-chip memory
+def test_n16v2_config_word_and_defines():
+    sp = S.CONFIGS["n16v2"]
+    w = sp.config_word()
+    assert w & 0xFF == 16 and (w >> 8) & 0xFFFF == 128
+    assert (w >> 24) & 0xF == 0b1111                      # W_PACK, W_AFF, W_ZP, stage-14 registers
+    assert 1 << ((w >> 28) + 16) == sp.sram_bytes == 1 << 20
+    assert S.N16.config_word() >> 28 == 0 and S.N16.sram_bytes == 0
+    d = sp.defines()
+    for row in ("PULSAR_W_PACK 1", "PULSAR_W_AFF 1", "PULSAR_W_ZP 1", "PULSAR_SRAM_AW 14",
+                "PULSAR_SRAM_RD_LAT 10", "PULSAR_SRAM_B_LAT 4"):
+        assert f"`define {row}\n" in d
+    assert "`define PULSAR_SRAM_AW 0\n" in S.N16.defines()
+    on = sp.on_sram()
+    assert on.memory == S.MEM_SRAM and on.mem == sp.sram and on.dram_bytes == sp.sram_bytes
+    # no rows, no refresh, no second clock: the bound is the run
+    assert (on.mem.row_miss, on.mem.t_refi, on.mem.t_rfc, on.mem.wc_extra) == (0, 0, 0, 0)
+
+
+def test_sram_mode_is_exact_on_model_card():
+    """Stage 14: from the on-chip memory every run takes the same cycles, the model's, at any
+    start time; through the DDR4 the same program on the same card does not. The port
+    probes of the memory in use equal the model's, the other port's stay 0."""
+    from pulsar.f2 import hw
+    sp = S.CONFIGS["n16v2"]
+    net = board_network("selftest", ROOT)
+    cm = cli.compile_for(sp, net)
+    assert cm.dram.top <= sp.sram_bytes
+    xs, _ = cli._inputs("selftest", net, 3)
+    ys = hw.golden_outputs(cm, xs, workers=1)
+    card = ModelCard(sp, cm, phase_from_time=True)
+    info = ses.run(ses.probe(), card)
+    assert info["stage14"] and info["sram_bytes"] == 1 << 20 and info["memory"] == S.MEM_DDR4
+    assert info["w_pack"] and info["w_aff"] and info["w_zp"]
+
+    ses.run(ses.select_mem(S.MEM_SRAM), card)
+    ses.run(ses.load(cm), card)
+    res = ses.run(hw.bench(cm, xs, ys, 9, probes=True), card)
+    want = predict(cm, sp.on_sram().path(probe=S.PortProbe()))
+    assert set(res["counters"]["cycles"]) == {want.total_cycles}
+    assert not res["wrong_output"] and not res["bad_status"] and not res["probes"]["sram_qfull"]
+    for name in S.PROBE:
+        assert set(res["probes"]["sram"][name]) == {want.sim.mem.probe.v[name]}, name
+        assert set(res["probes"]["ddr"][name]) == {0}, name
+    b = cli.bounds(sp.on_sram(), cm)
+    assert b["ideal"] == b["bound"] == want.total_cycles and tuple(b["set"]) == (b["ideal"],) * 2
+
+    ses.run(ses.select_mem(S.MEM_DDR4), card)
+    ses.run(ses.load(cm), card)
+    res = ses.run(hw.bench(cm, xs, ys, 9, probes=True), card)
+    assert len(set(res["counters"]["cycles"])) > 1 and not res["wrong_output"]
+    assert min(res["counters"]["cycles"]) > want.total_cycles
+    assert set(res["probes"]["sram"]["ar"]) == {0} and min(res["probes"]["ddr"]["ar"]) > 0
+
+
+def test_mem_sel_is_ignored_without_the_memory():
+    card = ModelCard(S.N16)
+    card.do(("wr", S.CL_MEM_SEL, 1))
+    assert card.do(("rd", S.CL_MEM_SEL)) == 0
+    assert card.do(("rd", S.CL_STATUS)) & S.ST_MEM_SEL == 0
+
+
+def test_xsim_trace_with_the_on_chip_memory():
+    """The n16v2 trace: DDR4 runs, MEM_SEL, MNIST INT8 and AF4 from the on-chip memory with
+    the counters and both port probes compared inside the trace, and back."""
+    import pytest
+    from pulsar.f2 import xsim
+    if not (ROOT / "benchmarks" / "models" / "mnist_cnn_int8.onnx").exists():
+        pytest.skip("MNIST model not built (make models)")
+    sp = S.CONFIGS["n16v2"]
+    text, runs = xsim.build(sp, ROOT)
+    assert [r["memory"] for r in runs] == [S.MEM_DDR4, S.MEM_DDR4, S.MEM_SRAM, S.MEM_SRAM]
+    card = ModelCard(sp)
+    by_prog = [r["cm"] for r in runs]
+    n = [0]
+
+    class Dev:
+        def do(self, req):
+            if req[0] == "wr" and req[1] == S.CSR_PROG:
+                card.cm = by_prog[n[0]]
+                n[0] += 1
+            return card.do(req)
+
+    got = ses.run(xsim.replay(text), Dev())
+    assert len(got) == 4
+    log = "".join(f"[1 ps] PULSAR_COUNTER {k} {i} {c[name]:x}\n"
+                  for k, c in enumerate(got) for i, name in enumerate(S.COUNTERS))
+    ok, lines = xsim.check(log + "[2 ps] : Detected   0 errors\n*** TEST PASSED ***\n", sp, runs)
+    assert ok and sum("EQUAL" in x for x in lines) == 2, lines
+    # one cycle more from the on-chip memory is a failure
+    bad = log.replace(f"PULSAR_COUNTER 2 0 {got[2]['cycles']:x}", f"PULSAR_COUNTER 2 0 {got[2]['cycles'] + 1:x}")
+    assert bad != log
+    ok, lines = xsim.check(bad + "[2 ps] : Detected   0 errors\n*** TEST PASSED ***\n", sp, runs)
+    assert not ok and any("DIFFERENT" in x for x in lines)
+
+
+def test_store_alignment_layouts():
+    """--store-align: every STORE segment starts on a 64-byte word and the lines are a whole
+    number of words apart (beat), an odd number (groups); the network computes the same."""
+    from dataclasses import replace
+
+    from pulsar.golden.machine import Machine
+    from pulsar.isa.encoding import Store
+    net = board_network("selftest", ROOT)
+    x = net.input
+    xq = np.random.default_rng(3).integers(-128, 128, (x.h, x.w, x.c))
+    ref = None
+    for sb, sg in ((0, 0), (64, 0), (64, 4)):
+        sp = replace(S.N16, store_beat=sb, store_groups=sg)
+        cm = cli.compile_for(sp, net)
+        st = [i for i in cm.program if isinstance(i, Store)]
+        assert st
+        if sb:
+            assert all(i.dram_addr % 64 == 0 for i in st)
+            assert all(i.dram_stride % 64 == 0 for i in st if i.seg_count > 1)
+        else:
+            assert any(i.dram_addr % 64 for i in st)
+        if sg:
+            assert all((i.dram_stride // 64) % 2 == 1 for i in st if i.seg_count > 1)
+        y = cm.read_tensor(Machine(cm.cfg, cm.image_with_input(xq)).run(cm.program, max_insns=10 ** 7).dram)
+        ref = y if ref is None else ref
+        assert np.array_equal(y, ref)
+        # exact from the on-chip memory whatever the layout
+        on = replace(S.CONFIGS["n16v2"], store_beat=sb, store_groups=sg).on_sram()
+        b = cli.bounds(on, cli.compile_for(on, net))
+        assert b["ideal"] == b["bound"]
+
+
+def test_f2_det_report_from_model_results(tmp_path, monkeypatch):
+    """benchmarks/f2_det.py on bench results of the card model: pack, the verdict (every
+    on-chip run equal to the model, probes too, the other port silent), the report and the
+    two figures."""
+    import sys
+    sys.path.insert(0, str(ROOT / "benchmarks"))
+    import f2_det as D
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    for mem, name in ((S.MEM_SRAM, "sram_mnist"), (S.MEM_DDR4, "ddr_mnist")):
+        rc = cli.main(["--model", "--config", "n16v2", "--mem", mem, "bench", "selftest", "--runs", "12",
+                       "--inputs", "3", "--probes", "--afi", "agfi-model", "--out", str(raw / f"{name}.json")])
+        assert rc == 0
+    monkeypatch.setattr(D, "DATA", tmp_path / "data")
+    monkeypatch.setattr(D, "OUT", tmp_path)
+    monkeypatch.setattr(D, "IMG", tmp_path / "img")
+    D.pack(raw)
+    (D.DATA / "session.json").write_text(json.dumps(
+        {"instance": "model", "zone": "-", "afi": "agfi-model", "config": "n16v2", "date": "2026-12-11"}))
+    res = D.run(2)
+    v = res["verdict"]
+    assert v["cycle_exact"] and v["counters_exact"] and v["probes_exact"] and v["sram_runs"] == 12
+    a, b = res["series"]["sram_mnist"], res["series"]["ddr_mnist"]
+    assert a["measured"]["distinct"] == 1 and a["other_port_silent"] and not a["sram_qfull"]
+    assert b["measured"]["distinct"] > 1 and b["other_port_silent"] and b["model"]["bus"]["phases"] > 1
+    text = D.report(res)
+    assert "equal in every run" in text and "no request at all" in text
+    svg = D.figure(res, "ru")
+    assert svg.startswith("<svg") and "измерено на AWS F2 (VU47P)" in svg and "agfi-model" in svg
+    assert "measured on AWS F2 (VU47P)" in D.figure(res, "en")
+    # one run off by a cycle: the verdict says so
+    d = json.loads((raw / "sram_mnist.json").read_text())
+    d["counters"]["cycles"][5] += 1
+    (raw / "sram_mnist.json").write_text(json.dumps(d))
+    D.pack(raw)
+    assert not D.run(2)["verdict"]["cycle_exact"]

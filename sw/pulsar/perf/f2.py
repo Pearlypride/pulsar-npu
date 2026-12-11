@@ -5,6 +5,7 @@
 
     PULSAR AXI master (AXI_DATA_W) -> pulsar_f2_upsizer -> pulsar_f2_mux (port 0)
                                    -> pulsar_f2_axi_pipe -> sh_ddr (DDR4, 512 bit)
+                                                          | pulsar_f2_sram (on-chip)
 
 The three CL modules are transcribed register by register (every output of theirs is a
 register output: pulsar_fifo full / empty and state), and checked in lock-step against the
@@ -14,6 +15,11 @@ simulable here); it is represented by ``DetAxiMem`` at the sh_ddr port with ``F2
 timing, an assumption-based model to be calibrated on an F2 instance (ADR-0021, list of
 assumptions). So: exact for the CL, assumption for the DDR4.
 
+Stage 14 (ADR-0028): the CL can also serve the path from a memory on the chip
+(pulsar_f2_sram, UltraRAM, same clock). That memory IS ``DetAxiMem`` with ``F2_SRAM``
+timing (lock-step test sim/aws_f2/test_f2_sram.py), so with it selected the whole model is
+a transcription of RTL: one cycle count per program, no set, no assumption.
+
 ``F2Path`` implements the memory interface of ``pulsar.perf.cyclesim`` (outputs / edge /
 copy); the PCIS port is idle in a prediction (the host does not touch the card memory while
 PULSAR runs). For the lock-step test, ``edge`` also takes the PCIS master's signals.
@@ -22,7 +28,7 @@ from __future__ import annotations
 
 import copy
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .axi_mem import AxiMasterSignals, AxiSlaveSignals, DetAxiMem, MemTiming
 
@@ -73,6 +79,19 @@ F2_DDR4 = MemTiming(rd_latency=35, rd_gap=1, wr_gap=1, b_latency=15, row_miss=9,
                     row_bits=17, banks=1, t_refi=870, t_rfc=106, wc_extra=16,
                     cmd_refresh=True, rd_cmd=16, miss_serial=12)
 
+# The same with the shared command path of the controller, fitted in stage 14 on the micro
+# programs of the stage-13 session (benchmarks/f2_bus.py, results/f2_bus.md): four command
+# machines (the bank groups), a partly written 64-byte word keeps its machine for 27 cycles.
+# A second description next to F2_DDR4, not a replacement: the bound of stage 13 (F2_DDR4.wcet())
+# is what the card was checked against.
+F2_DDR4_BUS = replace(F2_DDR4, wr_groups=4, wr_part=27, wr_full=8, wr_gq=1, wr_cmd=22, wq_depth=10)
+
+# On-chip memory of the CL (fpga/aws_f2/pulsar_f2_sram.sv, parameters RD_LAT / B_LAT):
+# EXACT, the RTL is written to this contract and checked in lock-step against DetAxiMem.
+# No rows, no refresh, no second clock: ideal() == wcet() == the timing itself.
+F2_SRAM = MemTiming(rd_latency=10, rd_gap=1, wr_gap=1, b_latency=4)
+SRAM_AW = 14            # 2**14 beats of 64 bytes = 1 MiB (32 UltraRAM blocks)
+
 INFO = 16               # pulsar_f2_upsizer INFO
 ALIGN = ~63             # pulsar_f2_mux: PCIS addresses aligned to 64 bytes
 
@@ -116,11 +135,62 @@ class PcisSignals:
     bready: bool = False
 
 
+PROBE = ["ar", "r", "aw", "w", "b", "t_ar0", "t_r0", "t_r1", "t_w1", "t_b1", "ar_stall",
+         "aw_stall", "w_stall", "r_wait", "r_gap", "w_busy"]
+# Run time t of pulsar_f2_probe (t = 0 in the first busy cycle, its inputs registered
+# once) for an event in cycle c of the cycle model: t = c + PROBE_T0. Found in the CL
+# simulation (sim/aws_f2/test_cl.py checks every probe register against the model).
+PROBE_T0 = 0
+
+
+class PortProbe:
+    """fpga/aws_f2/pulsar_f2_probe.sv in the cycle model: what crossed the memory port
+    during a run, and when (register names: ``PROBE``)."""
+
+    def __init__(self):
+        self.v = dict.fromkeys(PROBE, 0)
+        self._rd_out = self._wr_out = self._gap = 0
+
+    def edge(self, c: int, ar: bool, r: bool, rlast: bool, aw: bool, w: bool, b: bool,
+             w_stall: bool) -> None:
+        v, t = self.v, c + PROBE_T0
+        if ar:
+            if not v["ar"]:
+                v["t_ar0"] = t
+            v["ar"] += 1
+        if r:
+            if not v["r"]:
+                v["t_r0"] = t
+            v["r"] += 1
+            v["t_r1"] = t
+        if aw:
+            v["aw"] += 1
+        if w:
+            v["w"] += 1
+            v["t_w1"] = t
+        if b:
+            v["b"] += 1
+            v["t_b1"] = t
+        v["w_stall"] += w_stall
+        if self._rd_out and not r:
+            v["r_wait"] += 1
+            self._gap += 1
+            v["r_gap"] = max(v["r_gap"], self._gap)
+        else:
+            self._gap = 0
+        v["w_busy"] += self._wr_out != 0
+        self._rd_out += int(ar) - int(r and rlast)
+        self._wr_out += int(aw) - int(b)
+
+
 class F2Path:
-    """Upsizer + mux + DDR pipe + DDR4 model (DetAxiMem at the sh_ddr port)."""
+    """Upsizer + mux + pipe + memory model (DetAxiMem at the sh_ddr port, or the on-chip
+    memory with ``F2_SRAM``). ``probe``: a PortProbe that watches the memory port."""
 
     def __init__(self, timing: MemTiming = F2_DDR4, beat_bytes: int = 16,
-                 data: bytearray | None = None, cycle: int = 0):
+                 data: bytearray | None = None, cycle: int = 0,
+                 probe: PortProbe | None = None):
+        self.probe = probe
         if DDR_BEAT % beat_bytes:
             raise ValueError("AXI_DATA_W must divide 512")
         self.beat_bytes = beat_bytes
@@ -228,6 +298,10 @@ class F2Path:
         d_w = bool(self.p_w) and ddr_o.wready
         d_r = ddr_o.rvalid and not self.p_r.full
         d_b = ddr_o.bvalid and not self.p_b.full
+
+        if self.probe is not None:
+            self.probe.edge(self.cycle, d_ar, d_r, ddr_o.rlast, d_aw, d_w, d_b,
+                            bool(self.p_w) and not ddr_o.wready)
 
         # ---------------- DDR model edge (master = the pipe's outputs)
         dm = AxiMasterSignals(rready=not self.p_r.full, bready=not self.p_b.full)

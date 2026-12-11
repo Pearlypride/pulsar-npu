@@ -31,6 +31,7 @@ borders hold the tensor's zero point, or -128 when only a max pool pads it.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -62,10 +63,19 @@ class TensorBuf:
     def cb(self) -> int:
         return self._cb
 
-    def layout(self, n: int) -> None:
+    def layout(self, n: int, beat_rows: int = 1, groups: int = 1) -> None:
+        """``beat_rows`` > 1 (store_beat of the backend): the line pitch is a multiple of
+        that many rows and ``lead`` rows are left in front of the tensor, so that the first
+        interior pixel of every line starts on a memory beat of beat_rows rows. The extra
+        columns on the right hold the border value like the padding. ``groups`` > 1
+        (store_groups): the pitch in beats is also coprime with it, so the last beat of
+        consecutive lines falls into different groups of beats."""
         self._cb = -(-self.spec.c // n)
         self.hp = self.spec.h + 2 * self.pad
-        self.wp = self.spec.w + 2 * self.pad
+        self.wp = -(-(self.spec.w + 2 * self.pad) // beat_rows) * beat_rows
+        while math.gcd(self.wp // beat_rows, groups) != 1:
+            self.wp += beat_rows
+        self.lead = -self.pad % beat_rows
 
     def rows(self) -> int:
         return self._cb * self.hp * self.wp
@@ -177,10 +187,26 @@ class CompiledModel:
 class WsConvBackend:
     """Lowers ConvLayers with the weight-stationary array (the only backend today)."""
 
-    def __init__(self, cfg: PulsarConfig, dram_size: int = 1 << 24, align: int = 4096):
+    def __init__(self, cfg: PulsarConfig, dram_size: int = 1 << 24, align: int = 4096,
+                 store_beat: int = 0, store_groups: int = 0):
         self.cfg = cfg
         self.dram_size = dram_size
         self.align = max(align, cfg.beat_bytes)
+        # store_beat (bytes, 0 = off): the beat of the memory behind the AXI port when it is
+        # wider than PULSAR's own (64 on F2: sh_ddr is 512 bit). Tensors are then laid out
+        # so that every STORE segment starts on such a beat and segments are a whole number
+        # of beats apart (stage 14: on the F2 DDR4 a partly written 64-byte word is read,
+        # merged and written back, one such word at a time per bank group; the reads behind
+        # wait; benchmarks/results/f2_bus.md). store_groups (with store_beat, 0 = off; 4 on
+        # F2): beat k belongs to group k % store_groups; the line pitch in beats is made
+        # coprime with it, so the partly written last beats of consecutive segments go to
+        # different groups.
+        if store_beat % cfg.beat_bytes or self.align % (store_beat or 1):
+            raise ValueError("store_beat must be a multiple of the AXI beat and divide align")
+        if store_groups and not store_beat:
+            raise ValueError("store_groups needs store_beat")
+        self.beat_rows = store_beat // cfg.beat_bytes if store_beat else 1
+        self.store_groups = store_groups or 1
         n = cfg.n
         self.w_half = cfg.wbuf_rows // 2
         self.a_half = cfg.abuf_rows // 2
@@ -338,8 +364,8 @@ class WsConvBackend:
 
     def _alloc_tensor(self, img: DramImage, t: TensorBuf) -> None:
         n, bb = self.cfg.n, self.cfg.beat_bytes
-        t.layout(n)
-        t.addr = img.alloc(t.rows() * bb)
+        t.layout(n, self.beat_rows, self.store_groups)
+        t.addr = img.alloc((t.lead + t.rows()) * bb) + t.lead * bb
         border = np.full((t.rows(), n), t.border, np.int64)
         img.put(t.addr, _rows_to_beats(border, bb))
 
@@ -571,5 +597,5 @@ class WsConvBackend:
 
 
 def compile_network(net: Network, cfg: PulsarConfig, dram_size: int = 1 << 24,
-                    align: int = 4096) -> CompiledModel:
-    return WsConvBackend(cfg, dram_size, align).compile(net)
+                    align: int = 4096, store_beat: int = 0, store_groups: int = 0) -> CompiledModel:
+    return WsConvBackend(cfg, dram_size, align, store_beat, store_groups).compile(net)

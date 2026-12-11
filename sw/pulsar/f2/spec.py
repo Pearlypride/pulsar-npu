@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 
 from pulsar.config import PulsarConfig
 from pulsar.perf.axi_mem import MemTiming
-from pulsar.perf.f2 import F2_DDR4, F2_MHZ, F2Path
+from pulsar.perf.f2 import F2_DDR4, F2_MHZ, F2_SRAM, PROBE, SRAM_AW, F2Path, PortProbe  # noqa: F401
 
 # ------------------------------------------------------------------ OCL (AppPF BAR0)
 CSR_CTRL, CSR_STATUS, CSR_PROG, CSR_ID, CSR_CNT0 = 0x00, 0x04, 0x08, 0x0C, 0x10
@@ -17,6 +17,11 @@ CL = 0x1000
 CL_MAGIC, CL_CONFIG, CL_STATUS, CL_CLK_MHZ = CL + 0x00, CL + 0x04, CL + 0x08, CL + 0x0C
 CL_CYCLES_LO, CL_CYCLES_HI, CL_GLOBAL_LO, CL_GLOBAL_HI = CL + 0x10, CL + 0x14, CL + 0x18, CL + 0x1C
 CL_SCRATCH, CL_PCIS_WR = CL + 0x20, CL + 0x24
+# Stage 14 (CONFIG bit 27): memory select, start time of the last run, port probes
+CL_MEM_SEL, CL_RUN_T_LO, CL_RUN_T_HI = CL + 0x28, CL + 0x30, CL + 0x34
+CL_PROBE_DDR, CL_PROBE_SRAM = CL + 0x80, CL + 0xC0     # 16 registers each (PROBE)
+ST_DDR_READY, ST_IRQ, ST_BUSY, ST_MEM_SEL, ST_SRAM_QFULL = 1, 2, 4, 8, 16
+MEM_DDR4, MEM_SRAM = "ddr4", "sram"
 MAGIC = 0x50463201
 GLOBAL_NS = 4.0             # sh_cl_glcount0 tick
 
@@ -36,10 +41,43 @@ class F2Spec:
     # Vivado use_dsp on the PE multiply-add (rtl/pe/pulsar_pe.sv USE_DSP). Off for n16:
     # its timing closed with LUT multipliers (ADR-0021), so the mapping stays as built.
     use_dsp: bool = False
+    # On-chip memory of the CL (stage 14, ADR-0028): 2**sram_aw beats of 64 bytes, 0 = the
+    # CL has none; ``sram`` is its timing (exact). ``memory`` says which memory this spec
+    # describes a run on: ``mem`` is then that memory's timing (see on_sram()).
+    sram_aw: int = 0
+    sram: MemTiming = F2_SRAM
+    memory: str = MEM_DDR4
+    # Compiler: start every STORE segment on a beat of this many bytes (0 = off, the layout
+    # of stages 8 - 13). 64 = the sh_ddr data width (stage 14, pulsar-f2 --store-align).
+    # store_groups = 4 (the DDR4 bank groups) also spreads the last beats of the segments.
+    store_beat: int = 0
+    store_groups: int = 0
 
-    def path(self, timing: MemTiming | None = None) -> F2Path:
+    @property
+    def sram_bytes(self) -> int:
+        return (64 << self.sram_aw) if self.sram_aw else 0
+
+    def on_sram(self) -> "F2Spec":
+        """This configuration with the on-chip memory selected (CL register MEM_SEL)."""
+        if not self.sram_aw:
+            raise ValueError(f"configuration {self.name} has no on-chip memory")
+        return replace(self, mem=self.sram, memory=MEM_SRAM, dram_bytes=self.sram_bytes)
+
+    def config_word(self) -> int:
+        """The CL register CONFIG of this build."""
+        c = self.cfg
+        return (c.n | (c.axi_w << 8) | (int(c.w_pack) << 24) | (int(c.w_aff) << 25)
+                | (int(c.w_zp) << 26) | (1 << 27) | ((self.sram_aw - 10 if self.sram_aw else 0) << 28))
+
+    def path(self, timing: MemTiming | None = None, probe: PortProbe | None = None) -> F2Path:
         """The cycle model of PULSAR's memory path from an idle state."""
-        return F2Path(timing or self.mem, self.cfg.beat_bytes)
+        return F2Path(timing or self.mem, self.cfg.beat_bytes, probe=probe)
+
+    def cl_params(self) -> dict[str, int]:
+        """Parameters of pulsar_cl_core for this configuration (simulation)."""
+        return {**self.cfg.rtl_params(),
+                **({"SRAM_AW": self.sram_aw, "SRAM_RD_LAT": self.sram.rd_latency,
+                    "SRAM_B_LAT": self.sram.b_latency} if self.sram_aw else {})}
 
     def defines(self) -> str:
         """cl_pulsar_defines.vh for this configuration."""
@@ -48,7 +86,10 @@ class F2Spec:
                 ("ABUF_ROWS", p["ABUF_ROWS"]), ("ACC_ROWS", p["ACC_ROWS"]),
                 ("PBUF_ROWS", p["PBUF_ROWS"]), ("DMA_MAX_OUT", p["DMA_MAX_OUT"]),
                 ("RQ_LANES", p["RQ_LANES"]), ("DSP_CHAIN", 0),
-                ("ACT_LUT", int(self.cfg.act_lut)), ("USE_DSP", int(self.use_dsp))]
+                ("ACT_LUT", int(self.cfg.act_lut)), ("USE_DSP", int(self.use_dsp)),
+                ("W_PACK", int(self.cfg.w_pack)), ("W_AFF", int(self.cfg.w_aff)),
+                ("W_ZP", int(self.cfg.w_zp)), ("SRAM_AW", self.sram_aw),
+                ("SRAM_RD_LAT", self.sram.rd_latency), ("SRAM_B_LAT", self.sram.b_latency)]
         body = "\n".join(f"`define PULSAR_{k} {v}" for k, v in rows)
         return ("// SPDX-License-Identifier: Apache-2.0\n// Copyright 2026 The PULSAR Authors\n"
                 f"//\n// F2 configuration \"{self.name}\" (written by scripts/f2_build.sh from "
@@ -61,7 +102,15 @@ class F2Spec:
 N16 = F2Spec("n16", PulsarConfig(), note="main: N = 16 at clk_main_a0 = 250 MHz")
 N32 = F2Spec("n32", PulsarConfig(n=32, axi_w=256), note="second: N = 32 at 250 MHz "
              "(timing closure unknown until the Vivado build)", use_dsp=True)
-CONFIGS = {s.name: s for s in (N16, N32)}
+# Stage 14: N = 16 with the weight decoder v2 (packed and affine formats, zero points) and
+# 1 MiB of on-chip memory next to the DDR4 (MEM_SEL picks one; ADR-0028).
+N16V2 = F2Spec("n16v2", PulsarConfig(w_pack=True, w_aff=True, w_zp=True), sram_aw=SRAM_AW,
+               note="N = 16, weight decoder v2, 1 MiB on-chip memory + DDR4, 250 MHz")
+# The same without the weight decoder: the fallback AFI if the decoder's logic does not close
+# timing at 250 MHz next to the on-chip memory (INT8 networks only).
+N16S = F2Spec("n16s", PulsarConfig(), sram_aw=SRAM_AW,
+              note="N = 16, INT8 only, 1 MiB on-chip memory + DDR4, 250 MHz")
+CONFIGS = {s.name: s for s in (N16, N32, N16V2, N16S)}
 
 
 def with_timing(spec: F2Spec, timing: MemTiming) -> F2Spec:

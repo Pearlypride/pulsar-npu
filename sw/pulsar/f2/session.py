@@ -50,9 +50,49 @@ def probe():
     st = yield ("rd", S.CL_STATUS)
     pid = yield ("rd", S.CSR_ID)
     mhz = yield ("rd", S.CL_CLK_MHZ)
+    sram = (cfg >> 28) & 0xF
     return {"n": cfg & 0xFF, "axi_w": (cfg >> 8) & 0xFFFF, "ddr_ready": bool(st & 1),
             "id": pid, "pulsar_n": pid & 0xFF, "version": (pid >> 8) & 0xFF,
-            "clk_mhz_nominal": mhz}
+            "clk_mhz_nominal": mhz, "config_word": cfg,
+            "w_pack": bool(cfg >> 24 & 1), "w_aff": bool(cfg >> 25 & 1),
+            "w_zp": bool(cfg >> 26 & 1), "stage14": bool(cfg >> 27 & 1),
+            "sram_bytes": (1 << (sram + 16)) if sram else 0,
+            "memory": S.MEM_SRAM if st & S.ST_MEM_SEL else S.MEM_DDR4}
+
+
+def select_mem(memory: str, polls: int = 100_000):
+    """Choose the memory behind PULSAR's path and PCIS: ``ddr4`` or ``sram`` (CL register
+    MEM_SEL). The CL switches when it is idle; wait until it has. Each memory keeps its
+    own contents: load the network again after switching."""
+    want = int(memory == S.MEM_SRAM)
+    yield from sync_mem()
+    yield ("wr", S.CL_MEM_SEL, want)
+    for _ in range(polls):
+        v = yield ("rd", S.CL_MEM_SEL)
+        if v == want * 3:
+            return
+        yield ("sleep", 1e-6)
+    raise TimeoutError(f"MEM_SEL reads {v:#x}: the CL did not switch to {memory} "
+                       "(no on-chip memory in this AFI, or PULSAR busy)")
+
+
+def read_probe(base: int):
+    """The 16 registers of one port probe (S.CL_PROBE_DDR / S.CL_PROBE_SRAM)."""
+    out = {}
+    for i, name in enumerate(S.PROBE):
+        out[name] = yield ("rd", base + 4 * i)
+    return out
+
+
+def read_probes():
+    """Both port probes and the start time of the last run on the free-running counter."""
+    ddr = yield from read_probe(S.CL_PROBE_DDR)
+    sram = yield from read_probe(S.CL_PROBE_SRAM)
+    lo = yield ("rd", S.CL_RUN_T_LO)
+    hi = yield ("rd", S.CL_RUN_T_HI)
+    st = yield ("rd", S.CL_STATUS)
+    return {"ddr": ddr, "sram": sram, "run_t": (hi << 32) | lo,
+            "sram_qfull": bool(st & S.ST_SRAM_QFULL)}
 
 
 def wait_ddr(polls: int = 2000, interval_s: float = 1e-3):

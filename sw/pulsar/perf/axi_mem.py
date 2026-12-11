@@ -59,6 +59,23 @@ class MemTiming:
     cmd_refresh: bool = False  # refresh holds back DRAM commands, not AXI beats
     rd_cmd: int = 0            # cycles from AR acceptance to the first DRAM command
     miss_serial: int = 0       # a row miss holds the next command back by this many cycles
+    # Shared command path (stage 14, with cmd_refresh; wr_full = wr_part = 0: off, writes do
+    # not delay reads). Every W beat is one memory word and one command to the controller,
+    # taken in the order of acceptance, wr_cmd cycles after the beat at the earliest. The
+    # controller has wr_groups command machines (the DDR4 bank groups); a word belongs to
+    # machine (word index) % wr_groups, which it keeps busy for wr_full cycles, or wr_part
+    # when not all its strobes are set (an ECC memory cannot mask bytes: the word is read,
+    # merged and written back). A machine holds the word it works on and wr_gq more; a
+    # word for a full machine waits and holds every later command behind it. A read is
+    # commanded after the writes accepted before it have been taken by their machines and
+    # its own machine is free. Write data is accepted and answered as before while at most
+    # wq_depth words wait to be taken (0: no limit).
+    wr_full: int = 0
+    wr_part: int = 0
+    wr_cmd: int = 0
+    wq_depth: int = 0
+    wr_groups: int = 1
+    wr_gq: int = 0
 
     def __post_init__(self) -> None:
         if min(self.rd_latency, self.rd_gap, self.wr_gap, self.b_latency) < 1:
@@ -157,6 +174,9 @@ class DetAxiMem:
     _open: dict = field(default_factory=dict)   # bank -> open row
     beats: int = 0                              # R + W beats transferred (bandwidth)
     _cmd_free: int = 0                          # cmd_refresh: first cycle of the next read command
+    _wq: deque = field(default_factory=deque)   # shared path: cycle every word is taken
+    _wends: dict = field(default_factory=dict)  # shared path: machine -> ends of its last words
+    _hol: int = 0                               # shared path: cycle the last word was taken
 
     def _miss(self, addr: int) -> int:
         t = self.timing
@@ -180,6 +200,9 @@ class DetAxiMem:
         """First valid cycle of every beat of a read burst accepted at edge ``c``."""
         t = self.timing
         cmd = max(c + t.rd_cmd, self._cmd_free)
+        if t.wr_full or t.wr_part:
+            q = self._wends.get((addr // self.beat_bytes) % t.wr_groups)
+            cmd = max(cmd, self._hol, q[-1] if q else 0)
         miss = self._miss(addr)
         lat = t.rd_latency - t.rd_cmd + miss
         out = deque()
@@ -201,6 +224,8 @@ class DetAxiMem:
                 if self.data is not None:
                     o.rdata = int.from_bytes(self.data[b.addr:b.addr + self.beat_bytes], "little")
         o.wready = bool(self._awq) and self.cycle >= self._w_next and not refresh
+        if o.wready and self.timing.wq_depth:
+            o.wready = sum(s > self.cycle for s in self._wq) < self.timing.wq_depth
         o.bvalid = bool(self._bq) and self.cycle >= self._bq[0]
         return o
 
@@ -229,6 +254,16 @@ class DetAxiMem:
                 for k in range(bb):
                     if (m.wstrb >> k) & 1:
                         self.data[aw[0] + k] = (m.wdata >> (8 * k)) & 0xFF
+            if t.wr_full or t.wr_part:          # shared path: the word's command
+                part = m.wstrb != (1 << bb) - 1
+                q = self._wends.setdefault((aw[0] // bb) % t.wr_groups,
+                                           deque(maxlen=t.wr_gq + 1))
+                take = max(c + t.wr_cmd, self._hol, q[0] if len(q) == q.maxlen else 0)
+                take = self._hol = self._after_refresh(take)
+                q.append(max(take, q[-1] if q else 0) + (t.wr_part if part else t.wr_full))
+                while self._wq and self._wq[0] <= c:
+                    self._wq.popleft()
+                self._wq.append(take)
             aw[0] += bb
             aw[1] -= 1
             self._w_next = c + t.wr_gap

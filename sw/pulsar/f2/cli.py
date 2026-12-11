@@ -23,8 +23,12 @@
   pulsar-f2 micro --runs 2000 --out f.json         microbenchmark programs for the DDR4
         calibration (ADR-0021 A2-A8)
 
-Options: --config n16|n32 (must match the AFI; probe tells), --slot, --model (run against
-the Python model of the card instead of an F2: no AWS needed).
+Options: --config n16|n32|n16v2 (must match the AFI; probe tells), --slot, --model (run
+against the Python model of the card instead of an F2: no AWS needed).
+Stage 14 (configuration n16v2, ADR-0028): --mem sram runs from the CL's on-chip memory
+instead of the DDR4 (one cycle count per program, equal to the model: the set is a single
+value); --wfmt AF4 packs the weights (decoder v2); bench --probes records the port probes
+of every run (what crossed the sh_ddr port and the on-chip memory's port, and when).
 """
 from __future__ import annotations
 
@@ -50,7 +54,21 @@ ROOT = Path(__file__).resolve().parents[3]
 
 def compile_for(spec: S.F2Spec, net):
     return compile_network(net, spec.cfg, dram_size=min(spec.dram_bytes, 1 << 26),
-                           align=spec.align)
+                           align=spec.align, store_beat=spec.store_beat,
+                           store_groups=spec.store_groups)
+
+
+def network_for(spec: S.F2Spec, name: str, wfmt: str = ""):
+    """The network ``name``; ``wfmt``: every convolution's weights in that packed format
+    (rounded to it; AF4 / AF3 with a multiplier per lane and tile, ADR-0027)."""
+    net = board_network(name, ROOT)
+    if wfmt and wfmt != "INT8":
+        from pulsar.wfmt.select import apply_formats, uniform_formats
+        if not spec.cfg.w_pack:
+            raise SystemExit(f"configuration {spec.name} has no weight decoder (--wfmt {wfmt})")
+        opts = {"aff_group": 1, "zp": spec.cfg.w_zp} if wfmt.startswith("AF") else {}
+        net = apply_formats(net, uniform_formats(net, wfmt), spec.cfg.n, **opts)
+    return net
 
 
 def _phases(t_refi: int, k: int) -> list[int]:
@@ -181,6 +199,7 @@ def _meta(args, spec, info: dict, clk: dict | None) -> dict:
     return {"when_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
             "device": "model" if args.model else "AWS F2 (VU47P)", "host": socket.gethostname(),
             "config": spec.name, "afi": getattr(args, "afi", None), "probe": info, "clock": clk,
+            "memory": spec.memory, "wfmt": args.wfmt or "INT8", "store_beat": spec.store_beat, "store_groups": spec.store_groups,
             "ddr4_model": {k: getattr(spec.mem, k) for k in
                            ("rd_latency", "rd_gap", "wr_gap", "b_latency", "row_miss", "row_bits",
                             "banks", "t_refi", "t_rfc", "wc_extra", "cmd_refresh", "rd_cmd",
@@ -202,6 +221,8 @@ def measure(args, spec, dev, info) -> int:
         clk = {**clk, "by_host": clock_by_host(dev, 1.0)}
     meta = _meta(args, spec, info, clk)
     mhz = spec.clock_mhz
+    if args.cmd in ("micro", "prefix") and spec.memory == S.MEM_SRAM:
+        raise SystemExit("micro / prefix programs live above the on-chip memory: DDR4 only")
     if args.cmd == "micro":
         progs = {1: hw.micro_programs, 2: hw.micro_programs2, 3: hw.micro_programs3,
                  4: hw.micro_programs4, 5: hw.micro_programs5}[args.set](spec.cfg)
@@ -222,7 +243,7 @@ def measure(args, spec, dev, info) -> int:
                           "wall_s": time.monotonic() - t0})
         return 1 if any(r["bad_status"] for r in res.values()) else 0
 
-    net = board_network(args.net, ROOT)
+    net = network_for(spec, args.net, args.wfmt)
     cm = compile_for(spec, net)
     if args.reload or not ses.run(ses.loaded(cm), dev):
         t0 = time.monotonic()
@@ -249,7 +270,7 @@ def measure(args, spec, dev, info) -> int:
     pred = {k: b[k] for k in ("ideal", "set", "bound", "phases", "t_refi")}
     t0 = time.monotonic()
     if args.cmd == "bench":
-        res = ses.run(hw.bench(cm, xs, ys, args.runs), dev)
+        res = ses.run(hw.bench(cm, xs, ys, args.runs, probes=args.probes), dev)
         cyc = res["counters"]["cycles"]
         bad = len(res["wrong_output"]) + len(res["bad_status"])
         above = sum(c > b["bound"] for c in cyc)
@@ -278,6 +299,13 @@ def measure(args, spec, dev, info) -> int:
           f"({sm['max'] / mhz:.2f} us at {mhz:g} MHz)")
     print(f"  predicted set {b['set'][0]:,} .. {b['set'][1]:,}: {inside:,} runs inside; "
           f"ideal {b['ideal']:,}; bound {b['bound']:,}: {above} runs above")
+    if spec.memory == S.MEM_SRAM:
+        # the model of the on-chip memory is exact: one value, and every run must be it
+        exact = sm["min"] == sm["max"] == b["ideal"] == b["bound"]
+        print(f"  on-chip memory: model {b['ideal']:,} cycles -> "
+              + ("EVERY RUN EQUAL TO THE MODEL" if exact else
+                 f"NOT CYCLE-EXACT ({len(sm['hist'])} distinct values)"))
+        return 1 if (bad or above or not exact) else 0
     return 1 if (bad or above) else 0
 
 
@@ -286,6 +314,13 @@ def main(argv=None) -> int:
     ap.add_argument("--config", default="n16", choices=sorted(S.CONFIGS))
     ap.add_argument("--slot", type=int, default=0)
     ap.add_argument("--model", action="store_true", help="Python model of the card, no F2")
+    ap.add_argument("--mem", default=S.MEM_DDR4, choices=[S.MEM_DDR4, S.MEM_SRAM],
+                    help="memory behind PULSAR: the DDR4 or the CL's on-chip memory (n16v2)")
+    ap.add_argument("--wfmt", default="", help="packed weight format of every layer, e.g. AF4")
+    ap.add_argument("--store-align", choices=["beat", "groups"], default=None,
+                    help="compile with every STORE segment starting on a 64-byte memory word "
+                         "(beat); groups: and the line pitch an odd number of words, so the "
+                         "last words of the segments fall into different DDR4 bank groups")
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("afi-load")
     a.add_argument("agfi")
@@ -310,6 +345,8 @@ def main(argv=None) -> int:
         m.add_argument("--afi", default=None, help="AGFI id, recorded in the result")
         if name == "bench":
             m.add_argument("--runs", type=int, default=1000)
+            m.add_argument("--probes", action="store_true",
+                           help="record the port probes of every run (stage-14 AFI)")
         else:
             m.add_argument("--minutes", type=float, default=30.0)
     m = sub.add_parser("prefix")
@@ -331,28 +368,34 @@ def main(argv=None) -> int:
     m.add_argument("--afi", default=None)
     args = ap.parse_args(argv)
     spec = S.CONFIGS[args.config]
+    if args.mem == S.MEM_SRAM:
+        spec = spec.on_sram()
+    if args.store_align:
+        spec = replace(spec, store_beat=64, store_groups=4 if args.store_align == "groups" else 0)
 
     if args.cmd in ("afi-load", "afi-describe"):
         from .device import afi_describe, afi_load
         print(afi_load(args.slot, args.agfi) if args.cmd == "afi-load" else afi_describe(args.slot))
         return 0
     if args.cmd == "bounds":
-        cm = compile_for(spec, board_network(args.net, ROOT))
+        cm = compile_for(spec, network_for(spec, args.net, args.wfmt))
         d = bounds(spec, cm, args.phases)
         mhz = spec.clock_mhz
-        print(f"{args.net} on F2 {spec.name} (N = {spec.cfg.n}, {mhz:g} MHz), DDR4 model of ADR-0021:")
+        print(f"{args.net} on F2 {spec.name} (N = {spec.cfg.n}, {mhz:g} MHz), "
+              + ("on-chip memory (exact model, ADR-0028):" if spec.memory == S.MEM_SRAM
+                 else "DDR4 model of ADR-0021:"))
         print(f"  ideal {d['ideal']:,} cycles ({d['ideal'] / mhz:.2f} us)")
         print(f"  set over {len(d['phases'])} refresh phases {d['set'][0]:,} .. {d['set'][1]:,} "
               f"({d['set'][0] / mhz:.2f} .. {d['set'][1] / mhz:.2f} us)")
         print(f"  guaranteed bound {d['bound']:,} ({d['bound'] / mhz:.2f} us)")
         return 0
 
-    net = board_network(args.net, ROOT) if args.cmd == "run" else None
+    net = network_for(spec, args.net, args.wfmt) if args.cmd == "run" else None
     cm = compile_for(spec, net) if net is not None else None
     if args.model:
         from .device import ModelCard
         if args.cmd in ("bench", "soak"):
-            cm = compile_for(spec, board_network(args.net, ROOT))
+            cm = compile_for(spec, network_for(spec, args.net, args.wfmt))
         dev = ModelCard(spec, cm, mem_bytes=1 << 30, phase_from_time=args.cmd != "run")
     else:
         from .device import Mmio
@@ -360,10 +403,17 @@ def main(argv=None) -> int:
     info = ses.run(ses.probe(), dev)
     print(f"PULSAR AFI: N = {info['n']}, AXI {info['axi_w']} bit, ID {info['id']:#010x}, "
           f"DDR4 {'ready' if info['ddr_ready'] else 'NOT calibrated yet'}")
-    if (info["n"], info["axi_w"]) != (spec.cfg.n, spec.cfg.axi_w):
-        raise SystemExit(f"the AFI is N = {info['n']} / {info['axi_w']} bit; pass the matching "
-                         f"--config ({', '.join(f'{k}: N = {v.cfg.n}' for k, v in S.CONFIGS.items())})")
+    c = spec.cfg
+    if ((info["n"], info["axi_w"], info["w_pack"], info["w_aff"], info["w_zp"], info["sram_bytes"])
+            != (c.n, c.axi_w, c.w_pack, c.w_aff, c.w_zp, spec.sram_bytes)):
+        raise SystemExit(f"the AFI is N = {info['n']} / {info['axi_w']} bit, decoder "
+                         f"{info['w_pack']:d}{info['w_aff']:d}{info['w_zp']:d}, on-chip memory "
+                         f"{info['sram_bytes'] >> 10} KiB; pass the matching --config "
+                         f"({', '.join(sorted(S.CONFIGS))})")
     ses.run(ses.wait_ddr(), dev)
+    if spec.sram_aw:
+        ses.run(ses.select_mem(spec.memory), dev)
+        print(f"memory: {'on-chip (UltraRAM)' if spec.memory == S.MEM_SRAM else 'DDR4'}")
     if args.cmd == "probe":
         clk = ses.run(ses.measure_clock(), dev)
         if clk["mhz"] is not None:

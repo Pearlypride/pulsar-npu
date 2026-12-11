@@ -296,7 +296,8 @@ def simulate(words: list[int], cfg: PulsarConfig,
             arlen=(k_next * beats_per_insn // ipb - 1) if a_sel else (blen_next - 1),
             rready=(out and left == 0) if mo.rid == 1 else (ds == "RUN" and not d_store),
             awvalid=d_awvalid, awaddr=d_cur, awlen=blen_next - 1,
-            wvalid=w_valid, wlast=w_last, bready=ds == "RUN" and d_store))
+            wvalid=w_valid, wlast=w_last, wstrb=(1 << cfg.beat_bytes) - 1 if w_valid else 0,
+            bready=ds == "RUN" and d_store))
         if m_arvalid and mo.arready:
             arb_lock = False
         elif m_arvalid:

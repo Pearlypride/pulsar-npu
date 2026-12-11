@@ -89,16 +89,27 @@ def _status_ok(st: int) -> bool:
     return st & 0b111 == 0b010          # DONE, no ERROR, not busy
 
 
-def bench(cm: CompiledModel, xs: list, ys: list, runs: int, progress=None):
+def bench(cm: CompiledModel, xs: list, ys: list, runs: int, progress=None,
+          probes: bool = False):
     """``runs`` inferences cycling over the inputs. Returns the counters of every run
     (lists), the runs whose output differs from the golden model and those with a bad
-    STATUS."""
+    STATUS. ``probes`` (stage-14 AFI): also the port probes of every run, per port and
+    register, and the start time of every run on the CL's free-running counter."""
     blobs = [input_blob(cm, x) for x in xs]
     cnt = {k: [] for k in S.COUNTERS}
+    pr = {"ddr": {k: [] for k in S.PROBE}, "sram": {k: [] for k in S.PROBE}, "run_t": [],
+          "sram_qfull": False}
     wrong, bad_status = [], []
     for i in range(runs):
         k = i % len(xs)
         res = yield from infer_blob(cm, blobs[k])
+        if probes:
+            p = yield from ses.read_probes()
+            for port in ("ddr", "sram"):
+                for name in S.PROBE:
+                    pr[port][name].append(p[port][name])
+            pr["run_t"].append(p["run_t"])
+            pr["sram_qfull"] |= p["sram_qfull"]
         for name in S.COUNTERS:
             cnt[name].append(res[name])
         if not np.array_equal(res["y"], ys[k]):
@@ -108,7 +119,7 @@ def bench(cm: CompiledModel, xs: list, ys: list, runs: int, progress=None):
         if progress and (i + 1) % 100 == 0:
             progress(i + 1, runs)
     return {"runs": runs, "inputs": len(xs), "counters": cnt, "wrong_output": wrong,
-            "bad_status": bad_status}
+            "bad_status": bad_status, **({"probes": pr} if probes else {})}
 
 
 def verify_constants(cm: CompiledModel, full: bool = False):

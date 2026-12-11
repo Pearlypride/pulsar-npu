@@ -8,9 +8,10 @@ Mmio       an F2 instance: the AFI's application PF found in sysfs by its PCIe I
            it). Needs read/write access to those files (root, or a udev rule; see
            docs/f2-bringup.md). The AFI itself is loaded with the AWS FPGA management tools
            (``afi_load``).
-ModelCard  a Python model of the card: CL registers, DDR4 bytes; START runs the program
-           with the golden machine (outputs) and the cycle model of the F2 path
-           (counters). For the CLI's --model mode and the tests: no F2 needed.
+ModelCard  a Python model of the card: CL registers, DDR4 bytes and the on-chip memory of
+           the configuration (MEM_SEL picks one); START runs the program with the golden
+           machine (outputs) and the cycle model of the F2 path (counters, port probes).
+           For the CLI's --model mode and the tests: no F2 needed.
 """
 from __future__ import annotations
 
@@ -126,14 +127,26 @@ class ModelCard:
         # False: every run starts at the timing's refresh phase (one cycle count per
         # program). True: the phase follows the card's virtual time, as on hardware.
         self.phase_from_time = phase_from_time
-        self.dram = bytearray(mem_bytes)
+        self.mems = [bytearray(mem_bytes), bytearray(spec.sram_bytes)]
+        self.mem_sel = 0                   # CL register MEM_SEL: 0 DDR4, 1 on-chip
         self.regs = {S.CSR_PROG: 0, S.CSR_STATUS: 0, S.CSR_CTRL: 0, S.CL_SCRATCH: 0}
         self.counters = dict.fromkeys(S.COUNTERS, 0)
+        self.probes = [dict.fromkeys(S.PROBE, 0), dict.fromkeys(S.PROBE, 0)]
+        self.run_t = 0
         self.t = 0.0                       # virtual time (s), advanced by sleeps
         self.hi = {}
 
     def _cycles(self) -> int:
         return int(self.t * self.spec.clock_mhz * 1e6)
+
+    @property
+    def dram(self) -> bytearray:
+        """The memory in use (MEM_SEL)."""
+        return self.mems[self.mem_sel]
+
+    def _addr(self, a: int) -> int:
+        # the on-chip memory decodes only the address bits it has (it repeats above)
+        return a % len(self.dram) if self.mem_sel else a
 
     def do(self, req):
         op = req[0]
@@ -141,11 +154,12 @@ class ModelCard:
             self.t += req[1]
             return None
         if op == "mem_wr":
-            a, data = req[1], req[2]
+            a, data = self._addr(req[1]), req[2]
             self.dram[a:a + len(data)] = data
             return None
         if op == "mem_rd":
-            return bytes(self.dram[req[1]:req[1] + req[2]])
+            a = self._addr(req[1])
+            return bytes(self.dram[a:a + req[2]])
         if op == "wr":
             off, v = req[1], req[2]
             if off == S.CSR_CTRL and v & 1:
@@ -154,6 +168,8 @@ class ModelCard:
                 self.regs[S.CSR_STATUS] &= ~(v & 0b110)
             elif off in (S.CSR_PROG, S.CL_SCRATCH):
                 self.regs[off] = v
+            elif off == S.CL_MEM_SEL and self.spec.sram_aw:
+                self.mem_sel = v & 1
             return None
         if op == "rd":
             off = req[1]
@@ -161,9 +177,19 @@ class ModelCard:
             if off == S.CL_MAGIC:
                 return S.MAGIC
             if off == S.CL_CONFIG:
-                return cfg.n | (cfg.axi_w << 8)
+                return self.spec.config_word()
             if off == S.CL_STATUS:
-                return 1 | (2 if self.regs[S.CSR_STATUS] & 2 else 0)
+                return (1 | (2 if self.regs[S.CSR_STATUS] & 2 else 0)
+                        | (S.ST_MEM_SEL if self.mem_sel else 0))
+            if off == S.CL_MEM_SEL:
+                return 3 * self.mem_sel
+            if off == S.CL_RUN_T_LO:
+                return self.run_t & 0xFFFFFFFF
+            if off == S.CL_RUN_T_HI:
+                return self.run_t >> 32
+            if S.CL_PROBE_DDR <= off < S.CL_PROBE_SRAM + 64:
+                i = (off - S.CL_PROBE_DDR) // 4
+                return self.probes[i // 16][S.PROBE[i % 16]]
             if off == S.CL_CLK_MHZ:
                 return int(self.spec.clock_mhz)
             if off in (S.CL_CYCLES_LO, S.CL_GLOBAL_LO):
@@ -182,6 +208,8 @@ class ModelCard:
         raise ValueError(op)
 
     def _timing(self):
+        if self.mem_sel:
+            return self.spec.sram
         t = self.timing
         if self.phase_from_time and t.t_refi:
             from dataclasses import replace
@@ -198,21 +226,27 @@ class ModelCard:
             img = np.frombuffer(bytes(self.dram[:top]), np.uint8).copy()
             out = Machine(cm.cfg, img).run(cm.program, max_insns=10 ** 8).dram
             self.dram[:top] = bytes(np.asarray(out, np.uint8)[:top])
-            self.counters = dict(predict(cm, self.spec.path(self._timing())).sim.counters)
+            sim = predict(cm, self.spec.path(self._timing(), S.PortProbe())).sim
         else:
             # Another program in card memory (pulsar.f2.hw micro programs): counters from
             # the cycle model; its effect on memory is not modelled.
             from pulsar.perf.cyclesim import simulate
             words = []
             for k in range(4096):
-                w = int.from_bytes(self.dram[prog + 16 * k:prog + 16 * k + 16], "little")
+                a = self._addr(prog + 16 * k)
+                w = int.from_bytes(self.dram[a:a + 16], "little")
                 words.append(w)
                 if w & 0xF == 7:                     # END
                     break
             else:
                 self.regs[S.CSR_STATUS] = 0b100      # ERROR: no program there
                 return
-            self.counters = dict(simulate(words, self.spec.cfg, self.spec.path(self._timing()),
-                                          prog).counters)
+            sim = simulate(words, self.spec.cfg, self.spec.path(self._timing(), S.PortProbe()),
+                           prog)
+        self.counters = dict(sim.counters)
+        # the port that served the run counted, the other one saw nothing
+        self.probes = [dict.fromkeys(S.PROBE, 0), dict.fromkeys(S.PROBE, 0)]
+        self.probes[self.mem_sel] = dict(sim.mem.probe.v)
+        self.run_t = self._cycles()
         self.t += self.counters["cycles"] / (self.spec.clock_mhz * 1e6)
         self.regs[S.CSR_STATUS] = 0b010

@@ -10,6 +10,7 @@
 #   -> prints the AFI and AGFI ids; then wait until `aws ec2 describe-fpga-images
 #      --fpga-image-ids <afi>` reports state "available" (typically tens of minutes).
 set -euo pipefail
+export AWS_PROFILE=${AWS_PROFILE:-pulsar}
 
 TAR=${1:?usage: f2_afi.sh <dcp.tar> <s3-bucket> [region]}
 BUCKET=${2:?s3 bucket}

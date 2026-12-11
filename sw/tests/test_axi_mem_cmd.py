@@ -5,6 +5,8 @@
 stage 13): a refresh holds back DRAM commands, not AXI beats."""
 from __future__ import annotations
 
+from dataclasses import replace
+
 from pulsar.perf.axi_mem import AxiMasterSignals, DetAxiMem, MemTiming
 
 BB = 64
@@ -92,3 +94,56 @@ def test_write_beats_are_accepted_during_a_refresh():
     assert w0[:9] == list(range(1, 10)) and w0[9] == 60
     assert b1 == 60 + 5                             # the response waits for the end of the window
     assert b0 == w0[-1] + 5
+
+
+# ------------------------------------------------------------------ stage 14: shared command path
+def _writes_then_read(t: MemTiming, words: list[tuple[int, int]], rd_addr: int, limit: int = 4000):
+    """One single-beat write burst per (address, strobes) as fast as the memory takes them,
+    then one single-beat read: cycles of the W beats and of the R beat."""
+    mem = DetAxiMem(t, BB)
+    w, k, aw_sent, ar_sent = [], 0, 0, False
+    while True:
+        assert mem.cycle < limit
+        o = mem.outputs()
+        m = AxiMasterSignals(rready=True, bready=True)
+        if aw_sent < len(words):
+            m.awvalid, m.awaddr, m.awlen = True, words[aw_sent][0], 0
+        if k < aw_sent:
+            m.wvalid, m.wstrb, m.wlast = True, words[k][1], True
+        if k == len(words) and not ar_sent:
+            m.arvalid, m.araddr, m.arlen = True, rd_addr, 0
+        if o.rvalid:
+            return w, mem.cycle
+        if m.awvalid and o.awready:
+            aw_sent += 1
+        if m.wvalid and o.wready:
+            w.append(mem.cycle)
+            k += 1
+        if m.arvalid and o.arready:
+            ar_sent = True
+        mem.edge(m)
+
+
+def test_partly_written_words_queue_in_their_bank_group():
+    full, part = (1 << BB) - 1, 0xFFFF
+    base = MemTiming(rd_latency=20, b_latency=4, cmd_refresh=True, rd_cmd=5)
+    far = 0x10000                                   # word 1024: machine 0
+    # off: the read comes as if nothing had been written
+    w0, r0 = _writes_then_read(base, [(k * 256, part) for k in range(4)], far)
+    bus = replace(base, wr_part=30, wr_groups=4)
+    # fully written words cost nothing
+    assert _writes_then_read(bus, [(k * 256, full) for k in range(4)], far) == (w0, r0)
+    # four partly written words of ONE machine (256 bytes apart): taken one after another,
+    # 30 cycles each; the read waits for the last to be taken and for its machine
+    w, r = _writes_then_read(bus, [(k * 256, part) for k in range(4)], far)
+    assert w == w0 and r == w[0] + 4 * 30 + (20 - 5)
+    # the same words in FOUR machines (64 bytes apart) work side by side
+    w, r = _writes_then_read(bus, [(k * 64, part) for k in range(4)], far + 64)
+    assert r == max(r0, w[1] + 30 + 15)
+    # a machine that holds one more word (wr_gq) lets later commands pass sooner: the read is
+    # taken when the 4th word is (the 2nd done), and then waits for its own machine
+    w, r = _writes_then_read(replace(bus, wr_gq=1), [(k * 256, part) for k in range(4)], far + 64)
+    assert r == w[0] + 2 * 30 + 15
+    # at most wq_depth words wait to be taken: WREADY holds the next one back
+    w, _ = _writes_then_read(replace(bus, wq_depth=1), [(k * 256, part) for k in range(4)], far)
+    assert w[2] - w[1] >= 29 and w[3] - w[2] == 30

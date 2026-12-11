@@ -81,7 +81,7 @@ SV_SRCS := $(sort $(shell find $(ROOT)/rtl $(ROOT)/fpga -type f \( -name '*.sv' 
 BOARD_DIR := $(ROOT)/fpga/qmtech_xc7a100t
 
 
-.PHONY: f2-hw f2-hw-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
+.PHONY: f2-hw f2-hw-local f2-bus f2-bus-local f2-det f2-det-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
 .PHONY: lab lab-vendor lab-pdf help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
         test test-sw test-rtl test-rtl-local test-random-init test-random-init-local test-random-init-ci \
         reset-audit synth synth-wfmt synth-wfmt-local ci ci-local clean distclean
@@ -238,6 +238,15 @@ f2-hw: ## AWS F2 measurements of stage 13 against the model: DDR4 fit, networks,
 	$(call cloud_heavy,f2-hw-local)
 f2-hw-local:
 	$(PYTHON) $(ROOT)/benchmarks/f2_hw.py
+f2-bus: ## Stage 14: shared command path of the F2 DDR4, fitted on the stage-13 micro programs (cloud worker)
+	$(call cloud_heavy,f2-bus-local)
+f2-bus-local:
+	$(PYTHON) $(ROOT)/benchmarks/f2_bus.py
+f2-det: ## Stage 14: determinism on hardware, on-chip memory against DDR4 on one AFI (cloud worker)
+	$(call cloud_heavy,f2-det-local)
+	@$(PYTHON) $(ROOT)/benchmarks/f2_det.py render > /dev/null   # the figures (docs/img) are drawn here
+f2-det-local:
+	$(PYTHON) $(ROOT)/benchmarks/f2_det.py
 
 bench-llm-v2: ## Language model with the decoder-v2 formats (AF4 / AF3), integer reference (cloud worker)
 	$(call cloud_heavy,bench-llm-v2-local)

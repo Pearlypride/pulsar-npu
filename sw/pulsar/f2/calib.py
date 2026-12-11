@@ -43,7 +43,9 @@ from . import spec as S
 LATENCY_PARAMS = ("rd_latency", "b_latency", "row_miss", "row_bits")
 LIMITS = {"rd_latency": (1, 400), "b_latency": (1, 400), "row_miss": (0, 200), "row_bits": (6, 30),
           "rd_gap": (1, 8), "wr_gap": (1, 8), "t_rfc": (1, 1000), "t_refi": (200, 20000),
-          "miss_serial": (0, 32), "rd_cmd": (0, 400)}
+          "miss_serial": (0, 32), "rd_cmd": (0, 400),
+          "wr_full": (0, 64), "wr_part": (0, 64), "wr_cmd": (0, 400), "wq_depth": (0, 64),
+          "wr_groups": (1, 16), "wr_gq": (0, 8)}
 
 
 def no_refresh(t: MemTiming) -> MemTiming:

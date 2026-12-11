@@ -1,0 +1,3632 @@
+{
+ "source": "measured on AWS F2 (VU47P), stage 13",
+ "config": "n16",
+ "params": {
+  "wr_part": 27,
+  "wr_full": 8,
+  "wr_cmd": 22,
+  "wq_depth": 10,
+  "wr_gq": 1,
+  "wr_groups": 4
+ },
+ "starts": 48,
+ "fit_abs_error": 664.0,
+ "groups": [
+  {
+   "wr_groups": 4,
+   "params": {
+    "wr_part": 27,
+    "wr_full": 8,
+    "wr_cmd": 22,
+    "wq_depth": 10,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "fit_abs_error": 664.0,
+   "holdout_abs_error": 386.0
+  },
+  {
+   "wr_groups": 1,
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 16,
+    "wr_gq": 3,
+    "wr_groups": 1
+   },
+   "fit_abs_error": 959.0,
+   "holdout_abs_error": 601.0
+  },
+  {
+   "wr_groups": 2,
+   "params": {
+    "wr_part": 14,
+    "wr_full": 2,
+    "wr_cmd": 22,
+    "wq_depth": 17,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "fit_abs_error": 794.0,
+   "holdout_abs_error": 521.0
+  },
+  {
+   "wr_groups": 8,
+   "params": {
+    "wr_part": 14,
+    "wr_full": 0,
+    "wr_cmd": 35,
+    "wq_depth": 19,
+    "wr_gq": 0,
+    "wr_groups": 8
+   },
+   "fit_abs_error": 1008.0,
+   "holdout_abs_error": 646.0
+  }
+ ],
+ "all_fits": [
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 8,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 4
+   },
+   "abs_error": 1000.0
+  },
+  {
+   "params": {
+    "wr_part": 30,
+    "wr_full": 11,
+    "wr_cmd": 0,
+    "wq_depth": 14,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 745.0
+  },
+  {
+   "params": {
+    "wr_part": 29,
+    "wr_full": 11,
+    "wr_cmd": 3,
+    "wq_depth": 13,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 725.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 8,
+    "wr_cmd": 34,
+    "wq_depth": 21,
+    "wr_gq": 0,
+    "wr_groups": 4
+   },
+   "abs_error": 871.0
+  },
+  {
+   "params": {
+    "wr_part": 29,
+    "wr_full": 11,
+    "wr_cmd": 0,
+    "wq_depth": 12,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 727.0
+  },
+  {
+   "params": {
+    "wr_part": 27,
+    "wr_full": 8,
+    "wr_cmd": 22,
+    "wq_depth": 10,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 664.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 8,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 4
+   },
+   "abs_error": 1000.0
+  },
+  {
+   "params": {
+    "wr_part": 27,
+    "wr_full": 9,
+    "wr_cmd": 22,
+    "wq_depth": 12,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 664.0
+  },
+  {
+   "params": {
+    "wr_part": 28,
+    "wr_full": 9,
+    "wr_cmd": 21,
+    "wq_depth": 0,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 815.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 8,
+    "wr_cmd": 34,
+    "wq_depth": 21,
+    "wr_gq": 0,
+    "wr_groups": 4
+   },
+   "abs_error": 871.0
+  },
+  {
+   "params": {
+    "wr_part": 27,
+    "wr_full": 9,
+    "wr_cmd": 22,
+    "wq_depth": 12,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 664.0
+  },
+  {
+   "params": {
+    "wr_part": 27,
+    "wr_full": 8,
+    "wr_cmd": 22,
+    "wq_depth": 10,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 664.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 8,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 4
+   },
+   "abs_error": 1000.0
+  },
+  {
+   "params": {
+    "wr_part": 30,
+    "wr_full": 11,
+    "wr_cmd": 0,
+    "wq_depth": 14,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 745.0
+  },
+  {
+   "params": {
+    "wr_part": 29,
+    "wr_full": 11,
+    "wr_cmd": 3,
+    "wq_depth": 13,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 725.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 8,
+    "wr_cmd": 34,
+    "wq_depth": 21,
+    "wr_gq": 0,
+    "wr_groups": 4
+   },
+   "abs_error": 871.0
+  },
+  {
+   "params": {
+    "wr_part": 29,
+    "wr_full": 11,
+    "wr_cmd": 0,
+    "wq_depth": 12,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 727.0
+  },
+  {
+   "params": {
+    "wr_part": 27,
+    "wr_full": 8,
+    "wr_cmd": 22,
+    "wq_depth": 10,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 664.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 8,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 4
+   },
+   "abs_error": 1000.0
+  },
+  {
+   "params": {
+    "wr_part": 27,
+    "wr_full": 9,
+    "wr_cmd": 22,
+    "wq_depth": 12,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 664.0
+  },
+  {
+   "params": {
+    "wr_part": 28,
+    "wr_full": 9,
+    "wr_cmd": 21,
+    "wq_depth": 0,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 815.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 8,
+    "wr_cmd": 34,
+    "wq_depth": 21,
+    "wr_gq": 0,
+    "wr_groups": 4
+   },
+   "abs_error": 871.0
+  },
+  {
+   "params": {
+    "wr_part": 27,
+    "wr_full": 9,
+    "wr_cmd": 22,
+    "wq_depth": 12,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 664.0
+  },
+  {
+   "params": {
+    "wr_part": 27,
+    "wr_full": 8,
+    "wr_cmd": 22,
+    "wq_depth": 10,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 664.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 8,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 4
+   },
+   "abs_error": 1000.0
+  },
+  {
+   "params": {
+    "wr_part": 30,
+    "wr_full": 11,
+    "wr_cmd": 0,
+    "wq_depth": 14,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 745.0
+  },
+  {
+   "params": {
+    "wr_part": 29,
+    "wr_full": 11,
+    "wr_cmd": 3,
+    "wq_depth": 13,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 725.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 8,
+    "wr_cmd": 34,
+    "wq_depth": 21,
+    "wr_gq": 0,
+    "wr_groups": 4
+   },
+   "abs_error": 871.0
+  },
+  {
+   "params": {
+    "wr_part": 29,
+    "wr_full": 11,
+    "wr_cmd": 0,
+    "wq_depth": 12,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 727.0
+  },
+  {
+   "params": {
+    "wr_part": 27,
+    "wr_full": 8,
+    "wr_cmd": 22,
+    "wq_depth": 10,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 664.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 8,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 4
+   },
+   "abs_error": 1000.0
+  },
+  {
+   "params": {
+    "wr_part": 27,
+    "wr_full": 9,
+    "wr_cmd": 22,
+    "wq_depth": 12,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 664.0
+  },
+  {
+   "params": {
+    "wr_part": 28,
+    "wr_full": 9,
+    "wr_cmd": 21,
+    "wq_depth": 0,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 815.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 8,
+    "wr_cmd": 34,
+    "wq_depth": 21,
+    "wr_gq": 0,
+    "wr_groups": 4
+   },
+   "abs_error": 871.0
+  },
+  {
+   "params": {
+    "wr_part": 27,
+    "wr_full": 9,
+    "wr_cmd": 22,
+    "wq_depth": 12,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 664.0
+  },
+  {
+   "params": {
+    "wr_part": 27,
+    "wr_full": 8,
+    "wr_cmd": 22,
+    "wq_depth": 10,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 664.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 8,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 4
+   },
+   "abs_error": 1000.0
+  },
+  {
+   "params": {
+    "wr_part": 30,
+    "wr_full": 11,
+    "wr_cmd": 0,
+    "wq_depth": 14,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 745.0
+  },
+  {
+   "params": {
+    "wr_part": 29,
+    "wr_full": 11,
+    "wr_cmd": 3,
+    "wq_depth": 13,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 725.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 8,
+    "wr_cmd": 34,
+    "wq_depth": 21,
+    "wr_gq": 0,
+    "wr_groups": 4
+   },
+   "abs_error": 871.0
+  },
+  {
+   "params": {
+    "wr_part": 29,
+    "wr_full": 11,
+    "wr_cmd": 0,
+    "wq_depth": 12,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 727.0
+  },
+  {
+   "params": {
+    "wr_part": 27,
+    "wr_full": 8,
+    "wr_cmd": 22,
+    "wq_depth": 10,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 664.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 8,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 4
+   },
+   "abs_error": 1000.0
+  },
+  {
+   "params": {
+    "wr_part": 27,
+    "wr_full": 9,
+    "wr_cmd": 22,
+    "wq_depth": 12,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 664.0
+  },
+  {
+   "params": {
+    "wr_part": 28,
+    "wr_full": 9,
+    "wr_cmd": 21,
+    "wq_depth": 0,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 815.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 8,
+    "wr_cmd": 34,
+    "wq_depth": 21,
+    "wr_gq": 0,
+    "wr_groups": 4
+   },
+   "abs_error": 871.0
+  },
+  {
+   "params": {
+    "wr_part": 27,
+    "wr_full": 9,
+    "wr_cmd": 22,
+    "wq_depth": 12,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 664.0
+  },
+  {
+   "params": {
+    "wr_part": 27,
+    "wr_full": 8,
+    "wr_cmd": 22,
+    "wq_depth": 10,
+    "wr_gq": 1,
+    "wr_groups": 4
+   },
+   "abs_error": 664.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 1
+   },
+   "abs_error": 1099.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 1,
+    "wr_groups": 1
+   },
+   "abs_error": 1099.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 3,
+    "wr_groups": 1
+   },
+   "abs_error": 1099.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 19,
+    "wr_gq": 0,
+    "wr_groups": 1
+   },
+   "abs_error": 959.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 18,
+    "wr_gq": 1,
+    "wr_groups": 1
+   },
+   "abs_error": 959.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 16,
+    "wr_gq": 3,
+    "wr_groups": 1
+   },
+   "abs_error": 959.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 1
+   },
+   "abs_error": 1099.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 1,
+    "wr_groups": 1
+   },
+   "abs_error": 1099.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 3,
+    "wr_groups": 1
+   },
+   "abs_error": 1099.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 19,
+    "wr_gq": 0,
+    "wr_groups": 1
+   },
+   "abs_error": 959.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 18,
+    "wr_gq": 1,
+    "wr_groups": 1
+   },
+   "abs_error": 959.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 16,
+    "wr_gq": 3,
+    "wr_groups": 1
+   },
+   "abs_error": 959.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 1
+   },
+   "abs_error": 1099.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 1,
+    "wr_groups": 1
+   },
+   "abs_error": 1099.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 3,
+    "wr_groups": 1
+   },
+   "abs_error": 1099.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 19,
+    "wr_gq": 0,
+    "wr_groups": 1
+   },
+   "abs_error": 959.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 18,
+    "wr_gq": 1,
+    "wr_groups": 1
+   },
+   "abs_error": 959.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 16,
+    "wr_gq": 3,
+    "wr_groups": 1
+   },
+   "abs_error": 959.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 1
+   },
+   "abs_error": 1099.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 1,
+    "wr_groups": 1
+   },
+   "abs_error": 1099.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 3,
+    "wr_groups": 1
+   },
+   "abs_error": 1099.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 19,
+    "wr_gq": 0,
+    "wr_groups": 1
+   },
+   "abs_error": 959.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 18,
+    "wr_gq": 1,
+    "wr_groups": 1
+   },
+   "abs_error": 959.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 16,
+    "wr_gq": 3,
+    "wr_groups": 1
+   },
+   "abs_error": 959.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 1
+   },
+   "abs_error": 1099.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 1,
+    "wr_groups": 1
+   },
+   "abs_error": 1099.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 3,
+    "wr_groups": 1
+   },
+   "abs_error": 1099.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 19,
+    "wr_gq": 0,
+    "wr_groups": 1
+   },
+   "abs_error": 959.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 18,
+    "wr_gq": 1,
+    "wr_groups": 1
+   },
+   "abs_error": 959.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 16,
+    "wr_gq": 3,
+    "wr_groups": 1
+   },
+   "abs_error": 959.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 1
+   },
+   "abs_error": 1099.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 1,
+    "wr_groups": 1
+   },
+   "abs_error": 1099.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 3,
+    "wr_groups": 1
+   },
+   "abs_error": 1099.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 19,
+    "wr_gq": 0,
+    "wr_groups": 1
+   },
+   "abs_error": 959.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 18,
+    "wr_gq": 1,
+    "wr_groups": 1
+   },
+   "abs_error": 959.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 16,
+    "wr_gq": 3,
+    "wr_groups": 1
+   },
+   "abs_error": 959.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 1
+   },
+   "abs_error": 1099.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 1,
+    "wr_groups": 1
+   },
+   "abs_error": 1099.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 3,
+    "wr_groups": 1
+   },
+   "abs_error": 1099.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 19,
+    "wr_gq": 0,
+    "wr_groups": 1
+   },
+   "abs_error": 959.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 18,
+    "wr_gq": 1,
+    "wr_groups": 1
+   },
+   "abs_error": 959.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 16,
+    "wr_gq": 3,
+    "wr_groups": 1
+   },
+   "abs_error": 959.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 1
+   },
+   "abs_error": 1099.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 1,
+    "wr_groups": 1
+   },
+   "abs_error": 1099.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 3,
+    "wr_groups": 1
+   },
+   "abs_error": 1099.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 19,
+    "wr_gq": 0,
+    "wr_groups": 1
+   },
+   "abs_error": 959.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 18,
+    "wr_gq": 1,
+    "wr_groups": 1
+   },
+   "abs_error": 959.0
+  },
+  {
+   "params": {
+    "wr_part": 7,
+    "wr_full": 3,
+    "wr_cmd": 35,
+    "wq_depth": 16,
+    "wr_gq": 3,
+    "wr_groups": 1
+   },
+   "abs_error": 959.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 931.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 1,
+    "wr_cmd": 15,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 938.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 931.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 21,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 815.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 2,
+    "wr_cmd": 22,
+    "wq_depth": 17,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 794.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 4,
+    "wr_cmd": 34,
+    "wq_depth": 16,
+    "wr_gq": 1,
+    "wr_groups": 2
+   },
+   "abs_error": 815.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 931.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 0,
+    "wr_cmd": 34,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 895.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 931.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 20,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 815.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 1,
+    "wr_cmd": 15,
+    "wq_depth": 21,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 822.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 4,
+    "wr_cmd": 34,
+    "wq_depth": 16,
+    "wr_gq": 1,
+    "wr_groups": 2
+   },
+   "abs_error": 815.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 931.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 931.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 931.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 21,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 815.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 2,
+    "wr_cmd": 22,
+    "wq_depth": 17,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 794.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 4,
+    "wr_cmd": 34,
+    "wq_depth": 16,
+    "wr_gq": 1,
+    "wr_groups": 2
+   },
+   "abs_error": 815.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 931.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 0,
+    "wr_cmd": 34,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 895.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 931.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 20,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 815.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 2,
+    "wr_cmd": 22,
+    "wq_depth": 17,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 794.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 4,
+    "wr_cmd": 34,
+    "wq_depth": 16,
+    "wr_gq": 1,
+    "wr_groups": 2
+   },
+   "abs_error": 815.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 931.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 1,
+    "wr_cmd": 15,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 938.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 931.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 21,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 815.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 2,
+    "wr_cmd": 22,
+    "wq_depth": 17,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 794.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 4,
+    "wr_cmd": 34,
+    "wq_depth": 16,
+    "wr_gq": 1,
+    "wr_groups": 2
+   },
+   "abs_error": 815.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 931.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 0,
+    "wr_cmd": 34,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 895.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 931.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 20,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 815.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 1,
+    "wr_cmd": 15,
+    "wq_depth": 21,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 822.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 4,
+    "wr_cmd": 34,
+    "wq_depth": 16,
+    "wr_gq": 1,
+    "wr_groups": 2
+   },
+   "abs_error": 815.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 931.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 931.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 931.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 21,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 815.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 2,
+    "wr_cmd": 22,
+    "wq_depth": 17,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 794.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 4,
+    "wr_cmd": 34,
+    "wq_depth": 16,
+    "wr_gq": 1,
+    "wr_groups": 2
+   },
+   "abs_error": 815.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 931.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 0,
+    "wr_cmd": 34,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 895.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 931.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 18,
+    "wq_depth": 20,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 815.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 2,
+    "wr_cmd": 22,
+    "wq_depth": 17,
+    "wr_gq": 0,
+    "wr_groups": 2
+   },
+   "abs_error": 794.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 4,
+    "wr_cmd": 34,
+    "wq_depth": 16,
+    "wr_gq": 1,
+    "wr_groups": 2
+   },
+   "abs_error": 815.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 0,
+    "wq_depth": 17,
+    "wr_gq": 0,
+    "wr_groups": 8
+   },
+   "abs_error": 1167.0
+  },
+  {
+   "params": {
+    "wr_part": 50,
+    "wr_full": 0,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 1,
+    "wr_groups": 8
+   },
+   "abs_error": 1096.0
+  },
+  {
+   "params": {
+    "wr_part": 50,
+    "wr_full": 0,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 1,
+    "wr_groups": 8
+   },
+   "abs_error": 1096.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 0,
+    "wq_depth": 17,
+    "wr_gq": 0,
+    "wr_groups": 8
+   },
+   "abs_error": 1167.0
+  },
+  {
+   "params": {
+    "wr_part": 52,
+    "wr_full": 22,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 2,
+    "wr_groups": 8
+   },
+   "abs_error": 1081.0
+  },
+  {
+   "params": {
+    "wr_part": 50,
+    "wr_full": 23,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 2,
+    "wr_groups": 8
+   },
+   "abs_error": 1082.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 0,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 8
+   },
+   "abs_error": 1157.0
+  },
+  {
+   "params": {
+    "wr_part": 50,
+    "wr_full": 0,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 1,
+    "wr_groups": 8
+   },
+   "abs_error": 1096.0
+  },
+  {
+   "params": {
+    "wr_part": 50,
+    "wr_full": 0,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 1,
+    "wr_groups": 8
+   },
+   "abs_error": 1096.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 0,
+    "wr_cmd": 35,
+    "wq_depth": 19,
+    "wr_gq": 0,
+    "wr_groups": 8
+   },
+   "abs_error": 1008.0
+  },
+  {
+   "params": {
+    "wr_part": 50,
+    "wr_full": 0,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 1,
+    "wr_groups": 8
+   },
+   "abs_error": 1096.0
+  },
+  {
+   "params": {
+    "wr_part": 50,
+    "wr_full": 0,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 1,
+    "wr_groups": 8
+   },
+   "abs_error": 1096.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 2,
+    "wr_cmd": 0,
+    "wq_depth": 17,
+    "wr_gq": 0,
+    "wr_groups": 8
+   },
+   "abs_error": 1167.0
+  },
+  {
+   "params": {
+    "wr_part": 50,
+    "wr_full": 19,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 1,
+    "wr_groups": 8
+   },
+   "abs_error": 1082.0
+  },
+  {
+   "params": {
+    "wr_part": 52,
+    "wr_full": 22,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 2,
+    "wr_groups": 8
+   },
+   "abs_error": 1081.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 2,
+    "wr_cmd": 0,
+    "wq_depth": 17,
+    "wr_gq": 0,
+    "wr_groups": 8
+   },
+   "abs_error": 1167.0
+  },
+  {
+   "params": {
+    "wr_part": 52,
+    "wr_full": 22,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 2,
+    "wr_groups": 8
+   },
+   "abs_error": 1081.0
+  },
+  {
+   "params": {
+    "wr_part": 50,
+    "wr_full": 23,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 2,
+    "wr_groups": 8
+   },
+   "abs_error": 1082.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 2,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 8
+   },
+   "abs_error": 1157.0
+  },
+  {
+   "params": {
+    "wr_part": 50,
+    "wr_full": 19,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 1,
+    "wr_groups": 8
+   },
+   "abs_error": 1082.0
+  },
+  {
+   "params": {
+    "wr_part": 51,
+    "wr_full": 22,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 2,
+    "wr_groups": 8
+   },
+   "abs_error": 1081.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 2,
+    "wr_cmd": 35,
+    "wq_depth": 19,
+    "wr_gq": 0,
+    "wr_groups": 8
+   },
+   "abs_error": 1008.0
+  },
+  {
+   "params": {
+    "wr_part": 50,
+    "wr_full": 19,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 1,
+    "wr_groups": 8
+   },
+   "abs_error": 1082.0
+  },
+  {
+   "params": {
+    "wr_part": 51,
+    "wr_full": 22,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 2,
+    "wr_groups": 8
+   },
+   "abs_error": 1081.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 0,
+    "wq_depth": 17,
+    "wr_gq": 0,
+    "wr_groups": 8
+   },
+   "abs_error": 1167.0
+  },
+  {
+   "params": {
+    "wr_part": 50,
+    "wr_full": 0,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 1,
+    "wr_groups": 8
+   },
+   "abs_error": 1096.0
+  },
+  {
+   "params": {
+    "wr_part": 50,
+    "wr_full": 0,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 1,
+    "wr_groups": 8
+   },
+   "abs_error": 1096.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 0,
+    "wr_cmd": 0,
+    "wq_depth": 17,
+    "wr_gq": 0,
+    "wr_groups": 8
+   },
+   "abs_error": 1167.0
+  },
+  {
+   "params": {
+    "wr_part": 52,
+    "wr_full": 22,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 2,
+    "wr_groups": 8
+   },
+   "abs_error": 1081.0
+  },
+  {
+   "params": {
+    "wr_part": 50,
+    "wr_full": 23,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 2,
+    "wr_groups": 8
+   },
+   "abs_error": 1082.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 0,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 8
+   },
+   "abs_error": 1157.0
+  },
+  {
+   "params": {
+    "wr_part": 50,
+    "wr_full": 0,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 1,
+    "wr_groups": 8
+   },
+   "abs_error": 1096.0
+  },
+  {
+   "params": {
+    "wr_part": 50,
+    "wr_full": 0,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 1,
+    "wr_groups": 8
+   },
+   "abs_error": 1096.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 0,
+    "wr_cmd": 35,
+    "wq_depth": 19,
+    "wr_gq": 0,
+    "wr_groups": 8
+   },
+   "abs_error": 1008.0
+  },
+  {
+   "params": {
+    "wr_part": 50,
+    "wr_full": 0,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 1,
+    "wr_groups": 8
+   },
+   "abs_error": 1096.0
+  },
+  {
+   "params": {
+    "wr_part": 50,
+    "wr_full": 0,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 1,
+    "wr_groups": 8
+   },
+   "abs_error": 1096.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 2,
+    "wr_cmd": 0,
+    "wq_depth": 17,
+    "wr_gq": 0,
+    "wr_groups": 8
+   },
+   "abs_error": 1167.0
+  },
+  {
+   "params": {
+    "wr_part": 50,
+    "wr_full": 19,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 1,
+    "wr_groups": 8
+   },
+   "abs_error": 1082.0
+  },
+  {
+   "params": {
+    "wr_part": 52,
+    "wr_full": 22,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 2,
+    "wr_groups": 8
+   },
+   "abs_error": 1081.0
+  },
+  {
+   "params": {
+    "wr_part": 15,
+    "wr_full": 2,
+    "wr_cmd": 0,
+    "wq_depth": 17,
+    "wr_gq": 0,
+    "wr_groups": 8
+   },
+   "abs_error": 1167.0
+  },
+  {
+   "params": {
+    "wr_part": 52,
+    "wr_full": 22,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 2,
+    "wr_groups": 8
+   },
+   "abs_error": 1081.0
+  },
+  {
+   "params": {
+    "wr_part": 50,
+    "wr_full": 23,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 2,
+    "wr_groups": 8
+   },
+   "abs_error": 1082.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 2,
+    "wr_cmd": 35,
+    "wq_depth": 0,
+    "wr_gq": 0,
+    "wr_groups": 8
+   },
+   "abs_error": 1157.0
+  },
+  {
+   "params": {
+    "wr_part": 50,
+    "wr_full": 19,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 1,
+    "wr_groups": 8
+   },
+   "abs_error": 1082.0
+  },
+  {
+   "params": {
+    "wr_part": 51,
+    "wr_full": 22,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 2,
+    "wr_groups": 8
+   },
+   "abs_error": 1081.0
+  },
+  {
+   "params": {
+    "wr_part": 14,
+    "wr_full": 2,
+    "wr_cmd": 35,
+    "wq_depth": 19,
+    "wr_gq": 0,
+    "wr_groups": 8
+   },
+   "abs_error": 1008.0
+  },
+  {
+   "params": {
+    "wr_part": 50,
+    "wr_full": 19,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 1,
+    "wr_groups": 8
+   },
+   "abs_error": 1082.0
+  },
+  {
+   "params": {
+    "wr_part": 51,
+    "wr_full": 22,
+    "wr_cmd": 0,
+    "wq_depth": 1,
+    "wr_gq": 2,
+    "wr_groups": 8
+   },
+   "abs_error": 1081.0
+  }
+ ],
+ "score": {
+  "fit": {
+   "programs": 86,
+   "abs_error_baseline": 1675,
+   "abs_error_bus": 664,
+   "max_error_baseline": 231,
+   "max_error_bus": 81
+  },
+  "holdout": {
+   "programs": 33,
+   "abs_error_baseline": 816,
+   "abs_error_bus": 386,
+   "max_error_baseline": 197,
+   "max_error_bus": 61
+  },
+  "long": {
+   "programs": 29,
+   "abs_error_baseline": 6301,
+   "abs_error_bus": 6147,
+   "max_error_baseline": 1820,
+   "max_error_bus": 1820
+  }
+ },
+ "verdict": "confirmed",
+ "programs": [
+  {
+   "set": 1,
+   "name": "load1024",
+   "what": "one LOAD of 1024 rows: read latency (A2), bandwidth (A7)",
+   "role": "long",
+   "measured": 1162,
+   "baseline": 1132,
+   "bus": 1132
+  },
+  {
+   "set": 1,
+   "name": "store1",
+   "what": "one STORE of 1 rows: write response (A3), bandwidth (A7)",
+   "role": "fit",
+   "measured": 81,
+   "baseline": 81,
+   "bus": 81
+  },
+  {
+   "set": 1,
+   "name": "store4",
+   "what": "one STORE of 4 rows: write response (A3), bandwidth (A7)",
+   "role": "fit",
+   "measured": 85,
+   "baseline": 84,
+   "bus": 84
+  },
+  {
+   "set": 1,
+   "name": "store16",
+   "what": "one STORE of 16 rows: write response (A3), bandwidth (A7)",
+   "role": "fit",
+   "measured": 96,
+   "baseline": 96,
+   "bus": 96
+  },
+  {
+   "set": 1,
+   "name": "store64",
+   "what": "one STORE of 64 rows: write response (A3), bandwidth (A7)",
+   "role": "fit",
+   "measured": 140,
+   "baseline": 144,
+   "bus": 144
+  },
+  {
+   "set": 1,
+   "name": "store256",
+   "what": "one STORE of 256 rows: write response (A3), bandwidth (A7)",
+   "role": "fit",
+   "measured": 332,
+   "baseline": 336,
+   "bus": 336
+  },
+  {
+   "set": 1,
+   "name": "store1024",
+   "what": "one STORE of 1024 rows: write response (A3), bandwidth (A7)",
+   "role": "long",
+   "measured": 1127,
+   "baseline": 1104,
+   "bus": 1104
+  },
+  {
+   "set": 2,
+   "name": "segs64_6",
+   "what": "64 single-row reads 64 bytes apart",
+   "role": "long",
+   "measured": 876,
+   "baseline": 749,
+   "bus": 749
+  },
+  {
+   "set": 2,
+   "name": "segs64_17",
+   "what": "64 single-row reads 131072 bytes apart",
+   "role": "long",
+   "measured": 1033,
+   "baseline": 928,
+   "bus": 928
+  },
+  {
+   "set": 2,
+   "name": "loads8",
+   "what": "8 LOADs of 1024 rows: several refreshes inside",
+   "role": "long",
+   "measured": 9083,
+   "baseline": 8630,
+   "bus": 8630
+  },
+  {
+   "set": 2,
+   "name": "stores8",
+   "what": "8 STOREs of 1024 rows: several refreshes inside",
+   "role": "long",
+   "measured": 8753,
+   "baseline": 8461,
+   "bus": 8461
+  },
+  {
+   "set": 2,
+   "name": "loads32",
+   "what": "32 LOADs of 1024 rows: several refreshes inside",
+   "role": "long",
+   "measured": 36217,
+   "baseline": 34397,
+   "bus": 34397
+  },
+  {
+   "set": 2,
+   "name": "stores32",
+   "what": "32 STOREs of 1024 rows: several refreshes inside",
+   "role": "long",
+   "measured": 34735,
+   "baseline": 33685,
+   "bus": 33685
+  },
+  {
+   "set": 3,
+   "name": "nop240",
+   "what": "fetch only: 240 instructions",
+   "role": "long",
+   "measured": 1787,
+   "baseline": 1520,
+   "bus": 1520
+  },
+  {
+   "set": 3,
+   "name": "ld_st1",
+   "what": "LOAD of 1 rows, then STORE of 1 rows elsewhere",
+   "role": "fit",
+   "measured": 137,
+   "baseline": 137,
+   "bus": 137
+  },
+  {
+   "set": 3,
+   "name": "st_ld1",
+   "what": "STORE of 1 rows, then LOAD of the same rows",
+   "role": "fit",
+   "measured": 133,
+   "baseline": 128,
+   "bus": 134
+  },
+  {
+   "set": 3,
+   "name": "ld_st16",
+   "what": "LOAD of 16 rows, then STORE of 16 rows elsewhere",
+   "role": "fit",
+   "measured": 167,
+   "baseline": 167,
+   "bus": 167
+  },
+  {
+   "set": 3,
+   "name": "st_ld16",
+   "what": "STORE of 16 rows, then LOAD of the same rows",
+   "role": "fit",
+   "measured": 158,
+   "baseline": 158,
+   "bus": 158
+  },
+  {
+   "set": 3,
+   "name": "ld_st64",
+   "what": "LOAD of 64 rows, then STORE of 64 rows elsewhere",
+   "role": "fit",
+   "measured": 259,
+   "baseline": 263,
+   "bus": 263
+  },
+  {
+   "set": 3,
+   "name": "st_ld64",
+   "what": "STORE of 64 rows, then LOAD of the same rows",
+   "role": "fit",
+   "measured": 254,
+   "baseline": 254,
+   "bus": 254
+  },
+  {
+   "set": 3,
+   "name": "ld_st256",
+   "what": "LOAD of 256 rows, then STORE of 256 rows elsewhere",
+   "role": "fit",
+   "measured": 643,
+   "baseline": 647,
+   "bus": 647
+  },
+  {
+   "set": 3,
+   "name": "st_ld256",
+   "what": "STORE of 256 rows, then LOAD of the same rows",
+   "role": "fit",
+   "measured": 638,
+   "baseline": 638,
+   "bus": 638
+  },
+  {
+   "set": 3,
+   "name": "multis4",
+   "what": "4 STOREs of 16 rows to different pages of one window",
+   "role": "fit",
+   "measured": 228,
+   "baseline": 225,
+   "bus": 225
+  },
+  {
+   "set": 3,
+   "name": "mix4",
+   "what": "4 alternating LOADs and STOREs of 16 rows",
+   "role": "fit",
+   "measured": 274,
+   "baseline": 272,
+   "bus": 272
+  },
+  {
+   "set": 3,
+   "name": "multi16",
+   "what": "16 LOADs of 16 rows from different pages of one window",
+   "role": "long",
+   "measured": 1169,
+   "baseline": 1111,
+   "bus": 1111
+  },
+  {
+   "set": 3,
+   "name": "multis16",
+   "what": "16 STOREs of 16 rows to different pages of one window",
+   "role": "fit",
+   "measured": 752,
+   "baseline": 741,
+   "bus": 741
+  },
+  {
+   "set": 3,
+   "name": "mix16",
+   "what": "16 alternating LOADs and STOREs of 16 rows",
+   "role": "long",
+   "measured": 1019,
+   "baseline": 941,
+   "bus": 941
+  },
+  {
+   "set": 3,
+   "name": "multi64",
+   "what": "64 LOADs of 16 rows from different pages of one window",
+   "role": "long",
+   "measured": 4553,
+   "baseline": 4213,
+   "bus": 4213
+  },
+  {
+   "set": 3,
+   "name": "multis64",
+   "what": "64 STOREs of 16 rows to different pages of one window",
+   "role": "long",
+   "measured": 3090,
+   "baseline": 2805,
+   "bus": 2805
+  },
+  {
+   "set": 3,
+   "name": "mix64",
+   "what": "64 alternating LOADs and STOREs of 16 rows",
+   "role": "long",
+   "measured": 3792,
+   "baseline": 3587,
+   "bus": 3587
+  },
+  {
+   "set": 3,
+   "name": "segrow64",
+   "what": "one LOAD of 64 adjacent segments of 4 rows",
+   "role": "long",
+   "measured": 825,
+   "baseline": 799,
+   "bus": 799
+  },
+  {
+   "set": 4,
+   "name": "ss1x40s0",
+   "what": "STORE of 1 segments of 40 rows, 0 bytes apart",
+   "role": "fit",
+   "measured": 116,
+   "baseline": 120,
+   "bus": 120
+  },
+  {
+   "set": 4,
+   "name": "ssld1x40s0",
+   "what": "STORE of 1 segments of 40 rows, 0 bytes apart, then LOAD of the 40 rows over them",
+   "role": "fit",
+   "measured": 210,
+   "baseline": 206,
+   "bus": 206
+  },
+  {
+   "set": 4,
+   "name": "ss2x10s192",
+   "what": "STORE of 2 segments of 10 rows, 192 bytes apart",
+   "role": "holdout",
+   "measured": 101,
+   "baseline": 100,
+   "bus": 100
+  },
+  {
+   "set": 4,
+   "name": "ssld2x10s192",
+   "what": "STORE of 2 segments of 10 rows, 192 bytes apart, then LOAD of the 24 rows over them",
+   "role": "fit",
+   "measured": 179,
+   "baseline": 170,
+   "bus": 170
+  },
+  {
+   "set": 4,
+   "name": "ss4x10s192",
+   "what": "STORE of 4 segments of 10 rows, 192 bytes apart",
+   "role": "fit",
+   "measured": 116,
+   "baseline": 120,
+   "bus": 120
+  },
+  {
+   "set": 4,
+   "name": "ssld4x10s192",
+   "what": "STORE of 4 segments of 10 rows, 192 bytes apart, then LOAD of the 48 rows over them",
+   "role": "holdout",
+   "measured": 224,
+   "baseline": 214,
+   "bus": 214
+  },
+  {
+   "set": 4,
+   "name": "ss6x10s192",
+   "what": "STORE of 6 segments of 10 rows, 192 bytes apart",
+   "role": "fit",
+   "measured": 136,
+   "baseline": 140,
+   "bus": 140
+  },
+  {
+   "set": 4,
+   "name": "ssld6x10s192",
+   "what": "STORE of 6 segments of 10 rows, 192 bytes apart, then LOAD of the 72 rows over them",
+   "role": "fit",
+   "measured": 258,
+   "baseline": 258,
+   "bus": 258
+  },
+  {
+   "set": 4,
+   "name": "ss12x10s192",
+   "what": "STORE of 12 segments of 10 rows, 192 bytes apart",
+   "role": "holdout",
+   "measured": 200,
+   "baseline": 200,
+   "bus": 200
+  },
+  {
+   "set": 4,
+   "name": "ssld12x10s192",
+   "what": "STORE of 12 segments of 10 rows, 192 bytes apart, then LOAD of the 144 rows over them",
+   "role": "fit",
+   "measured": 390,
+   "baseline": 390,
+   "bus": 392
+  },
+  {
+   "set": 4,
+   "name": "ss24x10s192",
+   "what": "STORE of 24 segments of 10 rows, 192 bytes apart",
+   "role": "fit",
+   "measured": 324,
+   "baseline": 322,
+   "bus": 322
+  },
+  {
+   "set": 4,
+   "name": "ssld24x10s192",
+   "what": "STORE of 24 segments of 10 rows, 192 bytes apart, then LOAD of the 288 rows over them",
+   "role": "holdout",
+   "measured": 666,
+   "baseline": 656,
+   "bus": 665
+  },
+  {
+   "set": 4,
+   "name": "ss12x10s192o208",
+   "what": "STORE of 12 segments of 10 rows, 192 bytes apart, 208 bytes into a beat",
+   "role": "fit",
+   "measured": 212,
+   "baseline": 200,
+   "bus": 211
+  },
+  {
+   "set": 4,
+   "name": "ssld12x10s192o208",
+   "what": "STORE of 12 segments of 10 rows, 192 bytes apart, 208 bytes into a beat, then LOAD of the 156 rows over them",
+   "role": "fit",
+   "measured": 454,
+   "baseline": 402,
+   "bus": 459
+  },
+  {
+   "set": 4,
+   "name": "ss12x12s192",
+   "what": "STORE of 12 segments of 12 rows, 192 bytes apart",
+   "role": "holdout",
+   "measured": 224,
+   "baseline": 224,
+   "bus": 224
+  },
+  {
+   "set": 4,
+   "name": "ssld12x12s192",
+   "what": "STORE of 12 segments of 12 rows, 192 bytes apart, then LOAD of the 144 rows over them",
+   "role": "fit",
+   "measured": 414,
+   "baseline": 414,
+   "bus": 414
+  },
+  {
+   "set": 4,
+   "name": "ss12x4s64",
+   "what": "STORE of 12 segments of 4 rows, 64 bytes apart",
+   "role": "fit",
+   "measured": 146,
+   "baseline": 148,
+   "bus": 148
+  },
+  {
+   "set": 4,
+   "name": "ssld12x4s64",
+   "what": "STORE of 12 segments of 4 rows, 64 bytes apart, then LOAD of the 48 rows over them",
+   "role": "holdout",
+   "measured": 248,
+   "baseline": 242,
+   "bus": 242
+  },
+  {
+   "set": 4,
+   "name": "ss12x1s64",
+   "what": "STORE of 12 segments of 1 rows, 64 bytes apart",
+   "role": "fit",
+   "measured": 133,
+   "baseline": 136,
+   "bus": 136
+  },
+  {
+   "set": 4,
+   "name": "ssld12x1s64",
+   "what": "STORE of 12 segments of 1 rows, 64 bytes apart, then LOAD of the 48 rows over them",
+   "role": "fit",
+   "measured": 236,
+   "baseline": 230,
+   "bus": 235
+  },
+  {
+   "set": 4,
+   "name": "ss12x1s16",
+   "what": "STORE of 12 segments of 1 rows, 16 bytes apart",
+   "role": "holdout",
+   "measured": 150,
+   "baseline": 136,
+   "bus": 136
+  },
+  {
+   "set": 4,
+   "name": "ssld12x1s16",
+   "what": "STORE of 12 segments of 1 rows, 16 bytes apart, then LOAD of the 12 rows over them",
+   "role": "fit",
+   "measured": 267,
+   "baseline": 194,
+   "bus": 280
+  },
+  {
+   "set": 4,
+   "name": "ss6x5s80",
+   "what": "STORE of 6 segments of 5 rows, 80 bytes apart",
+   "role": "fit",
+   "measured": 119,
+   "baseline": 117,
+   "bus": 117
+  },
+  {
+   "set": 4,
+   "name": "ssld6x5s80",
+   "what": "STORE of 6 segments of 5 rows, 80 bytes apart, then LOAD of the 32 rows over them",
+   "role": "holdout",
+   "measured": 262,
+   "baseline": 195,
+   "bus": 201
+  },
+  {
+   "set": 4,
+   "name": "ss6x4s64",
+   "what": "STORE of 6 segments of 4 rows, 64 bytes apart",
+   "role": "fit",
+   "measured": 116,
+   "baseline": 114,
+   "bus": 114
+  },
+  {
+   "set": 4,
+   "name": "ssld6x4s64",
+   "what": "STORE of 6 segments of 4 rows, 64 bytes apart, then LOAD of the 24 rows over them",
+   "role": "fit",
+   "measured": 190,
+   "baseline": 184,
+   "bus": 184
+  },
+  {
+   "set": 4,
+   "name": "ss3x3s48",
+   "what": "STORE of 3 segments of 3 rows, 48 bytes apart",
+   "role": "holdout",
+   "measured": 89,
+   "baseline": 89,
+   "bus": 89
+  },
+  {
+   "set": 4,
+   "name": "ssld3x3s48",
+   "what": "STORE of 3 segments of 3 rows, 48 bytes apart, then LOAD of the 12 rows over them",
+   "role": "fit",
+   "measured": 172,
+   "baseline": 147,
+   "bus": 174
+  },
+  {
+   "set": 4,
+   "name": "ss12x16s256",
+   "what": "STORE of 12 segments of 16 rows, 256 bytes apart",
+   "role": "fit",
+   "measured": 268,
+   "baseline": 272,
+   "bus": 272
+  },
+  {
+   "set": 4,
+   "name": "ssld12x16s256",
+   "what": "STORE of 12 segments of 16 rows, 256 bytes apart, then LOAD of the 192 rows over them",
+   "role": "holdout",
+   "measured": 510,
+   "baseline": 510,
+   "bus": 510
+  },
+  {
+   "set": 4,
+   "name": "ss32x4s64",
+   "what": "STORE of 32 segments of 4 rows, 64 bytes apart",
+   "role": "fit",
+   "measured": 279,
+   "baseline": 278,
+   "bus": 278
+  },
+  {
+   "set": 4,
+   "name": "ssld32x4s64",
+   "what": "STORE of 32 segments of 4 rows, 64 bytes apart, then LOAD of the 128 rows over them",
+   "role": "fit",
+   "measured": 458,
+   "baseline": 452,
+   "bus": 452
+  },
+  {
+   "set": 4,
+   "name": "ssfar12x10s192",
+   "what": "STORE of 12 segments of 10 rows, 192 bytes apart, then LOAD of 144 rows from another window",
+   "role": "holdout",
+   "measured": 399,
+   "baseline": 399,
+   "bus": 401
+  },
+  {
+   "set": 4,
+   "name": "ldss12x10s192",
+   "what": "LOAD of 144 rows, then STORE of 12 segments of 10 rows, 192 bytes apart",
+   "role": "fit",
+   "measured": 398,
+   "baseline": 399,
+   "bus": 399
+  },
+  {
+   "set": 4,
+   "name": "ssnop8_12x10s192",
+   "what": "STORE of 12 segments of 10 rows, 192 bytes apart, 8 NOPs, then LOAD of the 144 rows over them",
+   "role": "fit",
+   "measured": 418,
+   "baseline": 390,
+   "bus": 392
+  },
+  {
+   "set": 4,
+   "name": "ssnop32_12x10s192",
+   "what": "STORE of 12 segments of 10 rows, 192 bytes apart, 32 NOPs, then LOAD of the 144 rows over them",
+   "role": "holdout",
+   "measured": 551,
+   "baseline": 476,
+   "bus": 502
+  },
+  {
+   "set": 4,
+   "name": "ssnop64_12x10s192",
+   "what": "STORE of 12 segments of 10 rows, 192 bytes apart, 64 NOPs, then LOAD of the 144 rows over them",
+   "role": "fit",
+   "measured": 756,
+   "baseline": 672,
+   "bus": 698
+  },
+  {
+   "set": 4,
+   "name": "ssnop128_12x10s192",
+   "what": "STORE of 12 segments of 10 rows, 192 bytes apart, 128 NOPs, then LOAD of the 144 rows over them",
+   "role": "long",
+   "measured": 1261,
+   "baseline": 1064,
+   "bus": 1090
+  },
+  {
+   "set": 4,
+   "name": "ssfar6x5s80",
+   "what": "STORE of 6 segments of 5 rows, 80 bytes apart, then LOAD of 32 rows from another window",
+   "role": "holdout",
+   "measured": 262,
+   "baseline": 204,
+   "bus": 210
+  },
+  {
+   "set": 4,
+   "name": "ldss6x5s80",
+   "what": "LOAD of 32 rows, then STORE of 6 segments of 5 rows, 80 bytes apart",
+   "role": "fit",
+   "measured": 205,
+   "baseline": 204,
+   "bus": 204
+  },
+  {
+   "set": 4,
+   "name": "ssnop8_6x5s80",
+   "what": "STORE of 6 segments of 5 rows, 80 bytes apart, 8 NOPs, then LOAD of the 32 rows over them",
+   "role": "fit",
+   "measured": 282,
+   "baseline": 195,
+   "bus": 201
+  },
+  {
+   "set": 4,
+   "name": "ssnop32_6x5s80",
+   "what": "STORE of 6 segments of 5 rows, 80 bytes apart, 32 NOPs, then LOAD of the 32 rows over them",
+   "role": "holdout",
+   "measured": 418,
+   "baseline": 355,
+   "bus": 364
+  },
+  {
+   "set": 4,
+   "name": "ssnop64_6x5s80",
+   "what": "STORE of 6 segments of 5 rows, 80 bytes apart, 64 NOPs, then LOAD of the 32 rows over them",
+   "role": "fit",
+   "measured": 622,
+   "baseline": 551,
+   "bus": 560
+  },
+  {
+   "set": 4,
+   "name": "ssnop128_6x5s80",
+   "what": "STORE of 6 segments of 5 rows, 80 bytes apart, 128 NOPs, then LOAD of the 32 rows over them",
+   "role": "long",
+   "measured": 1122,
+   "baseline": 943,
+   "bus": 952
+  },
+  {
+   "set": 4,
+   "name": "st_ldA4",
+   "what": "STORE of one segment of 4 rows, then LOAD of the same rows",
+   "role": "holdout",
+   "measured": 135,
+   "baseline": 134,
+   "bus": 134
+  },
+  {
+   "set": 4,
+   "name": "st_ldA5",
+   "what": "STORE of one segment of 5 rows, then LOAD of the same rows",
+   "role": "fit",
+   "measured": 144,
+   "baseline": 136,
+   "bus": 136
+  },
+  {
+   "set": 4,
+   "name": "st_ldA10",
+   "what": "STORE of one segment of 10 rows, then LOAD of the same rows",
+   "role": "fit",
+   "measured": 149,
+   "baseline": 146,
+   "bus": 146
+  },
+  {
+   "set": 4,
+   "name": "st_ldA30",
+   "what": "STORE of one segment of 30 rows, then LOAD of the same rows",
+   "role": "holdout",
+   "measured": 190,
+   "baseline": 186,
+   "bus": 186
+  },
+  {
+   "set": 4,
+   "name": "st_ldA156",
+   "what": "STORE of one segment of 156 rows, then LOAD of the same rows",
+   "role": "fit",
+   "measured": 443,
+   "baseline": 438,
+   "bus": 438
+  },
+  {
+   "set": 5,
+   "name": "u0r1",
+   "what": "STORE of 1 rows 0 bytes into a beat, then LOAD of 16 rows elsewhere",
+   "role": "fit",
+   "measured": 157,
+   "baseline": 152,
+   "bus": 158
+  },
+  {
+   "set": 5,
+   "name": "u0r4",
+   "what": "STORE of 4 rows 0 bytes into a beat, then LOAD of 16 rows elsewhere",
+   "role": "fit",
+   "measured": 156,
+   "baseline": 155,
+   "bus": 155
+  },
+  {
+   "set": 5,
+   "name": "u0r5",
+   "what": "STORE of 5 rows 0 bytes into a beat, then LOAD of 16 rows elsewhere",
+   "role": "holdout",
+   "measured": 162,
+   "baseline": 156,
+   "bus": 156
+  },
+  {
+   "set": 5,
+   "name": "u0r10",
+   "what": "STORE of 10 rows 0 bytes into a beat, then LOAD of 16 rows elsewhere",
+   "role": "fit",
+   "measured": 162,
+   "baseline": 161,
+   "bus": 161
+  },
+  {
+   "set": 5,
+   "name": "u0r40",
+   "what": "STORE of 40 rows 0 bytes into a beat, then LOAD of 16 rows elsewhere",
+   "role": "fit",
+   "measured": 186,
+   "baseline": 191,
+   "bus": 191
+  },
+  {
+   "set": 5,
+   "name": "u16r1",
+   "what": "STORE of 1 rows 16 bytes into a beat, then LOAD of 16 rows elsewhere",
+   "role": "holdout",
+   "measured": 157,
+   "baseline": 152,
+   "bus": 158
+  },
+  {
+   "set": 5,
+   "name": "u16r4",
+   "what": "STORE of 4 rows 16 bytes into a beat, then LOAD of 16 rows elsewhere",
+   "role": "fit",
+   "measured": 160,
+   "baseline": 155,
+   "bus": 160
+  },
+  {
+   "set": 5,
+   "name": "u16r5",
+   "what": "STORE of 5 rows 16 bytes into a beat, then LOAD of 16 rows elsewhere",
+   "role": "fit",
+   "measured": 160,
+   "baseline": 156,
+   "bus": 160
+  },
+  {
+   "set": 5,
+   "name": "u16r10",
+   "what": "STORE of 10 rows 16 bytes into a beat, then LOAD of 16 rows elsewhere",
+   "role": "holdout",
+   "measured": 161,
+   "baseline": 161,
+   "bus": 161
+  },
+  {
+   "set": 5,
+   "name": "u16r40",
+   "what": "STORE of 40 rows 16 bytes into a beat, then LOAD of 16 rows elsewhere",
+   "role": "fit",
+   "measured": 200,
+   "baseline": 191,
+   "bus": 222
+  },
+  {
+   "set": 5,
+   "name": "u32r1",
+   "what": "STORE of 1 rows 32 bytes into a beat, then LOAD of 16 rows elsewhere",
+   "role": "fit",
+   "measured": 158,
+   "baseline": 152,
+   "bus": 158
+  },
+  {
+   "set": 5,
+   "name": "u32r4",
+   "what": "STORE of 4 rows 32 bytes into a beat, then LOAD of 16 rows elsewhere",
+   "role": "holdout",
+   "measured": 159,
+   "baseline": 155,
+   "bus": 159
+  },
+  {
+   "set": 5,
+   "name": "u32r5",
+   "what": "STORE of 5 rows 32 bytes into a beat, then LOAD of 16 rows elsewhere",
+   "role": "fit",
+   "measured": 159,
+   "baseline": 156,
+   "bus": 159
+  },
+  {
+   "set": 5,
+   "name": "u32r10",
+   "what": "STORE of 10 rows 32 bytes into a beat, then LOAD of 16 rows elsewhere",
+   "role": "fit",
+   "measured": 161,
+   "baseline": 161,
+   "bus": 161
+  },
+  {
+   "set": 5,
+   "name": "u32r40",
+   "what": "STORE of 40 rows 32 bytes into a beat, then LOAD of 16 rows elsewhere",
+   "role": "holdout",
+   "measured": 200,
+   "baseline": 191,
+   "bus": 221
+  },
+  {
+   "set": 5,
+   "name": "u48r1",
+   "what": "STORE of 1 rows 48 bytes into a beat, then LOAD of 16 rows elsewhere",
+   "role": "fit",
+   "measured": 157,
+   "baseline": 152,
+   "bus": 158
+  },
+  {
+   "set": 5,
+   "name": "u48r4",
+   "what": "STORE of 4 rows 48 bytes into a beat, then LOAD of 16 rows elsewhere",
+   "role": "fit",
+   "measured": 158,
+   "baseline": 155,
+   "bus": 158
+  },
+  {
+   "set": 5,
+   "name": "u48r5",
+   "what": "STORE of 5 rows 48 bytes into a beat, then LOAD of 16 rows elsewhere",
+   "role": "holdout",
+   "measured": 157,
+   "baseline": 156,
+   "bus": 158
+  },
+  {
+   "set": 5,
+   "name": "u48r10",
+   "what": "STORE of 10 rows 48 bytes into a beat, then LOAD of 16 rows elsewhere",
+   "role": "fit",
+   "measured": 161,
+   "baseline": 161,
+   "bus": 161
+  },
+  {
+   "set": 5,
+   "name": "u48r40",
+   "what": "STORE of 40 rows 48 bytes into a beat, then LOAD of 16 rows elsewhere",
+   "role": "fit",
+   "measured": 199,
+   "baseline": 191,
+   "bus": 220
+  },
+  {
+   "set": 5,
+   "name": "un1o0",
+   "what": "STORE of 1 segments of 4 rows 0 bytes into a beat, then LOAD elsewhere",
+   "role": "holdout",
+   "measured": 156,
+   "baseline": 155,
+   "bus": 155
+  },
+  {
+   "set": 5,
+   "name": "uns1o0",
+   "what": "STORE of 1 segments of 4 rows 0 bytes into a beat",
+   "role": "fit",
+   "measured": 85,
+   "baseline": 84,
+   "bus": 84
+  },
+  {
+   "set": 5,
+   "name": "un2o0",
+   "what": "STORE of 2 segments of 4 rows 0 bytes into a beat, then LOAD elsewhere",
+   "role": "fit",
+   "measured": 160,
+   "baseline": 159,
+   "bus": 159
+  },
+  {
+   "set": 5,
+   "name": "uns2o0",
+   "what": "STORE of 2 segments of 4 rows 0 bytes into a beat",
+   "role": "holdout",
+   "measured": 88,
+   "baseline": 88,
+   "bus": 88
+  },
+  {
+   "set": 5,
+   "name": "un4o0",
+   "what": "STORE of 4 segments of 4 rows 0 bytes into a beat, then LOAD elsewhere",
+   "role": "fit",
+   "measured": 167,
+   "baseline": 167,
+   "bus": 167
+  },
+  {
+   "set": 5,
+   "name": "uns4o0",
+   "what": "STORE of 4 segments of 4 rows 0 bytes into a beat",
+   "role": "fit",
+   "measured": 96,
+   "baseline": 96,
+   "bus": 96
+  },
+  {
+   "set": 5,
+   "name": "un8o0",
+   "what": "STORE of 8 segments of 4 rows 0 bytes into a beat, then LOAD elsewhere",
+   "role": "holdout",
+   "measured": 189,
+   "baseline": 193,
+   "bus": 193
+  },
+  {
+   "set": 5,
+   "name": "uns8o0",
+   "what": "STORE of 8 segments of 4 rows 0 bytes into a beat",
+   "role": "fit",
+   "measured": 123,
+   "baseline": 122,
+   "bus": 122
+  },
+  {
+   "set": 5,
+   "name": "un16o0",
+   "what": "STORE of 16 segments of 4 rows 0 bytes into a beat, then LOAD elsewhere",
+   "role": "fit",
+   "measured": 244,
+   "baseline": 245,
+   "bus": 245
+  },
+  {
+   "set": 5,
+   "name": "uns16o0",
+   "what": "STORE of 16 segments of 4 rows 0 bytes into a beat",
+   "role": "holdout",
+   "measured": 173,
+   "baseline": 174,
+   "bus": 174
+  },
+  {
+   "set": 5,
+   "name": "un32o0",
+   "what": "STORE of 32 segments of 4 rows 0 bytes into a beat, then LOAD elsewhere",
+   "role": "fit",
+   "measured": 350,
+   "baseline": 349,
+   "bus": 349
+  },
+  {
+   "set": 5,
+   "name": "uns32o0",
+   "what": "STORE of 32 segments of 4 rows 0 bytes into a beat",
+   "role": "fit",
+   "measured": 280,
+   "baseline": 278,
+   "bus": 278
+  },
+  {
+   "set": 5,
+   "name": "un1o16",
+   "what": "STORE of 1 segments of 4 rows 16 bytes into a beat, then LOAD elsewhere",
+   "role": "holdout",
+   "measured": 160,
+   "baseline": 155,
+   "bus": 160
+  },
+  {
+   "set": 5,
+   "name": "uns1o16",
+   "what": "STORE of 1 segments of 4 rows 16 bytes into a beat",
+   "role": "fit",
+   "measured": 85,
+   "baseline": 84,
+   "bus": 84
+  },
+  {
+   "set": 5,
+   "name": "un2o16",
+   "what": "STORE of 2 segments of 4 rows 16 bytes into a beat, then LOAD elsewhere",
+   "role": "fit",
+   "measured": 180,
+   "baseline": 159,
+   "bus": 160
+  },
+  {
+   "set": 5,
+   "name": "uns2o16",
+   "what": "STORE of 2 segments of 4 rows 16 bytes into a beat",
+   "role": "holdout",
+   "measured": 88,
+   "baseline": 88,
+   "bus": 88
+  },
+  {
+   "set": 5,
+   "name": "un4o16",
+   "what": "STORE of 4 segments of 4 rows 16 bytes into a beat, then LOAD elsewhere",
+   "role": "fit",
+   "measured": 190,
+   "baseline": 167,
+   "bus": 187
+  },
+  {
+   "set": 5,
+   "name": "uns4o16",
+   "what": "STORE of 4 segments of 4 rows 16 bytes into a beat",
+   "role": "fit",
+   "measured": 96,
+   "baseline": 96,
+   "bus": 96
+  },
+  {
+   "set": 5,
+   "name": "un8o16",
+   "what": "STORE of 8 segments of 4 rows 16 bytes into a beat, then LOAD elsewhere",
+   "role": "holdout",
+   "measured": 244,
+   "baseline": 193,
+   "bus": 241
+  },
+  {
+   "set": 5,
+   "name": "uns8o16",
+   "what": "STORE of 8 segments of 4 rows 16 bytes into a beat",
+   "role": "fit",
+   "measured": 123,
+   "baseline": 122,
+   "bus": 122
+  },
+  {
+   "set": 5,
+   "name": "un16o16",
+   "what": "STORE of 16 segments of 4 rows 16 bytes into a beat, then LOAD elsewhere",
+   "role": "fit",
+   "measured": 351,
+   "baseline": 245,
+   "bus": 349
+  },
+  {
+   "set": 5,
+   "name": "uns16o16",
+   "what": "STORE of 16 segments of 4 rows 16 bytes into a beat",
+   "role": "holdout",
+   "measured": 201,
+   "baseline": 174,
+   "bus": 219
+  },
+  {
+   "set": 5,
+   "name": "un32o16",
+   "what": "STORE of 32 segments of 4 rows 16 bytes into a beat, then LOAD elsewhere",
+   "role": "fit",
+   "measured": 580,
+   "baseline": 349,
+   "bus": 565
+  },
+  {
+   "set": 5,
+   "name": "uns32o16",
+   "what": "STORE of 32 segments of 4 rows 16 bytes into a beat",
+   "role": "fit",
+   "measured": 427,
+   "baseline": 278,
+   "bus": 435
+  },
+  {
+   "set": 5,
+   "name": "stnop8",
+   "what": "STORE of 1024 rows, then 8 NOPs: instruction fetch during the write",
+   "role": "long",
+   "measured": 1127,
+   "baseline": 1104,
+   "bus": 1104
+  },
+  {
+   "set": 5,
+   "name": "ldnop8",
+   "what": "LOAD of 1024 rows, then 8 NOPs: instruction fetch during the read",
+   "role": "long",
+   "measured": 1170,
+   "baseline": 1140,
+   "bus": 1140
+  },
+  {
+   "set": 5,
+   "name": "st16nop8",
+   "what": "STORE of 16 rows, 8 NOPs, LOAD of 16 rows elsewhere",
+   "role": "fit",
+   "measured": 203,
+   "baseline": 183,
+   "bus": 183
+  },
+  {
+   "set": 5,
+   "name": "stnop16",
+   "what": "STORE of 1024 rows, then 16 NOPs: instruction fetch during the write",
+   "role": "long",
+   "measured": 1127,
+   "baseline": 1104,
+   "bus": 1104
+  },
+  {
+   "set": 5,
+   "name": "ldnop16",
+   "what": "LOAD of 1024 rows, then 16 NOPs: instruction fetch during the read",
+   "role": "long",
+   "measured": 1178,
+   "baseline": 1148,
+   "bus": 1148
+  },
+  {
+   "set": 5,
+   "name": "st16nop16",
+   "what": "STORE of 16 rows, 16 NOPs, LOAD of 16 rows elsewhere",
+   "role": "fit",
+   "measured": 256,
+   "baseline": 232,
+   "bus": 232
+  },
+  {
+   "set": 5,
+   "name": "stnop32",
+   "what": "STORE of 1024 rows, then 32 NOPs: instruction fetch during the write",
+   "role": "long",
+   "measured": 1127,
+   "baseline": 1104,
+   "bus": 1104
+  },
+  {
+   "set": 5,
+   "name": "ldnop32",
+   "what": "LOAD of 1024 rows, then 32 NOPs: instruction fetch during the read",
+   "role": "long",
+   "measured": 1203,
+   "baseline": 1164,
+   "bus": 1164
+  },
+  {
+   "set": 5,
+   "name": "st16nop32",
+   "what": "STORE of 16 rows, 32 NOPs, LOAD of 16 rows elsewhere",
+   "role": "fit",
+   "measured": 358,
+   "baseline": 330,
+   "bus": 330
+  },
+  {
+   "set": 5,
+   "name": "stnop64",
+   "what": "STORE of 1024 rows, then 64 NOPs: instruction fetch during the write",
+   "role": "long",
+   "measured": 1127,
+   "baseline": 1104,
+   "bus": 1104
+  },
+  {
+   "set": 5,
+   "name": "ldnop64",
+   "what": "LOAD of 1024 rows, then 64 NOPs: instruction fetch during the read",
+   "role": "long",
+   "measured": 1218,
+   "baseline": 1196,
+   "bus": 1196
+  },
+  {
+   "set": 5,
+   "name": "st16nop64",
+   "what": "STORE of 16 rows, 64 NOPs, LOAD of 16 rows elsewhere",
+   "role": "fit",
+   "measured": 563,
+   "baseline": 526,
+   "bus": 526
+  },
+  {
+   "set": 5,
+   "name": "stnop128",
+   "what": "STORE of 1024 rows, then 128 NOPs: instruction fetch during the write",
+   "role": "long",
+   "measured": 1261,
+   "baseline": 1104,
+   "bus": 1095
+  },
+  {
+   "set": 5,
+   "name": "ldnop128",
+   "what": "LOAD of 1024 rows, then 128 NOPs: instruction fetch during the read",
+   "role": "long",
+   "measured": 1621,
+   "baseline": 1554,
+   "bus": 1554
+  },
+  {
+   "set": 5,
+   "name": "st16nop128",
+   "what": "STORE of 16 rows, 128 NOPs, LOAD of 16 rows elsewhere",
+   "role": "long",
+   "measured": 1039,
+   "baseline": 918,
+   "bus": 918
+  },
+  {
+   "set": 5,
+   "name": "tail2",
+   "what": "STORE of 12 segments of 2 rows on the beat, then LOAD elsewhere",
+   "role": "holdout",
+   "measured": 407,
+   "baseline": 210,
+   "bus": 456
+  },
+  {
+   "set": 5,
+   "name": "tail3",
+   "what": "STORE of 12 segments of 3 rows on the beat, then LOAD elsewhere",
+   "role": "fit",
+   "measured": 408,
+   "baseline": 213,
+   "bus": 457
+  },
+  {
+   "set": 5,
+   "name": "tail6",
+   "what": "STORE of 12 segments of 6 rows on the beat, then LOAD elsewhere",
+   "role": "fit",
+   "measured": 435,
+   "baseline": 231,
+   "bus": 406
+  },
+  {
+   "set": 5,
+   "name": "tail7",
+   "what": "STORE of 12 segments of 7 rows on the beat, then LOAD elsewhere",
+   "role": "holdout",
+   "measured": 428,
+   "baseline": 237,
+   "bus": 407
+  },
+  {
+   "set": 5,
+   "name": "tail8",
+   "what": "STORE of 12 segments of 8 rows on the beat, then LOAD elsewhere",
+   "role": "fit",
+   "measured": 243,
+   "baseline": 247,
+   "bus": 247
+  },
+  {
+   "set": 5,
+   "name": "tail12",
+   "what": "STORE of 12 segments of 12 rows on the beat, then LOAD elsewhere",
+   "role": "fit",
+   "measured": 290,
+   "baseline": 295,
+   "bus": 295
+  },
+  {
+   "set": 5,
+   "name": "tail16",
+   "what": "STORE of 12 segments of 16 rows on the beat, then LOAD elsewhere",
+   "role": "holdout",
+   "measured": 338,
+   "baseline": 343,
+   "bus": 343
+  },
+  {
+   "set": 5,
+   "name": "umix4",
+   "what": "4 alternating LOADs and STOREs of 16 rows, the STOREs 16 bytes into a beat",
+   "role": "fit",
+   "measured": 289,
+   "baseline": 272,
+   "bus": 292
+  },
+  {
+   "set": 5,
+   "name": "umix16",
+   "what": "16 alternating LOADs and STOREs of 16 rows, the STOREs 16 bytes into a beat",
+   "role": "long",
+   "measured": 1149,
+   "baseline": 941,
+   "bus": 1069
+  }
+ ],
+ "networks": {
+  "selftest": {
+   "measured": {
+    "source": "measured on AWS F2 (VU47P), stage 13",
+    "runs": 1000,
+    "min": 4253,
+    "median": 4390.0,
+    "max": 4568
+   },
+   "baseline": {
+    "phases": 32,
+    "min": 4107,
+    "median": 4265.5,
+    "max": 4560
+   },
+   "baseline_beat": {
+    "phases": 32,
+    "min": 4221,
+    "median": 4306.0,
+    "max": 4560
+   },
+   "baseline_groups": {
+    "phases": 32,
+    "min": 4251,
+    "median": 4358.5,
+    "max": 4560
+   },
+   "bus": {
+    "phases": 32,
+    "min": 4214,
+    "median": 4366.5,
+    "max": 4560
+   },
+   "bus_beat": {
+    "phases": 32,
+    "min": 4248,
+    "median": 4335.0,
+    "max": 4560
+   },
+   "bus_groups": {
+    "phases": 32,
+    "min": 4278,
+    "median": 4407.5,
+    "max": 4601
+   }
+  },
+  "mnist": {
+   "measured": {
+    "source": "measured on AWS F2 (VU47P), stage 13",
+    "runs": 1000,
+    "min": 26663,
+    "median": 26881.5,
+    "max": 27154
+   },
+   "baseline": {
+    "phases": 32,
+    "min": 26437,
+    "median": 26617.0,
+    "max": 26784
+   },
+   "baseline_beat": {
+    "phases": 32,
+    "min": 26688,
+    "median": 26818.0,
+    "max": 26990
+   },
+   "baseline_groups": {
+    "phases": 32,
+    "min": 26898,
+    "median": 27130.5,
+    "max": 27337
+   },
+   "bus": {
+    "phases": 32,
+    "min": 26809,
+    "median": 26982.5,
+    "max": 27153
+   },
+   "bus_beat": {
+    "phases": 32,
+    "min": 26843,
+    "median": 27006.0,
+    "max": 27180
+   },
+   "bus_groups": {
+    "phases": 32,
+    "min": 26979,
+    "median": 27175.5,
+    "max": 27337
+   }
+  }
+ }
+}
