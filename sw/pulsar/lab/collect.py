@@ -573,10 +573,11 @@ class Collector:
                 twin = by.get(r["format"][:-len(gptq)]) if r["format"].endswith(gptq) else None
                 if twin is not None and not auto:     # one line per format, two accuracy columns
                     twin["gptq"] = {"accuracy": r.get("accuracy"), "agree": r["agree_int8"],
-                                    "nmse": r["nmse"]}
+                                    "nmse": r["nmse"], "woof": r.get("accuracy_imagewoof")}
                     continue
                 fm = r.get("layers") or {n: r.get("uniform") or r["format"] for n in names}
                 row = {"format": r["format"], "accuracy": r.get("accuracy"),
+                       "woof": r.get("accuracy_imagewoof"),
                        "agree": r["agree_int8"], "nmse": r["nmse"],
                        "bytes": r["weight_bytes"], "cycles": r["cycles"],
                        "bound": r.get("bound_cycles"), "auto": auto,
@@ -586,6 +587,8 @@ class Collector:
                 by[r["format"]] = row
             models.append({"key": key, "name": res["model"], "test_images": res["test_images"],
                            "dataset": res.get("dataset"), "fp32": res.get("fp32_accuracy"),
+                           "woof_images": res.get("imagewoof_images"),
+                           "woof_fp32": res.get("fp32_accuracy_imagewoof"),
                            "bias_mode": res.get("bias_correction_chosen"),
                            "has_gptq": any("gptq" in r or r["method"] == "gptq" for r in rows),
                            "calibration_images": res["calibration_images"], "rows": rows,
@@ -649,6 +652,19 @@ class Collector:
                                     "ppl": r["test_ppl"], "ratio": r["test_ppl"] / gfp["test_ppl"],
                                     "arc": r["arc_easy"]} for r in g["rows"] if r["name"] != "FP"]})
         out["grids"] = grids
+        v2 = []
+        for f in sorted(p.parent.glob("llm_v2_SmolLM2-*M.json")):       # decoder-v2 formats (stage 12)
+            g = load(f)
+            if not g:
+                continue
+            gfp = next(r for r in g["rows"] if r["name"] == "FP")
+            v2.append({"model": g["model"], "weights": g["weights"], "max_bits": g["max_bits_for_choice"],
+                       "fp": {"ppl": gfp["test_ppl"], "arc": gfp["arc_easy"]},
+                       "rows": [{"name": r["name"], "bits": r["weight_bits"], "held": r["held_ppl"],
+                                 "ppl": r["test_ppl"], "ratio": r["test_ppl"] / gfp["test_ppl"],
+                                 "arc": r["arc_easy"], "chosen": bool(r.get("chosen"))}
+                                for r in g["rows"] if r["name"] != "FP"]})
+        out["v2"] = v2
         own = next((g for g in grids if g["model"] == d["model"]), None)
         if own:                                         # weights or activations: a 2 x 3 table
             gr, ir = {r["name"]: r for r in own["rows"]}, {r["name"]: r for r in rows}

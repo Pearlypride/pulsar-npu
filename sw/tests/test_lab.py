@@ -232,3 +232,12 @@ def test_collector_llm(tmp_path):
     assert len(m["grids"][0]["rows"]) == 2 and m["grids"][0]["rows"][1]["ratio"] == 2.0
     assert m["causes"][0][1]["ppl"] == 21.0 and m["causes"][1][2]["ppl"] == 30.0 and m["causes"][0][2] is None
     assert m["causes"][2][0].startswith("INT4") and m["causes"][2][1] is None
+    # stage 12: the decoder-v2 table with the held-out choice
+    (res / "llm_v2_SmolLM2-135M.json").write_text(json.dumps({
+        "model": "SmolLM2-135M", "weights": 10, "max_bits_for_choice": 4.5,
+        "rows": [{"name": "FP", "held_ppl": 16.0, "test_ppl": 20.0, "arc_easy": 0.6},
+                 {"name": "AF4 GPTQ, G = 1 (16 inputs)", "weight_bits": 4.5, "held_ppl": 19.0,
+                  "test_ppl": 24.0, "arc_easy": 0.55, "chosen": True}]}))
+    os.utime(res / "llm_SmolLM2-135M.json", (2.1e9, 2.1e9))
+    v = Collector(tmp_path).llm()["v2"][0]
+    assert v["rows"][0]["chosen"] and v["rows"][0]["ratio"] == 1.2 and v["max_bits"] == 4.5

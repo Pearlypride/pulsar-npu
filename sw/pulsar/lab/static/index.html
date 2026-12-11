@@ -788,6 +788,8 @@ function wfLabel(f) {
   if (m) return t("lab.wfmt.auto_bytes", {p: m[1]});
   m = /^AUTO \(accuracy loss <= ([\d.]+) pp\)$/.exec(f);
   if (m) return t("lab.wfmt.auto_drop", {p: fmt(+m[1], 1)});
+  m = /^AF(\d)(?: G(\d+))?$/.exec(f);                       // decoder v2 (ADR-0027)
+  if (m) return t("lab.wfmt.af", {b: m[1], g: 16 * (+m[2] || 8)});
   return f === "TERN" ? t("lab.wfmt.tern") : f.startsWith("CB") ? t("lab.wfmt.cb", {b: f.slice(2)}) : f;
 }
 function wfStrip(layers) {
@@ -801,19 +803,22 @@ function renderWfmt() {
   const pct = (v) => fmt(100 * v, 2) + " %";
   el.innerHTML = `<div class="grid" style="grid-template-columns:1fr">${W.models.map((m) => {
     const b8 = m.rows[0].bytes, c8 = m.rows[0].cycles, acc = m.rows[0].accuracy != null;
+    const woof = m.rows[0].woof != null;           // stage 12: Imagewoof, classes never calibrated on
+    const wcell = (r) => r.method === "gptq" ? `<td class="num">—</td><td class="num"><b>${pct(r.woof)}</b></td>`
+      : `<td class="num">${pct(r.woof)}</td><td class="num">${r.gptq && r.gptq.woof != null ? "<b>" + pct(r.gptq.woof) + "</b>" : "—"}</td>`;
     return `<div class="card"><h3>${esc(m.name)} ${W.quick ? chip("warn", "●", t("lab.wfmt.quick")) : ""}</h3>
-      <div class="sub" style="margin-bottom:8px">${t(m.key === "imagenette" ? "lab.wfmt.note_imagenette" : acc ? "lab.wfmt.note_acc" : "lab.wfmt.note_agree", {n: fmt(m.test_images), c: fmt(m.calibration_images), fp: m.fp32 == null ? "" : fmt(100 * m.fp32, 2)})}</div>
-      <div style="overflow-x:auto"><table class="wf"><tr><th>${t("lab.wfmt.col_fmt")}</th><th class="num">${t(acc ? "lab.wfmt.col_acc" : "lab.wfmt.col_agree")}${m.has_gptq ? "<br><span class=\"sub\">" + t("lab.wfmt.col_round") + "</span>" : ""}</th>${m.has_gptq ? `<th class="num">${t(acc ? "lab.wfmt.col_acc" : "lab.wfmt.col_agree")}<br><span class="sub">GPTQ</span></th>` : ""}
+      <div class="sub" style="margin-bottom:8px">${t(m.key === "imagenette" ? "lab.wfmt.note_imagenette" : acc ? "lab.wfmt.note_acc" : "lab.wfmt.note_agree", {n: fmt(m.test_images), c: fmt(m.calibration_images), fp: m.fp32 == null ? "" : fmt(100 * m.fp32, 2)})}${woof ? " " + t("lab.wfmt.note_woof", {n: fmt(m.woof_images), fp: fmt(100 * m.woof_fp32, 2)}) : ""}</div>
+      <div style="overflow-x:auto"><table class="wf"><tr><th>${t("lab.wfmt.col_fmt")}</th><th class="num">${t(acc ? "lab.wfmt.col_acc" : "lab.wfmt.col_agree")}${m.has_gptq ? "<br><span class=\"sub\">" + t("lab.wfmt.col_round") + "</span>" : ""}</th>${m.has_gptq ? `<th class="num">${t(acc ? "lab.wfmt.col_acc" : "lab.wfmt.col_agree")}<br><span class="sub">GPTQ</span></th>` : ""}${woof ? `<th class="num">Imagewoof<br><span class="sub">${t("lab.wfmt.col_round")}</span></th><th class="num">Imagewoof<br><span class="sub">GPTQ</span></th>` : ""}
         <th>${t("lab.wfmt.col_bytes")}</th><th class="num">${t("lab.wfmt.col_cycles")}</th><th>${t("lab.wfmt.col_layers")}</th></tr>${
       m.rows.map((r) => `<tr><td>${r.auto ? "<b>" + esc(wfLabel(r.format)) + "</b>" : esc(wfLabel(r.format))}</td>
-        <td class="num">${r.method === "gptq" ? "—" : pct(acc ? r.accuracy : r.agree)}</td>${m.has_gptq ? `<td class="num">${r.method === "gptq" ? "<b>" + pct(acc ? r.accuracy : r.agree) + "</b>" : r.gptq ? "<b>" + pct(acc ? r.gptq.accuracy : r.gptq.agree) + "</b>" : "—"}</td>` : ""}
+        <td class="num">${r.method === "gptq" ? "—" : pct(acc ? r.accuracy : r.agree)}</td>${m.has_gptq ? `<td class="num">${r.method === "gptq" ? "<b>" + pct(acc ? r.accuracy : r.agree) + "</b>" : r.gptq ? "<b>" + pct(acc ? r.gptq.accuracy : r.gptq.agree) + "</b>" : "—"}</td>` : ""}${woof ? wcell(r) : ""}
         <td><span class="wf-bar"><i style="width:${Math.max(2, Math.round(100 * r.bytes / b8))}%"></i></span> <span class="num">${fmt(r.bytes)}</span> <span class="sub">${fmt(100 * r.bytes / b8, 1)} %</span></td>
         <td class="num">${fmt(r.cycles)} <span class="sub">${(r.cycles >= c8 ? "+" : "−") + fmt(Math.abs(100 * (r.cycles / c8 - 1)), 2)} %</span></td>
         <td>${wfStrip(r.layers)}</td></tr>`).join("")}</table></div>
       <div class="sub" style="margin-top:8px">${m.has_gptq ? t("lab.wfmt.gptq_note") + " " : ""}${t("lab.wfmt.legend")}${m.no_decoder?.cycles ? " " + t("lab.wfmt.no_decoder", {c: fmt(m.no_decoder.cycles), d: fmt(c8 - m.no_decoder.cycles)}) : ""}</div></div>`;
   }).join("")}${(W.synth || []).length ? `<div class="card"><h3>${t("lab.wfmt.synth")}</h3>
       <table><tr><th class="num">N</th><th>${t("lab.wfmt.decoder")}</th><th class="num">LUT</th><th class="num">FF</th><th class="num">DSP</th></tr>${
-      W.synth.map((r) => `<tr><td class="num">${r.N}</td><td>${r.W_PACK ? t("lab.wfmt.yes") : t("lab.wfmt.no")}</td><td class="num">${fmt(r.LUT)}</td><td class="num">${fmt(r.FF)}</td><td class="num">${fmt(r.DSP)}</td></tr>`).join("")}</table>
+      W.synth.map((r) => `<tr><td class="num">${r.N}</td><td>${!r.W_PACK ? t("lab.wfmt.no") : !r.W_AFF ? "v1" : r.W_ZP ? t("lab.wfmt.v2zp") : t("lab.wfmt.v2")}</td><td class="num">${fmt(r.LUT)}</td><td class="num">${fmt(r.FF)}</td><td class="num">${fmt(r.DSP)}</td></tr>`).join("")}</table>
       <div class="sub" style="margin-top:8px">${t("lab.wfmt.synth_note")}</div></div>` : ""}</div>`;
 }
 
@@ -835,6 +840,9 @@ function renderLlm() {
       <tr><td>${t("lab.llm.fp")}</td><td>float</td><td class="num">16</td><td class="num">${fmt(M.fp.ppl, 2)}</td><td class="num"></td><td class="num">${fmt(100 * M.fp.arc, 1)} %</td></tr>${
       M.rows.map((r) => `<tr><td>${esc(llmName(r.name))}</td><td>${r.mlp16 ? t("lab.llm.act_mlp16") : "INT8"}</td><td class="num">${fmt(r.bits, 2)}</td><td class="num">${fmt(r.ppl, 2)}</td><td class="num">${fmt(r.ratio, 2)}×</td><td class="num">${fmt(100 * r.arc, 1)} %</td></tr>`).join("")}</table></div>
     <div class="sub" style="margin-top:8px">${t("lab.llm.legend")}${M.auto ? " " + t("lab.llm.auto", {a: fmt(100 * M.auto.INT8), b: fmt(100 * M.auto.INT4), c: fmt(100 * M.auto.INT3)}) : ""}</div></div>`;
+  for (const V of (M.v2 || [])) h += `<div class="card" style="grid-column:1/-1"><h3>${t("lab.llm.v2", {m: esc(V.model), w: fmt(V.weights / 1e6, 1)})}</h3><div class="sub" style="margin-bottom:8px">${t("lab.llm.v2_note", {fp: fmt(V.fp.ppl, 2), arc: fmt(100 * V.fp.arc, 1), b: fmt(V.max_bits, 1)})}</div>
+    <div style="overflow-x:auto"><table><tr><th>${t("lab.llm.col_weights")}</th><th class="num">${t("lab.llm.col_bits")}</th><th class="num">${t("lab.llm.col_held")}</th><th class="num">${t("lab.llm.col_ppl")}</th><th class="num">${t("lab.llm.col_ratio")}</th><th class="num">ARC-Easy</th></tr>${
+    V.rows.map((r) => `<tr><td>${r.chosen ? "<b>" + esc(llmName(r.name)) + "</b> " + chip("ok", "✓", t("lab.llm.chosen")) : esc(llmName(r.name))}</td><td class="num">${fmt(r.bits, 2)}</td><td class="num">${fmt(r.held, 2)}</td><td class="num">${fmt(r.ppl, 2)}</td><td class="num">${fmt(r.ratio, 2)}×</td><td class="num">${fmt(100 * r.arc, 1)} %</td></tr>`).join("")}</table></div></div>`;
   if ((M.causes || []).length) { const c = (x) => x ? `${fmt(x.ppl, 2)} <span class="sub">(${fmt(x.ratio, 2)}×)</span> · ${fmt(100 * x.arc, 1)} %` : "";
     h += `<div class="card" style="grid-column:1/-1"><h3>${t("lab.llm.causes")}</h3><div class="sub" style="margin-bottom:8px">${t("lab.llm.causes_note")}</div>
     <div style="overflow-x:auto"><table><tr><th>${t("lab.llm.col_weights")}</th><th class="num">${t("lab.llm.act_fp")}</th><th class="num">${t("lab.llm.act_mlp16")}</th><th class="num">${t("lab.llm.act_a8")}</th></tr>${
