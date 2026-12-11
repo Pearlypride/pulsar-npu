@@ -32,6 +32,7 @@ import argparse
 import json
 import multiprocessing
 import os
+import pickle
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -155,6 +156,20 @@ def variants(fmt: str) -> list:
     return [(c, m) for c in clips for m in MODES]
 
 
+def _cached_preds(d: Path, fn, nets: dict, n: int, jobs: int) -> dict:
+    """Predictions of every network, one file per network (checkpointed)."""
+    d.mkdir(parents=True, exist_ok=True)
+    out = {}
+    for k in nets:
+        f = d / (k.replace("/", "_").replace(" ", "_") + ".npy")
+        if f.exists():
+            out[k] = np.load(f)
+        else:
+            out[k] = _map_chunks(fn, [k], n, jobs, chunk=5)[k]
+            np.save(f, out[k])
+    return out
+
+
 def _build(args):
     """One uniform format with one method, in every row-scale and bias-correction variant."""
     fmt, how = args
@@ -227,57 +242,90 @@ def main() -> None:
     cal_lab = [lab for _, lab in cal_files]
     cal = Calibration(net, cal_xs, cal_lab)
     b8 = total_weight_bytes(net, n)
-    th = time.time()
-    hess = collect_hessians(net, quant(hess_files), workers=a.jobs)
-    t_hess = time.time() - th
-    print(f"Hessians of {len(hess)} layers on {len(hess_files)} images in {t_hess:.0f} s",
-          flush=True)
-    _G.update(net=net, cal=cal, hess=hess, held=held)
+    # Checkpoints on the data volume (a spot interruption does not lose hours of work):
+    # the networks after every choice, then the predictions of every network.
+    ck = Path(os.environ.get("PULSAR_WFMT_CACHE", ROOT / "build" / "wfmt_cache")) / ("quick" if a.quick else "full")
+    ck.mkdir(parents=True, exist_ok=True)
     hows = ("rounding", "GPTQ")
     sfx = {"rounding": "", "GPTQ": GPTQ}
-
-    # Bias-correction variant per method and format: chosen on held-out TRAINING images.
-    # (Sequential correction helps some formats and collapses others, so one choice made
-    # with INT4 does not carry over to INT3.) The automatic mixes use the INT4 choice.
     formats = ("INT4", "INT3", "AF4") if a.quick else ("INT4", "INT3", "INT2", "CB4", "CB3", "CB2",
                                                          "AF4", "AF3", "AF4 G1")
-    jobs = [(f, h) for f in formats for h in hows]
-    tb = time.time()
-    with _pool(min(a.jobs, len(jobs))) as pool:
-        built = list(pool.map(_build, jobs))
-    vname = lambda f, h, c, m: f"{f} {h} {m}" if c == "clip" else f"{f} {h} {c} {m}"   # noqa: E731
-    cand = {vname(f, h, c, m): b[i] for (f, h), b in zip(jobs, built)
-            for i, (c, m) in enumerate(variants(f))}
-    print(f"uniform variants built in {time.time() - tb:.0f} s", flush=True)
-    _G["nets"] = {**cand, "INT8": net}
-    hp = _map_chunks(_held_chunk, list(_G["nets"]), len(held), a.jobs, chunk=5)
-    hlab = np.array([lab for _, lab in held])
-    held_acc = {k: float((v == hlab).mean()) for k, v in hp.items()}
-    pick = {h: {f: max(variants(f), key=lambda v: (held_acc[vname(f, h, *v)], -variants(f).index(v)))
-                for f in formats} for h in hows}
-    chosen = {h: {f: pick[h][f][1] for f in formats} for h in hows}
-    clip_chosen = {h: {f: pick[h][f][0] for f in formats} for h in hows}
-    mode = {h: chosen[h]["INT4"] for h in hows}
-    print(f"held-out train top-1 {held_acc} -> row scale: {clip_chosen}, bias correction: {chosen} "
-          f"({time.time() - t0:.0f} s)", flush=True)
-    nets = {"INT8": net, **{f + sfx[h]: cand[vname(f, h, *pick[h][f])]
-                            for f in formats for h in hows}}
-    del cand
-    autos = {"AUTO (accuracy loss <= 1.0 pp)": {"max_drop": 0.01},
-             "AUTO (weights <= 60 % of INT8)": {"max_bytes": int(0.60 * b8)},
-             "AUTO (weights <= 40 % of INT8)": {"max_bytes": int(0.40 * b8)}}
-    sels = {}
-    for h in hows:
-        opts = {"hessians": hess, "method": "gptq"} if h == "GPTQ" else {}
-        table, memo = None, {}
-        for label, kw in autos.items():
-            sel, qn = choose_formats(net, cal_xs, n, labels=cal_lab, cal=cal, table=table,
-                                     memo=memo,
-                                     workers=a.jobs, bias_correction=mode[h] != "none",
-                                     bias_sequential=mode[h] == "sequential", **opts, **kw)
-            table = sel.table
-            nets[label + sfx[h]], sels[label + sfx[h]] = qn, sel
-        print(f"automatic choice ({h}) at {time.time() - t0:.0f} s", flush=True)
+    fa = ck / "networks.pkl"
+    resumed = fa.exists()
+    if fa.exists():
+        st = pickle.loads(fa.read_bytes())
+        nets, sels, chosen, clip_chosen, mode, held_acc, t_hess = (
+            st[k] for k in ("nets", "sels", "chosen", "clip_chosen", "mode", "held_acc", "t_hess"))
+        print(f"networks from the checkpoint {fa} ({time.time() - t0:.0f} s)", flush=True)
+    else:
+        th = time.time()
+        hess = collect_hessians(net, quant(hess_files), workers=a.jobs)
+        t_hess = time.time() - th
+        print(f"Hessians of {len(hess)} layers on {len(hess_files)} images in {t_hess:.0f} s",
+              flush=True)
+        _G.update(net=net, cal=cal, hess=hess, held=held)
+
+        # Bias-correction variant per method and format: chosen on held-out TRAINING images.
+        # (Sequential correction helps some formats and collapses others, so one choice made
+        # with INT4 does not carry over to INT3.) The automatic mixes use the INT4 choice.
+        jobs = [(f, h) for f in formats for h in hows]
+        tb = time.time()
+        bdir = ck / "built"                          # one checkpoint per format and method
+        bdir.mkdir(exist_ok=True)
+        bf = lambda j: bdir / f"{j[0].replace(' ', '_')}-{j[1]}.pkl"   # noqa: E731
+        todo = [j for j in jobs if not bf(j).exists()]
+        if todo:
+            from concurrent.futures import as_completed
+            with _pool(min(a.jobs, len(todo))) as pool:
+                futs = {pool.submit(_build, j): j for j in todo}
+                for fut in as_completed(futs):
+                    bf(futs[fut]).write_bytes(pickle.dumps(fut.result()))
+        built = [pickle.loads(bf(j).read_bytes()) for j in jobs]
+        vname = lambda f, h, c, m: f"{f} {h} {m}" if c == "clip" else f"{f} {h} {c} {m}"   # noqa: E731
+        cand = {vname(f, h, c, m): b[i] for (f, h), b in zip(jobs, built)
+                for i, (c, m) in enumerate(variants(f))}
+        print(f"uniform variants built in {time.time() - tb:.0f} s", flush=True)
+        _G["nets"] = {**cand, "INT8": net}
+        hp = _cached_preds(ck / "pred_held", _held_chunk, _G["nets"], len(held), a.jobs)
+        hlab = np.array([lab for _, lab in held])
+        held_acc = {k: float((v == hlab).mean()) for k, v in hp.items()}
+        pick = {h: {f: max(variants(f), key=lambda v: (held_acc[vname(f, h, *v)], -variants(f).index(v)))
+                    for f in formats} for h in hows}
+        chosen = {h: {f: pick[h][f][1] for f in formats} for h in hows}
+        clip_chosen = {h: {f: pick[h][f][0] for f in formats} for h in hows}
+        mode = {h: chosen[h]["INT4"] for h in hows}
+        print(f"held-out train top-1 {held_acc} -> row scale: {clip_chosen}, bias correction: {chosen} "
+              f"({time.time() - t0:.0f} s)", flush=True)
+        nets = {"INT8": net, **{f + sfx[h]: cand[vname(f, h, *pick[h][f])]
+                                for f in formats for h in hows}}
+        del cand
+        autos = {"AUTO (accuracy loss <= 1.0 pp)": {"max_drop": 0.01},
+                 "AUTO (weights <= 60 % of INT8)": {"max_bytes": int(0.60 * b8)},
+                 "AUTO (weights <= 40 % of INT8)": {"max_bytes": int(0.40 * b8)}}
+        sels = {}
+        for h in hows:
+            fh = ck / f"autos-{h}.pkl"                       # one checkpoint per method
+            if fh.exists():
+                part = pickle.loads(fh.read_bytes())
+                nets.update(part["nets"])
+                sels.update(part["sels"])
+                continue
+            opts = {"hessians": hess, "method": "gptq"} if h == "GPTQ" else {}
+            table, memo = None, {}
+            for label, kw in autos.items():
+                sel, qn = choose_formats(net, cal_xs, n, labels=cal_lab, cal=cal, table=table,
+                                         memo=memo,
+                                         workers=a.jobs, bias_correction=mode[h] != "none",
+                                         bias_sequential=mode[h] == "sequential", **opts, **kw)
+                table = sel.table
+                nets[label + sfx[h]], sels[label + sfx[h]] = qn, sel
+            keys = [label + sfx[h] for label in autos]
+            fh.write_bytes(pickle.dumps({"nets": {k: nets[k] for k in keys}, "sels": {k: sels[k] for k in keys}}))
+            print(f"automatic choice ({h}) at {time.time() - t0:.0f} s", flush=True)
+        _G["nets"] = nets
+        fa.write_bytes(pickle.dumps({"nets": nets, "sels": sels, "chosen": chosen,
+                                     "clip_chosen": clip_chosen, "mode": mode, "held_acc": held_acc,
+                                     "t_hess": t_hess}))
     _G["nets"] = nets
 
     # Golden machine == reference on one validation image for three variants.
@@ -287,7 +335,7 @@ def main() -> None:
         mach = Machine(CFG, cm.image_with_input(xq0)).run(cm.program, max_insns=10 ** 7)
         assert np.array_equal(cm.read_tensor(mach.dram), network_reference(nets[key], xq0)), key
     _rtl_sample(net, nets, xq0)
-    pred = _map_chunks(_eval_chunk, list(nets), len(val), a.jobs, chunk=5)
+    pred = _cached_preds(ck / "pred_val", _eval_chunk, nets, len(val), a.jobs)
     print(f"top-1 done at {time.time() - t0:.0f} s", flush=True)
     from gptq_above_int8 import woof_val                 # Imagewoof: classes never calibrated on
     woof = woof_val()
@@ -295,7 +343,7 @@ def main() -> None:
         woof = woof[::80]
     _G["woof"] = woof
     wlab = np.array([lab for _, lab in woof])
-    wpred = _map_chunks(_woof_chunk, list(nets), len(woof), a.jobs, chunk=5)
+    wpred = _cached_preds(ck / "pred_woof", _woof_chunk, nets, len(woof), a.jobs)
     _G["val"] = woof
     wort = _map_chunks(_ort_chunk, [FP32, INT8], len(woof), a.jobs)
     _G["val"] = val
@@ -336,6 +384,7 @@ def main() -> None:
            "fp32_accuracy_imagewoof": float((wort[FP32] == wlab).mean()),
            "ort_int8_accuracy_imagewoof": float((wort[INT8] == wlab).mean()),
            "hessian_seconds": t_hess, "jobs": a.jobs, "seconds": time.time() - t0,
+           "resumed_from_checkpoint": resumed,
            "fp32_accuracy": float((ort[FP32] == labels).mean()),
            "ort_int8_accuracy": float((ort[INT8] == labels).mean()),
            "pulsar_equals_ort_int8": float((pred["INT8"] == ort[INT8]).mean()),

@@ -14,35 +14,43 @@ Accuracy on the 10,000 MNIST test images. The automatic choice was calibrated on
 
 Bias correction (none / local / sequential) is chosen per method and format on 2000 held-out training images that are in neither the calibration nor the test set (accuracy; ties go to the simpler variant). The automatic mixes use the choice made with INT4.
 
-| weights | method | none | local | sequential | chosen |
-|---|---|---:|---:|---:|---|
-| INT4 | rounding | 0.9835 | 0.985 | 0.984 | **local** |
-| INT3 | rounding | 0.9815 | 0.9815 | 0.98 | **none** |
-| INT2 | rounding | 0.953 | 0.9545 | 0.908 | **local** |
-| CB4 | rounding | 0.9835 | 0.9835 | 0.9835 | **none** |
-| CB3 | rounding | 0.978 | 0.9785 | 0.9765 | **local** |
-| CB2 | rounding | 0.9195 | 0.966 | 0.9165 | **local** |
-| TERN | rounding | 0.862 | 0.953 | 0.896 | **local** |
-| INT4 | GPTQ | 0.9855 | 0.9845 | 0.9845 | **none** |
-| INT3 | GPTQ | 0.98 | 0.985 | 0.9855 | **sequential** |
-| INT2 | GPTQ | 0.9455 | 0.9685 | 0.971 | **sequential** |
-| CB4 | GPTQ | 0.9855 | 0.984 | 0.9835 | **none** |
-| CB3 | GPTQ | 0.9825 | 0.9835 | 0.9835 | **local** |
-| CB2 | GPTQ | 0.9535 | 0.9735 | 0.973 | **local** |
-| TERN | GPTQ | 0.8895 | 0.9565 | 0.9555 | **local** |
+Stage 12: for INT4 / INT3 / INT2 the row scale is chosen the same way, clipped (the stage-9 search) or not clipped ("row scale" column: best score of each).
+
+| weights | method | none | local | sequential | chosen | row scale |
+|---|---|---:|---:|---:|---|---|
+| INT4 | rounding | 0.985 | 0.986 | 0.9855 | **local** | **noclip** (clip 0.985, noclip 0.986) |
+| INT3 | rounding | 0.9775 | 0.979 | 0.9835 | **sequential** | **noclip** (clip 0.9815, noclip 0.9835) |
+| INT2 | rounding | 0.953 | 0.9545 | 0.908 | **local** | **clip** (clip 0.9545, noclip 0.9405) |
+| CB4 | rounding | 0.9835 | 0.9835 | 0.9835 | **none** |  |
+| CB3 | rounding | 0.978 | 0.9785 | 0.9765 | **local** |  |
+| CB2 | rounding | 0.9195 | 0.966 | 0.9165 | **local** |  |
+| TERN | rounding | 0.862 | 0.953 | 0.896 | **local** |  |
+| AF4 | rounding | 0.9825 | 0.984 | 0.984 | **local** |  |
+| AF3 | rounding | 0.984 | 0.9845 | 0.9835 | **local** |  |
+| INT4 | GPTQ | 0.9855 | 0.9845 | 0.9845 | **none** | **clip** (clip 0.9855, noclip 0.9845) |
+| INT3 | GPTQ | 0.98 | 0.985 | 0.9855 | **sequential** | **clip** (clip 0.9855, noclip 0.984) |
+| INT2 | GPTQ | 0.9455 | 0.9685 | 0.971 | **sequential** | **clip** (clip 0.971, noclip 0.961) |
+| CB4 | GPTQ | 0.9855 | 0.984 | 0.9835 | **none** |  |
+| CB3 | GPTQ | 0.9825 | 0.9835 | 0.9835 | **local** |  |
+| CB2 | GPTQ | 0.9535 | 0.9735 | 0.973 | **local** |  |
+| TERN | GPTQ | 0.8895 | 0.9565 | 0.9555 | **local** |  |
+| AF4 | GPTQ | 0.983 | 0.9835 | 0.984 | **sequential** |  |
+| AF3 | GPTQ | 0.9855 | 0.982 | 0.9825 | **none** |  |
 
 Rows marked **+ GPTQ** have the same format, scale groups, bytes and cycles as the row above them; only the weight codes differ (chosen by GPTQ on the calibration set, ADR-0025). The script checks that bytes, cycles and bound are equal.
 
 | weights | top-1 accuracy | top-1 = INT8 | output NMSE | weight bytes | of INT8 | cycles | vs INT8 | bound, cycles |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | INT8 | 98.20 % | 100.00 % | 0.00e+00 | 117,504 | 100.0 % | 25,012 | +0.00 % | 32,411 |
-| INT4 | 98.16 % | 99.64 % | 6.16e-03 | 58,752 | 50.0 % | 23,186 | -7.30 % | 27,504 |
-| INT3 | 97.76 % | 98.93 % | 5.13e-02 | 44,064 | 37.5 % | 24,016 | -3.98 % | 28,319 |
+| INT4 | 98.31 % | 99.52 % | 6.34e-03 | 58,752 | 50.0 % | 23,186 | -7.30 % | 27,504 |
+| INT3 | 97.95 % | 99.10 % | 2.86e-02 | 44,064 | 37.5 % | 24,016 | -3.98 % | 28,319 |
 | INT2 | 95.14 % | 95.93 % | 2.44e-01 | 29,376 | 25.0 % | 22,998 | -8.05 % | 26,336 |
 | CB4 | 98.00 % | 99.36 % | 8.47e-03 | 59,392 | 50.5 % | 23,612 | -5.60 % | 27,643 |
 | CB3 | 97.76 % | 99.09 % | 2.81e-02 | 44,704 | 38.0 % | 24,409 | -2.41 % | 28,835 |
 | CB2 | 96.47 % | 97.42 % | 2.57e-01 | 30,016 | 25.5 % | 23,420 | -6.36 % | 26,446 |
 | TERN | 94.94 % | 95.57 % | 3.26e-01 | 29,376 | 25.0 % | 22,998 | -8.05 % | 26,336 |
+| AF4 | 98.13 % | 99.72 % | 3.22e-03 | 60,160 | 51.2 % | 23,612 | -5.60 % | 27,662 |
+| AF3 | 98.13 % | 99.36 % | 1.68e-02 | 45,472 | 38.7 % | 24,445 | -2.27 % | 28,889 |
 | AUTO (accuracy loss <= 0.5 pp) | 97.70 % | 98.90 % | 3.92e-02 | 33,376 | 28.4 % | 23,024 | -7.95 % | 26,336 |
 | AUTO (weights <= 30 % of INT8) | 97.70 % | 98.90 % | 3.92e-02 | 33,376 | 28.4 % | 23,024 | -7.95 % | 26,336 |
 | INT4 + GPTQ | 98.18 % | 99.65 % | 2.88e-03 | 58,752 | 50.0 % | 23,186 | -7.30 % | 27,504 |
@@ -52,6 +60,8 @@ Rows marked **+ GPTQ** have the same format, scale groups, bytes and cycles as t
 | CB3 + GPTQ | 98.16 % | 99.56 % | 5.45e-03 | 44,704 | 38.0 % | 24,409 | -2.41 % | 28,835 |
 | CB2 + GPTQ | 97.44 % | 98.50 % | 2.99e-02 | 30,016 | 25.5 % | 23,420 | -6.36 % | 26,446 |
 | TERN + GPTQ | 96.19 % | 97.14 % | 7.11e-02 | 29,376 | 25.0 % | 22,998 | -8.05 % | 26,336 |
+| AF4 + GPTQ | 98.15 % | 99.74 % | 1.14e-03 | 60,160 | 51.2 % | 23,612 | -5.60 % | 27,662 |
+| AF3 + GPTQ | 98.19 % | 99.41 % | 1.15e-02 | 45,472 | 38.7 % | 24,445 | -2.27 % | 28,889 |
 | AUTO (accuracy loss <= 0.5 pp) + GPTQ | 97.44 % | 98.66 % | 2.37e-02 | 30,080 | 25.6 % | 23,410 | -6.40 % | 26,439 |
 | AUTO (weights <= 30 % of INT8) + GPTQ | 97.64 % | 99.00 % | 1.30e-02 | 32,608 | 27.8 % | 23,428 | -6.33 % | 26,471 |
 
@@ -112,35 +122,43 @@ Weights: 32,608 bytes (27.8 % of INT8, 117,504). On the calibration set (measure
 
 Bias correction (none / local / sequential) is chosen per method and format on 4 held-out synthetic images that are in neither the calibration nor the test set (minus output NMSE; ties go to the simpler variant). The automatic mixes use the choice made with INT4.
 
-| weights | method | none | local | sequential | chosen |
-|---|---|---:|---:|---:|---|
-| INT4 | rounding | -0.321 | -0.08451 | -0.02172 | **sequential** |
-| INT3 | rounding | -0.8195 | -0.2368 | -0.03675 | **sequential** |
-| INT2 | rounding | -0.9592 | -0.8286 | -0.04317 | **sequential** |
-| CB4 | rounding | -0.3519 | -0.05119 | -0.01467 | **sequential** |
-| CB3 | rounding | -0.515 | -0.1454 | -0.03721 | **sequential** |
-| CB2 | rounding | -0.8986 | -0.2486 | -0.04309 | **sequential** |
-| TERN | rounding | -0.93 | -0.1172 | -0.04293 | **sequential** |
-| INT4 | GPTQ | -0.2798 | -0.01559 | -0.01004 | **sequential** |
-| INT3 | GPTQ | -0.5709 | -0.06338 | -0.01959 | **sequential** |
-| INT2 | GPTQ | -0.8877 | -0.1485 | -0.03991 | **sequential** |
-| CB4 | GPTQ | -0.09246 | -0.01117 | -0.00686 | **sequential** |
-| CB3 | GPTQ | -0.326 | -0.03416 | -0.01515 | **sequential** |
-| CB2 | GPTQ | -0.9193 | -0.1475 | -0.03608 | **sequential** |
-| TERN | GPTQ | -4.143 | -0.1978 | -0.0395 | **sequential** |
+Stage 12: for INT4 / INT3 / INT2 the row scale is chosen the same way, clipped (the stage-9 search) or not clipped ("row scale" column: best score of each).
+
+| weights | method | none | local | sequential | chosen | row scale |
+|---|---|---:|---:|---:|---|---|
+| INT4 | rounding | -0.1977 | -0.06252 | -0.02105 | **sequential** | **noclip** (clip -0.02172, noclip -0.02105) |
+| INT3 | rounding | -0.7773 | -0.1442 | -0.03311 | **sequential** | **noclip** (clip -0.03675, noclip -0.03311) |
+| INT2 | rounding | -0.9592 | -0.8286 | -0.04317 | **sequential** | **clip** (clip -0.04317, noclip -0.04429) |
+| CB4 | rounding | -0.3519 | -0.05119 | -0.01467 | **sequential** |  |
+| CB3 | rounding | -0.515 | -0.1454 | -0.03721 | **sequential** |  |
+| CB2 | rounding | -0.8986 | -0.2486 | -0.04309 | **sequential** |  |
+| TERN | rounding | -0.93 | -0.1172 | -0.04293 | **sequential** |  |
+| AF4 | rounding | -0.2841 | -0.01181 | -0.008565 | **sequential** |  |
+| AF3 | rounding | -0.5681 | -0.07209 | -0.03044 | **sequential** |  |
+| INT4 | GPTQ | -0.2798 | -0.01559 | -0.01004 | **sequential** | **clip** (clip -0.01004, noclip -0.01267) |
+| INT3 | GPTQ | -0.5709 | -0.06338 | -0.01959 | **sequential** | **clip** (clip -0.01959, noclip -0.02371) |
+| INT2 | GPTQ | -0.8877 | -0.1485 | -0.03991 | **sequential** | **clip** (clip -0.03991, noclip -0.04045) |
+| CB4 | GPTQ | -0.09246 | -0.01117 | -0.00686 | **sequential** |  |
+| CB3 | GPTQ | -0.326 | -0.03416 | -0.01515 | **sequential** |  |
+| CB2 | GPTQ | -0.9193 | -0.1475 | -0.03608 | **sequential** |  |
+| TERN | GPTQ | -4.143 | -0.1978 | -0.0395 | **sequential** |  |
+| AF4 | GPTQ | -0.0629 | -0.004587 | -0.003152 | **sequential** |  |
+| AF3 | GPTQ | -0.4773 | -0.03019 | -0.0139 | **sequential** |  |
 
 Rows marked **+ GPTQ** have the same format, scale groups, bytes and cycles as the row above them; only the weight codes differ (chosen by GPTQ on the calibration set, ADR-0025). The script checks that bytes, cycles and bound are equal.
 
 | weights | top-1 = INT8 | output NMSE | weight bytes | of INT8 | cycles | vs INT8 |
 |---|---:|---:|---:|---:|---:|---:|
 | INT8 | 100.00 % | 0.00e+00 | 11,723,776 | 100.0 % | 10,068,727 | +0.00 % |
-| INT4 | 50.00 % | 1.55e-02 | 5,861,888 | 50.0 % | 9,902,481 | -1.65 % |
-| INT3 | 50.00 % | 2.48e-02 | 4,396,416 | 37.5 % | 9,822,550 | -2.44 % |
+| INT4 | 56.25 % | 1.41e-02 | 5,861,888 | 50.0 % | 9,902,481 | -1.65 % |
+| INT3 | 50.00 % | 2.45e-02 | 4,396,416 | 37.5 % | 9,822,550 | -2.44 % |
 | INT2 | 50.00 % | 2.80e-02 | 2,930,944 | 25.0 % | 9,827,260 | -2.40 % |
 | CB4 | 62.50 % | 1.18e-02 | 5,885,120 | 50.2 % | 9,942,392 | -1.25 % |
 | CB3 | 50.00 % | 2.13e-02 | 4,419,648 | 37.7 % | 9,861,434 | -2.06 % |
 | CB2 | 50.00 % | 2.75e-02 | 2,954,176 | 25.2 % | 9,865,668 | -2.02 % |
 | TERN | 50.00 % | 2.73e-02 | 2,930,944 | 25.0 % | 9,827,260 | -2.40 % |
+| AF4 | 75.00 % | 6.27e-03 | 5,961,664 | 50.9 % | 9,945,708 | -1.22 % |
+| AF3 | 56.25 % | 1.90e-02 | 4,496,192 | 38.4 % | 9,861,878 | -2.05 % |
 | AUTO (weights <= 40 % of INT8) | 56.25 % | 1.11e-02 | 4,571,584 | 39.0 % | 10,012,031 | -0.56 % |
 | AUTO (weights <= 30 % of INT8) | 56.25 % | 2.08e-02 | 3,514,048 | 30.0 % | 9,902,206 | -1.65 % |
 | INT4 + GPTQ | 68.75 % | 7.27e-03 | 5,861,888 | 50.0 % | 9,902,481 | -1.65 % |
@@ -150,6 +168,8 @@ Rows marked **+ GPTQ** have the same format, scale groups, bytes and cycles as t
 | CB3 + GPTQ | 56.25 % | 1.31e-02 | 4,419,648 | 37.7 % | 9,861,434 | -2.06 % |
 | CB2 + GPTQ | 56.25 % | 2.40e-02 | 2,954,176 | 25.2 % | 9,865,668 | -2.02 % |
 | TERN + GPTQ | 50.00 % | 2.64e-02 | 2,930,944 | 25.0 % | 9,827,260 | -2.40 % |
+| AF4 + GPTQ | 68.75 % | 3.97e-03 | 5,961,664 | 50.9 % | 9,945,708 | -1.22 % |
+| AF3 + GPTQ | 50.00 % | 9.92e-03 | 4,496,192 | 38.4 % | 9,861,878 | -2.05 % |
 | AUTO (weights <= 40 % of INT8) + GPTQ | 81.25 % | 1.69e-02 | 4,494,272 | 38.3 % | 10,014,346 | -0.54 % |
 | AUTO (weights <= 30 % of INT8) + GPTQ | 62.50 % | 2.04e-02 | 3,490,304 | 29.8 % | 9,957,721 | -1.10 % |
 
@@ -276,7 +296,7 @@ Dataset: **Imagenette**, a freely available 10-class subset of ImageNet. Top-1 i
 - Format choice and bias correction: 100 other *training* images. The validation split is used for nothing but this table.
 - Context, same images: fp32 (ONNX Runtime) 77.99 %, INT8 (ONNX Runtime) 78.85 %; PULSAR INT8 gives ONNX Runtime's top-1 on 98.19 % of the images.
 - Rows marked **+ GPTQ**: the same format, scale groups, bytes and cycles as the row of that format; only the weight codes differ. GPTQ took its Hessians on **500 further training images** (ADR-0025).
-- Bias correction (none / local / sequential) was chosen per method and format on **500 held-out training images**, not on validation images (table below; INT8 there: 76.60 %). The automatic mixes use the choice made with INT4: rounding: local, GPTQ: sequential.
+- Bias correction (none / local / sequential) was chosen per method and format on **500 held-out training images**, not on validation images (table below; INT8 there: 76.60 %). The automatic mixes use the choice made with INT4: rounding: local, GPTQ: local.
 - The GPTQ solver settings (damping, column order, centring, scale refit) were compared once on the same held-out training images; the differences were inside the noise of 500 images, so the defaults were kept. Stage 9 also measured INT4 / INT3 without and with sequential bias correction on the validation split (54.78 % / 0.31 % and 1.10 % / 0.00 %); those rows are not repeated here.
 - Development of stage 9 looked at 50 and 197 validation images in a debugging run; no setting was chosen from it.
 - Stage 10 ran this table twice. The first run chose the bias correction once per method, with INT4 weights (GPTQ: sequential), and applied it to every format; INT3 + GPTQ then gave 23.39 % on the validation split. That exposed a flaw of the rule, so the rule became: one choice per method **and format**, still made on the held-out training images only. The whole table was measured again; the first run's other rows are not used. No variant was picked by its validation result.
@@ -288,42 +308,79 @@ Dataset: **Imagenette**, a freely available 10-class subset of ImageNet. Top-1 i
 
 Top-1 on the 500 held-out training images, by bias correction (this table chose the variant; ties go to the simpler one):
 
-| weights | method | none | local | sequential | chosen |
-|---|---|---:|---:|---:|---|
-| INT4 | rounding | 54.60 % | 60.00 % | 0.20 % | **local** |
-| INT3 | rounding | 1.00 % | 13.20 % | 0.00 % | **local** |
-| INT2 | rounding | 0.00 % | 0.00 % | 1.00 % | **sequential** |
-| CB4 | rounding | 64.00 % | 69.40 % | 7.00 % | **local** |
-| CB3 | rounding | 15.40 % | 53.60 % | 0.00 % | **local** |
-| CB2 | rounding | 0.00 % | 0.00 % | 0.00 % | **none** |
-| INT4 | GPTQ | 73.00 % | 75.80 % | 77.40 % | **sequential** |
-| INT3 | GPTQ | 57.40 % | 75.20 % | 21.80 % | **local** |
-| INT2 | GPTQ | 0.00 % | 59.40 % | 0.00 % | **local** |
-| CB4 | GPTQ | 78.20 % | 75.60 % | 77.20 % | **none** |
-| CB3 | GPTQ | 73.00 % | 77.60 % | 75.00 % | **local** |
-| CB2 | GPTQ | 0.20 % | 62.80 % | 0.00 % | **local** |
+| weights | method | row scale | none | local | sequential | chosen |
+|---|---|---|---:|---:|---:|---|
+| INT4 | rounding | clipped | 54.60 % | 60.00 % | 0.20 % | |
+| INT4 | rounding | not clipped (chosen) | 57.00 % | 69.80 % | 0.00 % | **local** |
+| INT3 | rounding | clipped (chosen) | 1.00 % | 13.20 % | 0.00 % | **local** |
+| INT3 | rounding | not clipped | 0.40 % | 13.20 % | 0.00 % | |
+| INT2 | rounding | clipped | 0.00 % | 0.00 % | 1.00 % | |
+| INT2 | rounding | not clipped (chosen) | 0.00 % | 0.00 % | 2.00 % | **sequential** |
+| CB4 | rounding | clipped (chosen) | 64.00 % | 69.40 % | 7.00 % | **local** |
+| CB3 | rounding | clipped (chosen) | 15.40 % | 53.60 % | 0.00 % | **local** |
+| CB2 | rounding | clipped (chosen) | 0.00 % | 0.00 % | 0.00 % | **none** |
+| AF4 | rounding | clipped (chosen) | 70.20 % | 75.20 % | 75.80 % | **sequential** |
+| AF3 | rounding | clipped (chosen) | 35.60 % | 59.60 % | 68.20 % | **sequential** |
+| AF4 G1 | rounding | clipped (chosen) | 62.60 % | 74.80 % | 71.00 % | **local** |
+| INT4 | GPTQ | clipped | 73.00 % | 75.80 % | 77.40 % | |
+| INT4 | GPTQ | not clipped (chosen) | 74.00 % | 77.80 % | 75.40 % | **local** |
+| INT3 | GPTQ | clipped (chosen) | 57.40 % | 75.20 % | 21.80 % | **local** |
+| INT3 | GPTQ | not clipped | 65.00 % | 74.80 % | 0.00 % | |
+| INT2 | GPTQ | clipped (chosen) | 0.00 % | 59.40 % | 0.00 % | **local** |
+| INT2 | GPTQ | not clipped | 0.00 % | 6.60 % | 0.00 % | |
+| CB4 | GPTQ | clipped (chosen) | 78.20 % | 75.60 % | 77.20 % | **none** |
+| CB3 | GPTQ | clipped (chosen) | 73.00 % | 77.60 % | 75.00 % | **local** |
+| CB2 | GPTQ | clipped (chosen) | 0.20 % | 62.80 % | 0.00 % | **local** |
+| AF4 | GPTQ | clipped (chosen) | 76.40 % | 77.20 % | 77.20 % | **local** |
+| AF3 | GPTQ | clipped (chosen) | 69.80 % | 76.00 % | 73.40 % | **local** |
+| AF4 G1 | GPTQ | clipped (chosen) | 76.20 % | 77.20 % | 77.80 % | **sequential** |
 
-| weights | top-1 accuracy | top-1 = INT8 | weight bytes | of INT8 | cycles | vs INT8 |
-|---|---:|---:|---:|---:|---:|---:|
-| INT8 | 78.80 % | 100.00 % | 11,723,776 | 100.0 % | 10,068,727 | +0.00 % |
-| INT4 | 63.34 % | 70.42 % | 5,861,888 | 50.0 % | 9,902,481 | -1.65 % |
-| INT4 + GPTQ | 80.51 % | 89.10 % | 5,861,888 | 50.0 % | 9,902,481 | -1.65 % |
-| INT3 | 15.95 % | 16.79 % | 4,396,416 | 37.5 % | 9,822,550 | -2.44 % |
-| INT3 + GPTQ | 78.22 % | 84.61 % | 4,396,416 | 37.5 % | 9,822,550 | -2.44 % |
-| INT2 | 0.43 % | 0.41 % | 2,930,944 | 25.0 % | 9,827,260 | -2.40 % |
-| INT2 + GPTQ | 60.25 % | 56.31 % | 2,930,944 | 25.0 % | 9,827,260 | -2.40 % |
-| CB4 | 71.87 % | 81.40 % | 5,885,120 | 50.2 % | 9,942,392 | -1.25 % |
-| CB4 + GPTQ | 80.05 % | 91.46 % | 5,885,120 | 50.2 % | 9,942,392 | -1.25 % |
-| CB3 | 54.50 % | 60.03 % | 4,419,648 | 37.7 % | 9,861,434 | -2.06 % |
-| CB3 + GPTQ | 79.01 % | 89.89 % | 4,419,648 | 37.7 % | 9,861,434 | -2.06 % |
-| CB2 | 0.00 % | 0.00 % | 2,954,176 | 25.2 % | 9,865,668 | -2.02 % |
-| CB2 + GPTQ | 64.46 % | 64.92 % | 2,954,176 | 25.2 % | 9,865,668 | -2.02 % |
-| AUTO (accuracy loss <= 1.0 pp) | 78.45 % | 95.80 % | 8,190,976 | 69.9 % | 10,057,227 | -0.11 % |
-| AUTO (weights <= 60 % of INT8) | 77.78 % | 94.34 % | 7,015,424 | 59.8 % | 10,042,270 | -0.26 % |
-| AUTO (weights <= 40 % of INT8) | 71.39 % | 81.25 % | 4,647,872 | 39.6 % | 9,954,870 | -1.13 % |
-| AUTO (accuracy loss <= 1.0 pp) + GPTQ | 78.22 % | 77.68 % | 3,366,848 | 28.7 % | 9,931,215 | -1.37 % |
-| AUTO (weights <= 60 % of INT8) + GPTQ | 80.00 % | 96.38 % | 7,014,400 | 59.8 % | 10,043,736 | -0.25 % |
-| AUTO (weights <= 40 % of INT8) + GPTQ | 81.20 % | 89.15 % | 4,452,800 | 38.0 % | 9,957,493 | -1.10 % |
+| weights | top-1 accuracy | top-1 Imagewoof | top-1 = INT8 | weight bytes | of INT8 | cycles | vs INT8 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| INT8 | 78.80 % | 76.89 % | 100.00 % | 11,723,776 | 100.0 % | 10,068,727 | +0.00 % |
+| INT4 | 71.44 % | 58.97 % | 75.87 % | 5,861,888 | 50.0 % | 9,902,481 | -1.65 % |
+| INT4 + GPTQ | 80.13 % | 72.46 % | 91.11 % | 5,861,888 | 50.0 % | 9,902,481 | -1.65 % |
+| INT3 | 15.95 % | 13.69 % | 16.79 % | 4,396,416 | 37.5 % | 9,822,550 | -2.44 % |
+| INT3 + GPTQ | 78.22 % | 65.56 % | 84.61 % | 4,396,416 | 37.5 % | 9,822,550 | -2.44 % |
+| INT2 | 0.89 % | 0.00 % | 0.87 % | 2,930,944 | 25.0 % | 9,827,260 | -2.40 % |
+| INT2 + GPTQ | 60.25 % | 6.72 % | 56.31 % | 2,930,944 | 25.0 % | 9,827,260 | -2.40 % |
+| CB4 | 71.87 % | 65.51 % | 81.40 % | 5,885,120 | 50.2 % | 9,942,392 | -1.25 % |
+| CB4 + GPTQ | 80.05 % | 68.90 % | 91.46 % | 5,885,120 | 50.2 % | 9,942,392 | -1.25 % |
+| CB3 | 54.50 % | 39.45 % | 60.03 % | 4,419,648 | 37.7 % | 9,861,434 | -2.06 % |
+| CB3 + GPTQ | 79.01 % | 72.61 % | 89.89 % | 4,419,648 | 37.7 % | 9,861,434 | -2.06 % |
+| CB2 | 0.00 % | 0.00 % | 0.00 % | 2,954,176 | 25.2 % | 9,865,668 | -2.02 % |
+| CB2 + GPTQ | 64.46 % | 30.41 % | 64.92 % | 2,954,176 | 25.2 % | 9,865,668 | -2.02 % |
+| AF4 | 76.97 % | 74.12 % | 89.15 % | 5,961,664 | 50.9 % | 9,945,708 | -1.22 % |
+| AF4 + GPTQ | 78.88 % | 75.92 % | 95.34 % | 5,961,664 | 50.9 % | 9,945,708 | -1.22 % |
+| AF3 | 70.14 % | 62.74 % | 76.38 % | 4,496,192 | 38.4 % | 9,861,878 | -2.05 % |
+| AF3 + GPTQ | 78.29 % | 73.96 % | 90.75 % | 4,496,192 | 38.4 % | 9,861,878 | -2.05 % |
+| AF4 G1 | 76.66 % | 75.49 % | 89.86 % | 6,594,816 | 56.3 % | 9,989,556 | -0.79 % |
+| AF4 G1 + GPTQ | 79.46 % | 76.18 % | 95.52 % | 6,594,816 | 56.3 % | 9,989,556 | -0.79 % |
+| AUTO (accuracy loss <= 1.0 pp) | 78.45 % | 75.44 % | 95.80 % | 8,190,976 | 69.9 % | 10,057,227 | -0.11 % |
+| AUTO (weights <= 60 % of INT8) | 77.78 % | 74.04 % | 94.34 % | 7,015,424 | 59.8 % | 10,042,270 | -0.26 % |
+| AUTO (weights <= 40 % of INT8) | 71.39 % | 64.55 % | 81.25 % | 4,647,872 | 39.6 % | 9,954,870 | -1.13 % |
+| AUTO (accuracy loss <= 1.0 pp) + GPTQ | 76.76 % | 38.94 % | 76.76 % | 3,001,920 | 25.6 % | 9,869,076 | -1.98 % |
+| AUTO (weights <= 60 % of INT8) + GPTQ | 80.23 % | 75.18 % | 96.41 % | 7,014,400 | 59.8 % | 10,043,736 | -0.25 % |
+| AUTO (weights <= 40 % of INT8) + GPTQ | 80.76 % | 68.97 % | 90.83 % | 4,452,800 | 38.0 % | 9,957,493 | -1.10 % |
+
+### Stage 12: decoder v2 and the classes outside the calibration
+
+Imagewoof (3,929 validation images of ten other ImageNet classes, never used for calibration or any choice): fp32 76.05 %, PULSAR INT8 76.89 %. Points against INT8 on each set (GPTQ rows; AF = decoder v2, ADR-0027; G1 = one (m, z) per 16 inputs, otherwise per 128):
+
+| weights | of INT8 bytes | Imagenette (calibration classes) | Imagewoof (other classes) |
+|---|---:|---:|---:|
+| INT4 + GPTQ | 50.0 % | +1.32 | -4.43 |
+| CB4 + GPTQ | 50.2 % | +1.25 | -7.99 |
+| AF4 + GPTQ | 50.9 % | +0.08 | -0.97 |
+| AF4 G1 + GPTQ | 56.3 % | +0.66 | -0.71 |
+| INT3 + GPTQ | 37.5 % | -0.59 | -11.33 |
+| CB3 + GPTQ | 37.7 % | +0.20 | -4.28 |
+| AF3 + GPTQ | 38.4 % | -0.51 | -2.93 |
+| INT2 + GPTQ | 25.0 % | -18.55 | -70.17 |
+| CB2 + GPTQ | 25.2 % | -14.34 | -46.47 |
+| AUTO (accuracy loss <= 1.0 pp) + GPTQ | 25.6 % | -2.04 | -37.95 |
+| AUTO (weights <= 60 % of INT8) + GPTQ | 59.8 % | +1.43 | -1.71 |
+| AUTO (weights <= 40 % of INT8) + GPTQ | 38.0 % | +1.96 | -7.92 |
 
 ### Why INT4 + GPTQ is above INT8 here, and what it is outside the calibration classes (stage 11)
 
@@ -463,29 +520,29 @@ Weights: 4,647,872 bytes (39.6 % of INT8, 11,723,776). On the calibration set (m
 
 | layer | format | bits | weight bytes | INT8 bytes | output NMSE alone |
 |---|---|---:|---:|---:|---:|
-| /conv1/Conv | INT8 | 8 | 50,176 | 50,176 | 0.00e+00 |
-| /layer1/layer1.0/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |
-| /layer1/layer1.0/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |
-| /layer1/layer1.1/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |
-| /layer1/layer1.1/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |
+| /conv1/Conv | CB3 | 3 | 19,072 | 50,176 | 6.65e-03 |
+| /layer1/layer1.0/conv1/Conv | CB3 | 3 | 14,080 | 36,864 | 4.41e-03 |
+| /layer1/layer1.0/conv2/Conv | CB3 | 3 | 14,080 | 36,864 | 4.45e-03 |
+| /layer1/layer1.1/conv1/Conv | CB3 | 3 | 14,080 | 36,864 | 3.80e-03 |
+| /layer1/layer1.1/conv2/Conv | CB3 | 3 | 14,080 | 36,864 | 3.63e-03 |
 | /layer2/layer2.0/downsample/downsample.0/Conv | INT8 | 8 | 8,192 | 8,192 | 0.00e+00 |
-| /layer2/layer2.0/conv1/Conv | CB3 | 3 | 28,160 | 73,728 | 3.42e-03 |
+| /layer2/layer2.0/conv1/Conv | CB2 | 2 | 18,944 | 73,728 | 1.11e-02 |
 | /layer2/layer2.0/conv2/Conv | CB3 | 3 | 55,808 | 147,456 | 4.54e-03 |
-| /layer2/layer2.1/conv1/Conv | CB3 | 3 | 55,808 | 147,456 | 3.78e-03 |
-| /layer2/layer2.1/conv2/Conv | CB3 | 3 | 55,808 | 147,456 | 3.52e-03 |
-| /layer3/layer3.0/downsample/downsample.0/Conv | CB3 | 3 | 13,312 | 32,768 | 2.10e-03 |
-| /layer3/layer3.0/conv1/Conv | CB3 | 3 | 111,616 | 294,912 | 4.01e-03 |
-| /layer3/layer3.0/conv2/Conv | CB3 | 3 | 222,208 | 589,824 | 4.18e-03 |
+| /layer2/layer2.1/conv1/Conv | CB2 | 2 | 37,376 | 147,456 | 1.51e-02 |
+| /layer2/layer2.1/conv2/Conv | CB2 | 2 | 37,376 | 147,456 | 1.13e-02 |
+| /layer3/layer3.0/downsample/downsample.0/Conv | INT2 | 2 | 8,192 | 32,768 | 4.16e-03 |
+| /layer3/layer3.0/conv1/Conv | CB2 | 2 | 74,752 | 294,912 | 2.29e-02 |
+| /layer3/layer3.0/conv2/Conv | CB2 | 2 | 148,480 | 589,824 | 1.84e-02 |
 | /layer3/layer3.1/conv1/Conv | CB2 | 2 | 148,480 | 589,824 | 1.06e-02 |
 | /layer3/layer3.1/conv2/Conv | CB2 | 2 | 148,480 | 589,824 | 1.20e-02 |
-| /layer4/layer4.0/downsample/downsample.0/Conv | CB3 | 3 | 51,200 | 131,072 | 3.20e-03 |
+| /layer4/layer4.0/downsample/downsample.0/Conv | CB2 | 2 | 34,816 | 131,072 | 1.20e-02 |
 | /layer4/layer4.0/conv1/Conv | CB2 | 2 | 296,960 | 1,179,648 | 1.86e-02 |
 | /layer4/layer4.0/conv2/Conv | CB2 | 2 | 591,872 | 2,359,296 | 1.79e-02 |
 | /layer4/layer4.1/conv1/Conv | CB2 | 2 | 591,872 | 2,359,296 | 2.27e-02 |
 | /layer4/layer4.1/conv2/Conv | CB2 | 2 | 591,872 | 2,359,296 | 1.62e-02 |
-| /fc/Gemm | CB3 | 3 | 197,568 | 516,096 | 8.11e-03 |
+| /fc/Gemm | CB2 | 2 | 133,056 | 516,096 | 3.81e-02 |
 
-Weights: 3,366,848 bytes (28.7 % of INT8, 11,723,776). On the calibration set (measured): top-1 equal to INT8 on 81.00 % of samples, output NMSE 4.78e-01, accuracy 72.00 % (INT8 73.00 %). Budget: bytes no limit, loss met.
+Weights: 3,001,920 bytes (25.6 % of INT8, 11,723,776). On the calibration set (measured): top-1 equal to INT8 on 75.00 % of samples, output NMSE 2.29e-01, accuracy 72.00 % (INT8 73.00 %). Budget: bytes no limit, loss met.
 
 ### AUTO (weights <= 60 % of INT8) + GPTQ
 
@@ -513,7 +570,7 @@ Weights: 3,366,848 bytes (28.7 % of INT8, 11,723,776). On the calibration set (m
 | /layer4/layer4.1/conv2/Conv | CB3 | 3 | 886,784 | 2,359,296 | 2.61e-03 |
 | /fc/Gemm | INT8 | 8 | 516,096 | 516,096 | 0.00e+00 |
 
-Weights: 7,014,400 bytes (59.8 % of INT8, 11,723,776). On the calibration set (measured): top-1 equal to INT8 on 97.00 % of samples, output NMSE 6.74e-03, accuracy 73.00 % (INT8 73.00 %). Budget: bytes met, loss no limit.
+Weights: 7,014,400 bytes (59.8 % of INT8, 11,723,776). On the calibration set (measured): top-1 equal to INT8 on 97.00 % of samples, output NMSE 6.08e-03, accuracy 73.00 % (INT8 73.00 %). Budget: bytes met, loss no limit.
 
 ### AUTO (weights <= 40 % of INT8) + GPTQ
 
@@ -541,7 +598,7 @@ Weights: 7,014,400 bytes (59.8 % of INT8, 11,723,776). On the calibration set (m
 | /layer4/layer4.1/conv2/Conv | CB3 | 3 | 886,784 | 2,359,296 | 2.61e-03 |
 | /fc/Gemm | CB4 | 4 | 262,080 | 516,096 | 3.09e-03 |
 
-Weights: 4,452,800 bytes (38.0 % of INT8, 11,723,776). On the calibration set (measured): top-1 equal to INT8 on 90.00 % of samples, output NMSE 1.27e-01, accuracy 72.00 % (INT8 73.00 %). Budget: bytes met, loss no limit.
+Weights: 4,452,800 bytes (38.0 % of INT8, 11,723,776). On the calibration set (measured): top-1 equal to INT8 on 94.00 % of samples, output NMSE 3.92e-02, accuracy 73.00 % (INT8 73.00 %). Budget: bytes met, loss no limit.
 
 ## MNIST with packed weights on the RTL (measured in RTL simulation)
 
@@ -551,6 +608,8 @@ Rows `-GPTQ` run the GPTQ weights; the last column says whether every one of the
 
 | weights | RTL runs | cycles, min – max | ideal memory | guaranteed bound | all runs ≤ bound | cycles = rounding, run by run |
 |---|---:|---:|---:|---:|---|---|
+| AF3-GPTQ | 300 | 25,096 – 25,381 | 24,961 | 28,889 | yes |  |
+| AF4-GPTQ | 300 | 24,128 – 24,408 | 23,984 | 27,662 | yes |  |
 | CB4-GPTQ | 300 | 24,128 – 24,372 | 23,984 | 27,643 | yes | yes |
 | CB4 | 300 | 24,128 – 24,372 | 23,984 | 27,643 | yes |  |
 | INT2-GPTQ | 300 | 23,510 – 23,684 | 23,370 | 26,336 | yes | yes |
@@ -565,20 +624,28 @@ Rows `-GPTQ` run the GPTQ weights; the last column says whether every one of the
 
 | layer | format | weights changed by GPTQ | cycles (RTL = model) | guaranteed bound |
 |---|---|---:|---:|---:|
-| /layer1/layer1.0/conv1/Conv | INT4 | 8,086 of 36,864 | 463,088 | 467,243 |
+| /layer1/layer1.0/conv1/Conv | INT4 | 7,812 of 36,864 | 463,088 | 467,243 |
 | /layer2/layer2.0/downsample/downsample.0/Conv | CB4 | 5,485 of 8,192 | 39,280 | 45,067 |
 | /layer3/layer3.1/conv2/Conv | INT3 | 103,385 of 589,824 | 464,929 | 468,922 |
-| /layer4/layer4.0/conv1/Conv | INT4 | 236,700 of 1,179,648 | 325,516 | 357,647 |
-| /fc/Gemm | INT2 | 201,716 of 512,000 | 41,114 | 55,634 |
+| /layer4/layer4.0/conv1/Conv | INT4 | 263,746 of 1,179,648 | 325,516 | 357,647 |
+| /fc/Gemm | INT2 | 378,386 of 512,000 | 41,114 | 55,634 |
+| /layer2/layer2.1/conv1/Conv | AF4 | 24,916 of 147,456 | 465,706 | 473,049 |
+| /layer3/layer3.0/conv1/Conv | AF3 | 47,824 of 294,912 | 237,582 | 240,892 |
 
 ## Logic cost of the decoder (Yosys estimate)
 
 `pulsar_top`, Yosys `synth_xilinx -family xcup`: technology-mapping **estimates**, no placement, routing or timing. Vivado numbers will differ.
 
+Decoder v1: shift / codebook (ADR-0024). v2 adds the affine formats: a 4-bit multiplier per lane (`W_AFF`), and a zero point per lane (`W_ZP`, ADR-0027). Differences are against the build without a decoder and against v1.
+
 | N | decoder | LUT | FF | DSP | BRAM |
 |---:|---|---:|---:|---:|---:|
 | 16 | no | 27,325 | 25,654 | 323 | 67 |
-| 16 | yes (+2,050 LUT, +7.5 %; +549 FF) | 29,375 | 26,203 | 323 | 67 |
+| 16 | v1 (+2,049 LUT, +7.5 %; +549 FF) | 29,374 | 26,203 | 323 | 67 |
+| 16 | v2, multiplier (+2,717 LUT, +9.9 %; +615 FF; against v1 +668 LUT, +66 FF) | 30,042 | 26,269 | 323 | 67 |
+| 16 | v2, multiplier + zero point (+2,836 LUT, +10.4 %; +679 FF; against v1 +787 LUT, +130 FF) | 30,161 | 26,333 | 323 | 67 |
 | 32 | no | 83,736 | 85,068 | 1155 | 145 |
-| 32 | yes (+4,023 LUT, +4.8 %; +934 FF) | 87,759 | 86,002 | 1155 | 145 |
+| 32 | v1 (+4,101 LUT, +4.9 %; +934 FF) | 87,837 | 86,002 | 1155 | 145 |
+| 32 | v2, multiplier (+5,327 LUT, +6.4 %; +1,064 FF; against v1 +1,226 LUT, +130 FF) | 89,063 | 86,132 | 1155 | 145 |
+| 32 | v2, multiplier + zero point (+5,621 LUT, +6.7 %; +1,192 FF; against v1 +1,520 LUT, +258 FF) | 89,357 | 86,260 | 1155 | 145 |
 

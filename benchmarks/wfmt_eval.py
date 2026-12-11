@@ -403,6 +403,33 @@ def _above_int8() -> list:
     return L
 
 
+def _v2_summary(res: dict) -> list:
+    """Stage 12: every GPTQ row against INT8 on the calibration classes and on Imagewoof."""
+    rows = {r["format"]: r for r in res["rows"]}
+    if "accuracy_imagewoof" not in res["rows"][0]:
+        return []
+    i8 = rows["INT8"]
+    b8 = i8["weight_bytes"]
+    L = ["### Stage 12: decoder v2 and the classes outside the calibration", "",
+         f"Imagewoof ({res['imagewoof_images']:,} validation images of ten other ImageNet classes, never used for "
+         f"calibration or any choice): fp32 {100 * res['fp32_accuracy_imagewoof']:.2f} %, PULSAR INT8 "
+         f"{100 * i8['accuracy_imagewoof']:.2f} %. Points against INT8 on each set (GPTQ rows; AF = decoder v2, "
+         "ADR-0027; G1 = one (m, z) per 16 inputs, otherwise per 128):", "",
+         "| weights | of INT8 bytes | Imagenette (calibration classes) | Imagewoof (other classes) |",
+         "|---|---:|---:|---:|"]
+    for f in ("INT4", "CB4", "AF4", "AF4 G1", "INT3", "CB3", "AF3", "INT2", "CB2"):
+        r = rows.get(f + GPTQ)
+        if r is None:
+            continue
+        L.append(f"| {f} + GPTQ | {100 * r['weight_bytes'] / b8:.1f} % | "
+                 f"{100 * (r['accuracy'] - i8['accuracy']):+.2f} | {100 * (r['accuracy_imagewoof'] - i8['accuracy_imagewoof']):+.2f} |")
+    for k, r in rows.items():
+        if k.startswith("AUTO") and k.endswith(GPTQ):
+            L.append(f"| {k} | {100 * r['weight_bytes'] / b8:.1f} % | "
+                     f"{100 * (r['accuracy'] - i8['accuracy']):+.2f} | {100 * (r['accuracy_imagewoof'] - i8['accuracy_imagewoof']):+.2f} |")
+    return L + [""]
+
+
 def _imagenette(res: dict) -> list:
     chosen, held = res["bias_correction_chosen"], res["held_out_accuracy"]
     rsc = res.get("row_scale_chosen") or {}
@@ -463,6 +490,7 @@ def _imagenette(res: dict) -> list:
          "(this table chose the variant; ties go to the simpler one):", ""] + bc + [""]
     L += _table(res, False)
     L.append("")
+    L += _v2_summary(res)
     L += _above_int8()
     for label, text in res["reports"].items():
         L += [f"### {label}", "", text, ""]
@@ -524,7 +552,7 @@ def report(data: dict) -> str:
                     sc = (bc.get("per_format_scores") or {"INT4": bc["scores"]})[f]
                     rcol = ", ".join(f"{c} {v:.4g}" for c, v in (sc.get("row_scale") or {}).items())
                     L.append(f"| {f} | {how} | " + " | ".join(f"{sc[x]:.4g}" for x in MODES)
-                             + f" | **{m}** | {('**' + rs[f] + '** (' + rcol + ')') if f in rs and rcol else ''} |")
+                             + f" | **{m}** | {('**' + rs[f] + '** (' + rcol + ')') if len(sc.get('row_scale') or {}) > 1 else ''} |")
             L.append("")
         L += ["Rows marked **+ GPTQ** have the same format, scale groups, bytes and cycles as "
               "the row above them; only the weight codes differ (chosen by GPTQ on the "

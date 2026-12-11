@@ -27,11 +27,11 @@
         "format": "INT4",
         "method": "rounding",
         "weight_bytes": 58752,
-        "agree_int8": 0.9964,
-        "nmse": 0.006159864828240636,
+        "agree_int8": 0.9952,
+        "nmse": 0.00633522789492377,
         "cycles": 23186,
         "layers": null,
-        "accuracy": 0.9816,
+        "accuracy": 0.9831,
         "bound_cycles": 27504,
         "ddr_ideal_cycles": 23558
       },
@@ -39,11 +39,11 @@
         "format": "INT3",
         "method": "rounding",
         "weight_bytes": 44064,
-        "agree_int8": 0.9893,
-        "nmse": 0.051291800936713434,
+        "agree_int8": 0.991,
+        "nmse": 0.028638094492642704,
         "cycles": 24016,
         "layers": null,
-        "accuracy": 0.9776,
+        "accuracy": 0.9795,
         "bound_cycles": 28319,
         "ddr_ideal_cycles": 24532
       },
@@ -106,6 +106,30 @@
         "accuracy": 0.9494,
         "bound_cycles": 26336,
         "ddr_ideal_cycles": 23370
+      },
+      {
+        "format": "AF4",
+        "method": "rounding",
+        "weight_bytes": 60160,
+        "agree_int8": 0.9972,
+        "nmse": 0.0032240842170303883,
+        "cycles": 23612,
+        "layers": null,
+        "accuracy": 0.9813,
+        "bound_cycles": 27662,
+        "ddr_ideal_cycles": 23984
+      },
+      {
+        "format": "AF3",
+        "method": "rounding",
+        "weight_bytes": 45472,
+        "agree_int8": 0.9936,
+        "nmse": 0.01682290130563906,
+        "cycles": 24445,
+        "layers": null,
+        "accuracy": 0.9813,
+        "bound_cycles": 28889,
+        "ddr_ideal_cycles": 24961
       },
       {
         "format": "AUTO (accuracy loss <= 0.5 pp)",
@@ -242,6 +266,30 @@
         "ddr_ideal_cycles": 23370
       },
       {
+        "format": "AF4 + GPTQ",
+        "method": "gptq",
+        "weight_bytes": 60160,
+        "agree_int8": 0.9974,
+        "nmse": 0.0011435154266821747,
+        "cycles": 23612,
+        "layers": null,
+        "accuracy": 0.9815,
+        "bound_cycles": 27662,
+        "ddr_ideal_cycles": 23984
+      },
+      {
+        "format": "AF3 + GPTQ",
+        "method": "gptq",
+        "weight_bytes": 45472,
+        "agree_int8": 0.9941,
+        "nmse": 0.011548203200261434,
+        "cycles": 24445,
+        "layers": null,
+        "accuracy": 0.9819,
+        "bound_cycles": 28889,
+        "ddr_ideal_cycles": 24961
+      },
+      {
         "format": "AUTO (accuracy loss <= 0.5 pp) + GPTQ",
         "method": "gptq",
         "weight_bytes": 30080,
@@ -297,56 +345,113 @@
         "chosen": "local",
         "per_format": {
           "INT4": "local",
-          "INT3": "none",
+          "INT3": "sequential",
           "INT2": "local",
           "CB4": "none",
           "CB3": "local",
           "CB2": "local",
-          "TERN": "local"
+          "TERN": "local",
+          "AF4": "local",
+          "AF3": "local"
         },
         "per_format_scores": {
           "INT4": {
-            "none": 0.9835,
-            "local": 0.985,
-            "sequential": 0.984
+            "none": 0.985,
+            "local": 0.986,
+            "sequential": 0.9855,
+            "row_scale": {
+              "clip": 0.985,
+              "noclip": 0.986
+            }
           },
           "INT3": {
-            "none": 0.9815,
-            "local": 0.9815,
-            "sequential": 0.98
+            "none": 0.9775,
+            "local": 0.979,
+            "sequential": 0.9835,
+            "row_scale": {
+              "clip": 0.9815,
+              "noclip": 0.9835
+            }
           },
           "INT2": {
             "none": 0.953,
             "local": 0.9545,
-            "sequential": 0.908
+            "sequential": 0.908,
+            "row_scale": {
+              "clip": 0.9545,
+              "noclip": 0.9405
+            }
           },
           "CB4": {
             "none": 0.9835,
             "local": 0.9835,
-            "sequential": 0.9835
+            "sequential": 0.9835,
+            "row_scale": {
+              "clip": 0.9835
+            }
           },
           "CB3": {
             "none": 0.978,
             "local": 0.9785,
-            "sequential": 0.9765
+            "sequential": 0.9765,
+            "row_scale": {
+              "clip": 0.9785
+            }
           },
           "CB2": {
             "none": 0.9195,
             "local": 0.966,
-            "sequential": 0.9165
+            "sequential": 0.9165,
+            "row_scale": {
+              "clip": 0.966
+            }
           },
           "TERN": {
             "none": 0.862,
             "local": 0.953,
-            "sequential": 0.896
+            "sequential": 0.896,
+            "row_scale": {
+              "clip": 0.953
+            }
+          },
+          "AF4": {
+            "none": 0.9825,
+            "local": 0.984,
+            "sequential": 0.984,
+            "row_scale": {
+              "clip": 0.984
+            }
+          },
+          "AF3": {
+            "none": 0.984,
+            "local": 0.9845,
+            "sequential": 0.9835,
+            "row_scale": {
+              "clip": 0.9845
+            }
           }
+        },
+        "row_scale_per_format": {
+          "INT4": "noclip",
+          "INT3": "noclip",
+          "INT2": "clip",
+          "CB4": "clip",
+          "CB3": "clip",
+          "CB2": "clip",
+          "TERN": "clip",
+          "AF4": "clip",
+          "AF3": "clip"
         },
         "held_out_images": 2000,
         "metric": "accuracy",
         "scores": {
-          "none": 0.9835,
-          "local": 0.985,
-          "sequential": 0.984
+          "none": 0.985,
+          "local": 0.986,
+          "sequential": 0.9855,
+          "row_scale": {
+            "clip": 0.985,
+            "noclip": 0.986
+          }
         }
       },
       "GPTQ": {
@@ -358,51 +463,108 @@
           "CB4": "none",
           "CB3": "local",
           "CB2": "local",
-          "TERN": "local"
+          "TERN": "local",
+          "AF4": "sequential",
+          "AF3": "none"
         },
         "per_format_scores": {
           "INT4": {
             "none": 0.9855,
             "local": 0.9845,
-            "sequential": 0.9845
+            "sequential": 0.9845,
+            "row_scale": {
+              "clip": 0.9855,
+              "noclip": 0.9845
+            }
           },
           "INT3": {
             "none": 0.98,
             "local": 0.985,
-            "sequential": 0.9855
+            "sequential": 0.9855,
+            "row_scale": {
+              "clip": 0.9855,
+              "noclip": 0.984
+            }
           },
           "INT2": {
             "none": 0.9455,
             "local": 0.9685,
-            "sequential": 0.971
+            "sequential": 0.971,
+            "row_scale": {
+              "clip": 0.971,
+              "noclip": 0.961
+            }
           },
           "CB4": {
             "none": 0.9855,
             "local": 0.984,
-            "sequential": 0.9835
+            "sequential": 0.9835,
+            "row_scale": {
+              "clip": 0.9855
+            }
           },
           "CB3": {
             "none": 0.9825,
             "local": 0.9835,
-            "sequential": 0.9835
+            "sequential": 0.9835,
+            "row_scale": {
+              "clip": 0.9835
+            }
           },
           "CB2": {
             "none": 0.9535,
             "local": 0.9735,
-            "sequential": 0.973
+            "sequential": 0.973,
+            "row_scale": {
+              "clip": 0.9735
+            }
           },
           "TERN": {
             "none": 0.8895,
             "local": 0.9565,
-            "sequential": 0.9555
+            "sequential": 0.9555,
+            "row_scale": {
+              "clip": 0.9565
+            }
+          },
+          "AF4": {
+            "none": 0.983,
+            "local": 0.9835,
+            "sequential": 0.984,
+            "row_scale": {
+              "clip": 0.984
+            }
+          },
+          "AF3": {
+            "none": 0.9855,
+            "local": 0.982,
+            "sequential": 0.9825,
+            "row_scale": {
+              "clip": 0.9855
+            }
           }
+        },
+        "row_scale_per_format": {
+          "INT4": "clip",
+          "INT3": "clip",
+          "INT2": "clip",
+          "CB4": "clip",
+          "CB3": "clip",
+          "CB2": "clip",
+          "TERN": "clip",
+          "AF4": "clip",
+          "AF3": "clip"
         },
         "held_out_images": 2000,
         "metric": "accuracy",
         "scores": {
           "none": 0.9855,
           "local": 0.9845,
-          "sequential": 0.9845
+          "sequential": 0.9845,
+          "row_scale": {
+            "clip": 0.9855,
+            "noclip": 0.9845
+          }
         }
       }
     },
@@ -420,6 +582,8 @@
       "CB3": 468,
       "CB2": 468,
       "TERN": 468,
+      "AF4": 468,
+      "AF3": 468,
       "AUTO (accuracy loss <= 0.5 pp)": 468,
       "AUTO (weights <= 30 % of INT8)": 468,
       "INT4 + GPTQ": 468,
@@ -429,6 +593,8 @@
       "CB3 + GPTQ": 468,
       "CB2 + GPTQ": 468,
       "TERN + GPTQ": 468,
+      "AF4 + GPTQ": 468,
+      "AF3 + GPTQ": 468,
       "AUTO (accuracy loss <= 0.5 pp) + GPTQ": 468,
       "AUTO (weights <= 30 % of INT8) + GPTQ": 468
     },
@@ -503,6 +669,8 @@
     {
       "N": 16,
       "W_PACK": 0,
+      "W_AFF": 0,
+      "W_ZP": 0,
       "target": "xcup",
       "LUT": 27325,
       "FF": 25654,
@@ -512,15 +680,41 @@
     {
       "N": 16,
       "W_PACK": 1,
+      "W_AFF": 0,
+      "W_ZP": 0,
       "target": "xcup",
-      "LUT": 29375,
+      "LUT": 29374,
       "FF": 26203,
+      "DSP": 323,
+      "BRAM": 67
+    },
+    {
+      "N": 16,
+      "W_PACK": 1,
+      "W_AFF": 1,
+      "W_ZP": 0,
+      "target": "xcup",
+      "LUT": 30042,
+      "FF": 26269,
+      "DSP": 323,
+      "BRAM": 67
+    },
+    {
+      "N": 16,
+      "W_PACK": 1,
+      "W_AFF": 1,
+      "W_ZP": 1,
+      "target": "xcup",
+      "LUT": 30161,
+      "FF": 26333,
       "DSP": 323,
       "BRAM": 67
     },
     {
       "N": 32,
       "W_PACK": 0,
+      "W_AFF": 0,
+      "W_ZP": 0,
       "target": "xcup",
       "LUT": 83736,
       "FF": 85068,
@@ -530,9 +724,33 @@
     {
       "N": 32,
       "W_PACK": 1,
+      "W_AFF": 0,
+      "W_ZP": 0,
       "target": "xcup",
-      "LUT": 87759,
+      "LUT": 87837,
       "FF": 86002,
+      "DSP": 1155,
+      "BRAM": 145
+    },
+    {
+      "N": 32,
+      "W_PACK": 1,
+      "W_AFF": 1,
+      "W_ZP": 0,
+      "target": "xcup",
+      "LUT": 89063,
+      "FF": 86132,
+      "DSP": 1155,
+      "BRAM": 145
+    },
+    {
+      "N": 32,
+      "W_PACK": 1,
+      "W_AFF": 1,
+      "W_ZP": 1,
+      "target": "xcup",
+      "LUT": 89357,
+      "FF": 86260,
       "DSP": 1155,
       "BRAM": 145
     }
@@ -556,8 +774,8 @@
         "format": "INT4",
         "method": "rounding",
         "weight_bytes": 5861888,
-        "agree_int8": 0.5,
-        "nmse": 0.015545345083978191,
+        "agree_int8": 0.5625,
+        "nmse": 0.014138630756253467,
         "cycles": 9902481,
         "layers": null
       },
@@ -566,7 +784,7 @@
         "method": "rounding",
         "weight_bytes": 4396416,
         "agree_int8": 0.5,
-        "nmse": 0.024780597835255255,
+        "nmse": 0.024450648466034626,
         "cycles": 9822550,
         "layers": null
       },
@@ -613,6 +831,24 @@
         "agree_int8": 0.5,
         "nmse": 0.02726587664374966,
         "cycles": 9827260,
+        "layers": null
+      },
+      {
+        "format": "AF4",
+        "method": "rounding",
+        "weight_bytes": 5961664,
+        "agree_int8": 0.75,
+        "nmse": 0.0062656776036381315,
+        "cycles": 9945708,
+        "layers": null
+      },
+      {
+        "format": "AF3",
+        "method": "rounding",
+        "weight_bytes": 4496192,
+        "agree_int8": 0.5625,
+        "nmse": 0.018954924916572885,
+        "cycles": 9861878,
         "layers": null
       },
       {
@@ -755,6 +991,24 @@
         "layers": null
       },
       {
+        "format": "AF4 + GPTQ",
+        "method": "gptq",
+        "weight_bytes": 5961664,
+        "agree_int8": 0.6875,
+        "nmse": 0.003972804539627822,
+        "cycles": 9945708,
+        "layers": null
+      },
+      {
+        "format": "AF3 + GPTQ",
+        "method": "gptq",
+        "weight_bytes": 4496192,
+        "agree_int8": 0.5,
+        "nmse": 0.00992493118023547,
+        "cycles": 9861878,
+        "layers": null
+      },
+      {
         "format": "AUTO (weights <= 40 % of INT8) + GPTQ",
         "method": "gptq",
         "weight_bytes": 4494272,
@@ -841,51 +1095,108 @@
           "CB4": "sequential",
           "CB3": "sequential",
           "CB2": "sequential",
-          "TERN": "sequential"
+          "TERN": "sequential",
+          "AF4": "sequential",
+          "AF3": "sequential"
         },
         "per_format_scores": {
           "INT4": {
-            "none": -0.3210258687839147,
-            "local": -0.08451241487873631,
-            "sequential": -0.02171537579776889
+            "none": -0.1976908755235549,
+            "local": -0.06251753203632389,
+            "sequential": -0.021045773575282294,
+            "row_scale": {
+              "clip": -0.02171537579776889,
+              "noclip": -0.021045773575282294
+            }
           },
           "INT3": {
-            "none": -0.8194714428930662,
-            "local": -0.2368260362948777,
-            "sequential": -0.03675139926984651
+            "none": -0.7772983148971062,
+            "local": -0.14423823731186938,
+            "sequential": -0.03310521143905526,
+            "row_scale": {
+              "clip": -0.03675139926984651,
+              "noclip": -0.03310521143905526
+            }
           },
           "INT2": {
             "none": -0.9591999124418005,
             "local": -0.8285714941988628,
-            "sequential": -0.043173392195907094
+            "sequential": -0.043173392195907094,
+            "row_scale": {
+              "clip": -0.043173392195907094,
+              "noclip": -0.044285297976217
+            }
           },
           "CB4": {
             "none": -0.3518820329362011,
             "local": -0.051186764526316715,
-            "sequential": -0.014672363008627278
+            "sequential": -0.014672363008627278,
+            "row_scale": {
+              "clip": -0.014672363008627278
+            }
           },
           "CB3": {
             "none": -0.5149702372929525,
             "local": -0.14535676678544682,
-            "sequential": -0.03720993178300151
+            "sequential": -0.03720993178300151,
+            "row_scale": {
+              "clip": -0.03720993178300151
+            }
           },
           "CB2": {
             "none": -0.8986011571388345,
             "local": -0.24863685241404193,
-            "sequential": -0.04308593201569499
+            "sequential": -0.04308593201569499,
+            "row_scale": {
+              "clip": -0.04308593201569499
+            }
           },
           "TERN": {
             "none": -0.9300118913955272,
             "local": -0.11722359977361999,
-            "sequential": -0.04293458915956055
+            "sequential": -0.04293458915956055,
+            "row_scale": {
+              "clip": -0.04293458915956055
+            }
+          },
+          "AF4": {
+            "none": -0.28412811220539513,
+            "local": -0.011806128652288108,
+            "sequential": -0.008565355398119869,
+            "row_scale": {
+              "clip": -0.008565355398119869
+            }
+          },
+          "AF3": {
+            "none": -0.5680979012124875,
+            "local": -0.0720917622915552,
+            "sequential": -0.03043958946187683,
+            "row_scale": {
+              "clip": -0.03043958946187683
+            }
           }
+        },
+        "row_scale_per_format": {
+          "INT4": "noclip",
+          "INT3": "noclip",
+          "INT2": "clip",
+          "CB4": "clip",
+          "CB3": "clip",
+          "CB2": "clip",
+          "TERN": "clip",
+          "AF4": "clip",
+          "AF3": "clip"
         },
         "held_out_images": 4,
         "metric": "minus output NMSE",
         "scores": {
-          "none": -0.3210258687839147,
-          "local": -0.08451241487873631,
-          "sequential": -0.02171537579776889
+          "none": -0.1976908755235549,
+          "local": -0.06251753203632389,
+          "sequential": -0.021045773575282294,
+          "row_scale": {
+            "clip": -0.02171537579776889,
+            "noclip": -0.021045773575282294
+          }
         }
       },
       "GPTQ": {
@@ -897,51 +1208,108 @@
           "CB4": "sequential",
           "CB3": "sequential",
           "CB2": "sequential",
-          "TERN": "sequential"
+          "TERN": "sequential",
+          "AF4": "sequential",
+          "AF3": "sequential"
         },
         "per_format_scores": {
           "INT4": {
             "none": -0.27983978550444166,
             "local": -0.015586235256627626,
-            "sequential": -0.01004479475707315
+            "sequential": -0.01004479475707315,
+            "row_scale": {
+              "clip": -0.01004479475707315,
+              "noclip": -0.012665973305634435
+            }
           },
           "INT3": {
             "none": -0.5709180322351857,
             "local": -0.06337530817004086,
-            "sequential": -0.01959235593292874
+            "sequential": -0.01959235593292874,
+            "row_scale": {
+              "clip": -0.01959235593292874,
+              "noclip": -0.02371119726447304
+            }
           },
           "INT2": {
             "none": -0.8877249548410356,
             "local": -0.14846207883726217,
-            "sequential": -0.03991416132713786
+            "sequential": -0.03991416132713786,
+            "row_scale": {
+              "clip": -0.03991416132713786,
+              "noclip": -0.04044842331301235
+            }
           },
           "CB4": {
             "none": -0.09245693541411637,
             "local": -0.011173983118607574,
-            "sequential": -0.006859736193290212
+            "sequential": -0.006859736193290212,
+            "row_scale": {
+              "clip": -0.006859736193290212
+            }
           },
           "CB3": {
             "none": -0.32595695498948596,
             "local": -0.034162953340797206,
-            "sequential": -0.015154875779284746
+            "sequential": -0.015154875779284746,
+            "row_scale": {
+              "clip": -0.015154875779284746
+            }
           },
           "CB2": {
             "none": -0.9193334338362916,
             "local": -0.1475385354348248,
-            "sequential": -0.03608196274251464
+            "sequential": -0.03608196274251464,
+            "row_scale": {
+              "clip": -0.03608196274251464
+            }
           },
           "TERN": {
             "none": -4.142680749691902,
             "local": -0.1977876420286348,
-            "sequential": -0.03950143383386631
+            "sequential": -0.03950143383386631,
+            "row_scale": {
+              "clip": -0.03950143383386631
+            }
+          },
+          "AF4": {
+            "none": -0.06289914099772984,
+            "local": -0.0045865116333522965,
+            "sequential": -0.0031523928426938942,
+            "row_scale": {
+              "clip": -0.0031523928426938942
+            }
+          },
+          "AF3": {
+            "none": -0.4773391621218321,
+            "local": -0.030189934193880292,
+            "sequential": -0.013898533749501531,
+            "row_scale": {
+              "clip": -0.013898533749501531
+            }
           }
+        },
+        "row_scale_per_format": {
+          "INT4": "clip",
+          "INT3": "clip",
+          "INT2": "clip",
+          "CB4": "clip",
+          "CB3": "clip",
+          "CB2": "clip",
+          "TERN": "clip",
+          "AF4": "clip",
+          "AF3": "clip"
         },
         "held_out_images": 4,
         "metric": "minus output NMSE",
         "scores": {
           "none": -0.27983978550444166,
           "local": -0.015586235256627626,
-          "sequential": -0.01004479475707315
+          "sequential": -0.01004479475707315,
+          "row_scale": {
+            "clip": -0.01004479475707315,
+            "noclip": -0.012665973305634435
+          }
         }
       }
     },
@@ -957,6 +1325,8 @@
       "CB3": 138992,
       "CB2": 138992,
       "TERN": 138992,
+      "AF4": 138992,
+      "AF3": 138992,
       "AUTO (weights <= 40 % of INT8)": 138992,
       "AUTO (weights <= 30 % of INT8)": 138992,
       "INT4 + GPTQ": 138992,
@@ -966,6 +1336,8 @@
       "CB3 + GPTQ": 138992,
       "CB2 + GPTQ": 138992,
       "TERN + GPTQ": 138992,
+      "AF4 + GPTQ": 138992,
+      "AF3 + GPTQ": 138992,
       "AUTO (weights <= 40 % of INT8) + GPTQ": 138992,
       "AUTO (weights <= 30 % of INT8) + GPTQ": 138992
     },
@@ -1102,6 +1474,24 @@
   },
   "rtl_latency": [
     {
+      "weights": "AF3-GPTQ",
+      "runs": 300,
+      "min": 25096,
+      "max": 25381,
+      "ideal": 24961,
+      "bound": 28889,
+      "all_within_bound": true
+    },
+    {
+      "weights": "AF4-GPTQ",
+      "runs": 300,
+      "min": 24128,
+      "max": 24408,
+      "ideal": 23984,
+      "bound": 27662,
+      "all_within_bound": true
+    },
+    {
       "weights": "CB4-GPTQ",
       "runs": 300,
       "min": 24128,
@@ -1181,21 +1571,39 @@
       "INT4 rounding none": 0.546,
       "INT4 rounding local": 0.6,
       "INT4 rounding sequential": 0.002,
+      "INT4 rounding noclip none": 0.57,
+      "INT4 rounding noclip local": 0.698,
+      "INT4 rounding noclip sequential": 0.0,
       "INT4 GPTQ none": 0.73,
       "INT4 GPTQ local": 0.758,
       "INT4 GPTQ sequential": 0.774,
+      "INT4 GPTQ noclip none": 0.74,
+      "INT4 GPTQ noclip local": 0.778,
+      "INT4 GPTQ noclip sequential": 0.754,
       "INT3 rounding none": 0.01,
       "INT3 rounding local": 0.132,
       "INT3 rounding sequential": 0.0,
+      "INT3 rounding noclip none": 0.004,
+      "INT3 rounding noclip local": 0.132,
+      "INT3 rounding noclip sequential": 0.0,
       "INT3 GPTQ none": 0.574,
       "INT3 GPTQ local": 0.752,
       "INT3 GPTQ sequential": 0.218,
+      "INT3 GPTQ noclip none": 0.65,
+      "INT3 GPTQ noclip local": 0.748,
+      "INT3 GPTQ noclip sequential": 0.0,
       "INT2 rounding none": 0.0,
       "INT2 rounding local": 0.0,
       "INT2 rounding sequential": 0.01,
+      "INT2 rounding noclip none": 0.0,
+      "INT2 rounding noclip local": 0.0,
+      "INT2 rounding noclip sequential": 0.02,
       "INT2 GPTQ none": 0.0,
       "INT2 GPTQ local": 0.594,
       "INT2 GPTQ sequential": 0.0,
+      "INT2 GPTQ noclip none": 0.0,
+      "INT2 GPTQ noclip local": 0.066,
+      "INT2 GPTQ noclip sequential": 0.0,
       "CB4 rounding none": 0.64,
       "CB4 rounding local": 0.694,
       "CB4 rounding sequential": 0.07,
@@ -1214,6 +1622,24 @@
       "CB2 GPTQ none": 0.002,
       "CB2 GPTQ local": 0.628,
       "CB2 GPTQ sequential": 0.0,
+      "AF4 rounding none": 0.702,
+      "AF4 rounding local": 0.752,
+      "AF4 rounding sequential": 0.758,
+      "AF4 GPTQ none": 0.764,
+      "AF4 GPTQ local": 0.772,
+      "AF4 GPTQ sequential": 0.772,
+      "AF3 rounding none": 0.356,
+      "AF3 rounding local": 0.596,
+      "AF3 rounding sequential": 0.682,
+      "AF3 GPTQ none": 0.698,
+      "AF3 GPTQ local": 0.76,
+      "AF3 GPTQ sequential": 0.734,
+      "AF4 G1 rounding none": 0.626,
+      "AF4 G1 rounding local": 0.748,
+      "AF4 G1 rounding sequential": 0.71,
+      "AF4 G1 GPTQ none": 0.762,
+      "AF4 G1 GPTQ local": 0.772,
+      "AF4 G1 GPTQ sequential": 0.778,
       "INT8": 0.766
     },
     "bias_correction_chosen": {
@@ -1223,25 +1649,59 @@
         "INT2": "sequential",
         "CB4": "local",
         "CB3": "local",
-        "CB2": "none"
+        "CB2": "none",
+        "AF4": "sequential",
+        "AF3": "sequential",
+        "AF4 G1": "local"
       },
       "GPTQ": {
-        "INT4": "sequential",
+        "INT4": "local",
         "INT3": "local",
         "INT2": "local",
         "CB4": "none",
         "CB3": "local",
-        "CB2": "local"
+        "CB2": "local",
+        "AF4": "local",
+        "AF3": "local",
+        "AF4 G1": "sequential"
       }
     },
     "bias_correction_auto": {
       "rounding": "local",
-      "GPTQ": "sequential"
+      "GPTQ": "local"
     },
     "hessian_images": 500,
-    "hessian_seconds": 123.81948113441467,
-    "jobs": 64,
-    "seconds": 6008.149666547775,
+    "row_scale_chosen": {
+      "rounding": {
+        "INT4": "noclip",
+        "INT3": "clip",
+        "INT2": "noclip",
+        "CB4": "clip",
+        "CB3": "clip",
+        "CB2": "clip",
+        "AF4": "clip",
+        "AF3": "clip",
+        "AF4 G1": "clip"
+      },
+      "GPTQ": {
+        "INT4": "noclip",
+        "INT3": "clip",
+        "INT2": "clip",
+        "CB4": "clip",
+        "CB3": "clip",
+        "CB2": "clip",
+        "AF4": "clip",
+        "AF3": "clip",
+        "AF4 G1": "clip"
+      }
+    },
+    "imagewoof_images": 3929,
+    "fp32_accuracy_imagewoof": 0.7604988546703996,
+    "ort_int8_accuracy_imagewoof": 0.7666072792059048,
+    "hessian_seconds": 88.84145879745483,
+    "jobs": 32,
+    "seconds": 1860.2708308696747,
+    "resumed_from_checkpoint": true,
     "fp32_accuracy": 0.7798726114649681,
     "ort_int8_accuracy": 0.7885350318471338,
     "pulsar_equals_ort_int8": 0.9819108280254777,
@@ -1251,7 +1711,9 @@
         "method": "none",
         "bias_correction": "none",
         "uniform": "INT8",
+        "row_scale": null,
         "accuracy": 0.7880254777070064,
+        "accuracy_imagewoof": 0.7688979384067193,
         "agree_int8": 1.0,
         "nmse": null,
         "weight_bytes": 11723776,
@@ -1263,8 +1725,10 @@
         "method": "rounding",
         "bias_correction": "local",
         "uniform": "INT4",
-        "accuracy": 0.6333757961783439,
-        "agree_int8": 0.704203821656051,
+        "row_scale": "noclip",
+        "accuracy": 0.7143949044585988,
+        "accuracy_imagewoof": 0.5897174853652328,
+        "agree_int8": 0.7587261146496815,
         "nmse": null,
         "weight_bytes": 5861888,
         "cycles": 9902481,
@@ -1273,10 +1737,12 @@
       {
         "format": "INT4 + GPTQ",
         "method": "gptq",
-        "bias_correction": "sequential",
+        "bias_correction": "local",
         "uniform": "INT4",
-        "accuracy": 0.8050955414012739,
-        "agree_int8": 0.8909554140127388,
+        "row_scale": "noclip",
+        "accuracy": 0.8012738853503185,
+        "accuracy_imagewoof": 0.7246118605243065,
+        "agree_int8": 0.9110828025477707,
         "nmse": null,
         "weight_bytes": 5861888,
         "cycles": 9902481,
@@ -1287,7 +1753,9 @@
         "method": "rounding",
         "bias_correction": "local",
         "uniform": "INT3",
+        "row_scale": "clip",
         "accuracy": 0.1594904458598726,
+        "accuracy_imagewoof": 0.13693051667090864,
         "agree_int8": 0.16789808917197452,
         "nmse": null,
         "weight_bytes": 4396416,
@@ -1299,7 +1767,9 @@
         "method": "gptq",
         "bias_correction": "local",
         "uniform": "INT3",
+        "row_scale": "clip",
         "accuracy": 0.7821656050955414,
+        "accuracy_imagewoof": 0.6556375668108934,
         "agree_int8": 0.8461146496815286,
         "nmse": null,
         "weight_bytes": 4396416,
@@ -1311,8 +1781,10 @@
         "method": "rounding",
         "bias_correction": "sequential",
         "uniform": "INT2",
-        "accuracy": 0.004331210191082803,
-        "agree_int8": 0.004076433121019108,
+        "row_scale": "noclip",
+        "accuracy": 0.008917197452229299,
+        "accuracy_imagewoof": 0.0,
+        "agree_int8": 0.008662420382165605,
         "nmse": null,
         "weight_bytes": 2930944,
         "cycles": 9827260,
@@ -1323,7 +1795,9 @@
         "method": "gptq",
         "bias_correction": "local",
         "uniform": "INT2",
+        "row_scale": "clip",
         "accuracy": 0.6025477707006369,
+        "accuracy_imagewoof": 0.06719266989055739,
         "agree_int8": 0.5630573248407643,
         "nmse": null,
         "weight_bytes": 2930944,
@@ -1335,7 +1809,9 @@
         "method": "rounding",
         "bias_correction": "local",
         "uniform": "CB4",
+        "row_scale": "clip",
         "accuracy": 0.7187261146496815,
+        "accuracy_imagewoof": 0.6551285314329346,
         "agree_int8": 0.8140127388535032,
         "nmse": null,
         "weight_bytes": 5885120,
@@ -1347,7 +1823,9 @@
         "method": "gptq",
         "bias_correction": "none",
         "uniform": "CB4",
+        "row_scale": "clip",
         "accuracy": 0.8005095541401274,
+        "accuracy_imagewoof": 0.6889793840671927,
         "agree_int8": 0.9146496815286624,
         "nmse": null,
         "weight_bytes": 5885120,
@@ -1359,7 +1837,9 @@
         "method": "rounding",
         "bias_correction": "local",
         "uniform": "CB3",
+        "row_scale": "clip",
         "accuracy": 0.544968152866242,
+        "accuracy_imagewoof": 0.3945024179180453,
         "agree_int8": 0.6002547770700637,
         "nmse": null,
         "weight_bytes": 4419648,
@@ -1371,7 +1851,9 @@
         "method": "gptq",
         "bias_correction": "local",
         "uniform": "CB3",
+        "row_scale": "clip",
         "accuracy": 0.7900636942675159,
+        "accuracy_imagewoof": 0.7261389666581828,
         "agree_int8": 0.8988535031847134,
         "nmse": null,
         "weight_bytes": 4419648,
@@ -1383,7 +1865,9 @@
         "method": "rounding",
         "bias_correction": "none",
         "uniform": "CB2",
+        "row_scale": "clip",
         "accuracy": 0.0,
+        "accuracy_imagewoof": 0.0,
         "agree_int8": 0.0,
         "nmse": null,
         "weight_bytes": 2954176,
@@ -1395,7 +1879,9 @@
         "method": "gptq",
         "bias_correction": "local",
         "uniform": "CB2",
+        "row_scale": "clip",
         "accuracy": 0.6445859872611465,
+        "accuracy_imagewoof": 0.304148638330364,
         "agree_int8": 0.649171974522293,
         "nmse": null,
         "weight_bytes": 2954176,
@@ -1403,11 +1889,97 @@
         "layers": null
       },
       {
+        "format": "AF4",
+        "method": "rounding",
+        "bias_correction": "sequential",
+        "uniform": "AF4",
+        "row_scale": "clip",
+        "accuracy": 0.7696815286624203,
+        "accuracy_imagewoof": 0.7411555103079664,
+        "agree_int8": 0.8914649681528662,
+        "nmse": null,
+        "weight_bytes": 5961664,
+        "cycles": 9945708,
+        "layers": null
+      },
+      {
+        "format": "AF4 + GPTQ",
+        "method": "gptq",
+        "bias_correction": "local",
+        "uniform": "AF4",
+        "row_scale": "clip",
+        "accuracy": 0.7887898089171974,
+        "accuracy_imagewoof": 0.7592262662255027,
+        "agree_int8": 0.953375796178344,
+        "nmse": null,
+        "weight_bytes": 5961664,
+        "cycles": 9945708,
+        "layers": null
+      },
+      {
+        "format": "AF3",
+        "method": "rounding",
+        "bias_correction": "sequential",
+        "uniform": "AF3",
+        "row_scale": "clip",
+        "accuracy": 0.7014012738853503,
+        "accuracy_imagewoof": 0.6273861033341818,
+        "agree_int8": 0.7638216560509554,
+        "nmse": null,
+        "weight_bytes": 4496192,
+        "cycles": 9861878,
+        "layers": null
+      },
+      {
+        "format": "AF3 + GPTQ",
+        "method": "gptq",
+        "bias_correction": "local",
+        "uniform": "AF3",
+        "row_scale": "clip",
+        "accuracy": 0.7829299363057325,
+        "accuracy_imagewoof": 0.7396284041740901,
+        "agree_int8": 0.9075159235668789,
+        "nmse": null,
+        "weight_bytes": 4496192,
+        "cycles": 9861878,
+        "layers": null
+      },
+      {
+        "format": "AF4 G1",
+        "method": "rounding",
+        "bias_correction": "local",
+        "uniform": "AF4 G1",
+        "row_scale": "clip",
+        "accuracy": 0.7666242038216561,
+        "accuracy_imagewoof": 0.7548994655128531,
+        "agree_int8": 0.8985987261146496,
+        "nmse": null,
+        "weight_bytes": 6594816,
+        "cycles": 9989556,
+        "layers": null
+      },
+      {
+        "format": "AF4 G1 + GPTQ",
+        "method": "gptq",
+        "bias_correction": "sequential",
+        "uniform": "AF4 G1",
+        "row_scale": "clip",
+        "accuracy": 0.7946496815286624,
+        "accuracy_imagewoof": 0.7617714431152965,
+        "agree_int8": 0.9551592356687898,
+        "nmse": null,
+        "weight_bytes": 6594816,
+        "cycles": 9989556,
+        "layers": null
+      },
+      {
         "format": "AUTO (accuracy loss <= 1.0 pp)",
         "method": "rounding",
         "bias_correction": "local",
         "uniform": null,
+        "row_scale": null,
         "accuracy": 0.7844585987261147,
+        "accuracy_imagewoof": 0.7543904301348944,
         "agree_int8": 0.9579617834394905,
         "nmse": null,
         "weight_bytes": 8190976,
@@ -1448,7 +2020,9 @@
         "method": "rounding",
         "bias_correction": "local",
         "uniform": null,
+        "row_scale": null,
         "accuracy": 0.7778343949044586,
+        "accuracy_imagewoof": 0.7403919572410282,
         "agree_int8": 0.9434394904458598,
         "nmse": null,
         "weight_bytes": 7015424,
@@ -1489,7 +2063,9 @@
         "method": "rounding",
         "bias_correction": "local",
         "uniform": null,
+        "row_scale": null,
         "accuracy": 0.7138853503184713,
+        "accuracy_imagewoof": 0.645456859251718,
         "agree_int8": 0.812484076433121,
         "nmse": null,
         "weight_bytes": 4647872,
@@ -1528,35 +2104,37 @@
       {
         "format": "AUTO (accuracy loss <= 1.0 pp) + GPTQ",
         "method": "gptq",
-        "bias_correction": "sequential",
+        "bias_correction": "local",
         "uniform": null,
-        "accuracy": 0.7821656050955414,
-        "agree_int8": 0.7768152866242038,
+        "row_scale": null,
+        "accuracy": 0.7676433121019108,
+        "accuracy_imagewoof": 0.38941206413845764,
+        "agree_int8": 0.7676433121019108,
         "nmse": null,
-        "weight_bytes": 3366848,
-        "cycles": 9931215,
+        "weight_bytes": 3001920,
+        "cycles": 9869076,
         "layers": {
-          "/conv1/Conv": "INT8",
-          "/layer1/layer1.0/conv1/Conv": "INT8",
-          "/layer1/layer1.0/conv2/Conv": "INT8",
-          "/layer1/layer1.1/conv1/Conv": "INT8",
-          "/layer1/layer1.1/conv2/Conv": "INT8",
+          "/conv1/Conv": "CB3",
+          "/layer1/layer1.0/conv1/Conv": "CB3",
+          "/layer1/layer1.0/conv2/Conv": "CB3",
+          "/layer1/layer1.1/conv1/Conv": "CB3",
+          "/layer1/layer1.1/conv2/Conv": "CB3",
           "/layer2/layer2.0/downsample/downsample.0/Conv": "INT8",
-          "/layer2/layer2.0/conv1/Conv": "CB3",
+          "/layer2/layer2.0/conv1/Conv": "CB2",
           "/layer2/layer2.0/conv2/Conv": "CB3",
-          "/layer2/layer2.1/conv1/Conv": "CB3",
-          "/layer2/layer2.1/conv2/Conv": "CB3",
-          "/layer3/layer3.0/downsample/downsample.0/Conv": "CB3",
-          "/layer3/layer3.0/conv1/Conv": "CB3",
-          "/layer3/layer3.0/conv2/Conv": "CB3",
+          "/layer2/layer2.1/conv1/Conv": "CB2",
+          "/layer2/layer2.1/conv2/Conv": "CB2",
+          "/layer3/layer3.0/downsample/downsample.0/Conv": "INT2",
+          "/layer3/layer3.0/conv1/Conv": "CB2",
+          "/layer3/layer3.0/conv2/Conv": "CB2",
           "/layer3/layer3.1/conv1/Conv": "CB2",
           "/layer3/layer3.1/conv2/Conv": "CB2",
-          "/layer4/layer4.0/downsample/downsample.0/Conv": "CB3",
+          "/layer4/layer4.0/downsample/downsample.0/Conv": "CB2",
           "/layer4/layer4.0/conv1/Conv": "CB2",
           "/layer4/layer4.0/conv2/Conv": "CB2",
           "/layer4/layer4.1/conv1/Conv": "CB2",
           "/layer4/layer4.1/conv2/Conv": "CB2",
-          "/fc/Gemm": "CB3"
+          "/fc/Gemm": "CB2"
         },
         "budget": {
           "max_bytes": null,
@@ -1569,10 +2147,12 @@
       {
         "format": "AUTO (weights <= 60 % of INT8) + GPTQ",
         "method": "gptq",
-        "bias_correction": "sequential",
+        "bias_correction": "local",
         "uniform": null,
-        "accuracy": 0.8,
-        "agree_int8": 0.9638216560509554,
+        "row_scale": null,
+        "accuracy": 0.8022929936305733,
+        "accuracy_imagewoof": 0.7518452532451005,
+        "agree_int8": 0.9640764331210191,
         "nmse": null,
         "weight_bytes": 7014400,
         "cycles": 10043736,
@@ -1610,10 +2190,12 @@
       {
         "format": "AUTO (weights <= 40 % of INT8) + GPTQ",
         "method": "gptq",
-        "bias_correction": "sequential",
+        "bias_correction": "local",
         "uniform": null,
-        "accuracy": 0.8119745222929936,
-        "agree_int8": 0.8914649681528662,
+        "row_scale": null,
+        "accuracy": 0.8076433121019109,
+        "accuracy_imagewoof": 0.6897429371341308,
+        "agree_int8": 0.9082802547770701,
         "nmse": null,
         "weight_bytes": 4452800,
         "cycles": 9957493,
@@ -1645,7 +2227,7 @@
           "max_drop": null,
           "meets_bytes": true,
           "meets_drop": true,
-          "calibration_loss": 0.010000000000000009
+          "calibration_loss": 0.0
         }
       }
     ],
@@ -1653,9 +2235,9 @@
       "AUTO (accuracy loss <= 1.0 pp)": "| layer | format | bits | weight bytes | INT8 bytes | output NMSE alone |\n|---|---|---:|---:|---:|---:|\n| /conv1/Conv | INT8 | 8 | 50,176 | 50,176 | 0.00e+00 |\n| /layer1/layer1.0/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.0/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer2/layer2.0/downsample/downsample.0/Conv | INT8 | 8 | 8,192 | 8,192 | 0.00e+00 |\n| /layer2/layer2.0/conv1/Conv | INT8 | 8 | 73,728 | 73,728 | 0.00e+00 |\n| /layer2/layer2.0/conv2/Conv | INT8 | 8 | 147,456 | 147,456 | 0.00e+00 |\n| /layer2/layer2.1/conv1/Conv | INT8 | 8 | 147,456 | 147,456 | 0.00e+00 |\n| /layer2/layer2.1/conv2/Conv | INT8 | 8 | 147,456 | 147,456 | 0.00e+00 |\n| /layer3/layer3.0/downsample/downsample.0/Conv | INT8 | 8 | 32,768 | 32,768 | 0.00e+00 |\n| /layer3/layer3.0/conv1/Conv | INT8 | 8 | 294,912 | 294,912 | 0.00e+00 |\n| /layer3/layer3.0/conv2/Conv | INT8 | 8 | 589,824 | 589,824 | 0.00e+00 |\n| /layer3/layer3.1/conv1/Conv | INT8 | 8 | 589,824 | 589,824 | 0.00e+00 |\n| /layer3/layer3.1/conv2/Conv | INT8 | 8 | 589,824 | 589,824 | 0.00e+00 |\n| /layer4/layer4.0/downsample/downsample.0/Conv | INT8 | 8 | 131,072 | 131,072 | 0.00e+00 |\n| /layer4/layer4.0/conv1/Conv | INT8 | 8 | 1,179,648 | 1,179,648 | 0.00e+00 |\n| /layer4/layer4.0/conv2/Conv | CB4 | 4 | 1,181,696 | 2,359,296 | 4.63e-03 |\n| /layer4/layer4.1/conv1/Conv | CB4 | 4 | 1,181,696 | 2,359,296 | 6.39e-03 |\n| /layer4/layer4.1/conv2/Conv | CB4 | 4 | 1,181,696 | 2,359,296 | 2.40e-03 |\n| /fc/Gemm | INT8 | 8 | 516,096 | 516,096 | 0.00e+00 |\n\nWeights: 8,190,976 bytes (69.9 % of INT8, 11,723,776). On the calibration set (measured): top-1 equal to INT8 on 95.00 % of samples, output NMSE 1.41e-02, accuracy 73.00 % (INT8 73.00 %). Budget: bytes no limit, loss met.",
       "AUTO (weights <= 60 % of INT8)": "| layer | format | bits | weight bytes | INT8 bytes | output NMSE alone |\n|---|---|---:|---:|---:|---:|\n| /conv1/Conv | INT8 | 8 | 50,176 | 50,176 | 0.00e+00 |\n| /layer1/layer1.0/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.0/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer2/layer2.0/downsample/downsample.0/Conv | INT8 | 8 | 8,192 | 8,192 | 0.00e+00 |\n| /layer2/layer2.0/conv1/Conv | INT8 | 8 | 73,728 | 73,728 | 0.00e+00 |\n| /layer2/layer2.0/conv2/Conv | INT8 | 8 | 147,456 | 147,456 | 0.00e+00 |\n| /layer2/layer2.1/conv1/Conv | INT8 | 8 | 147,456 | 147,456 | 0.00e+00 |\n| /layer2/layer2.1/conv2/Conv | INT8 | 8 | 147,456 | 147,456 | 0.00e+00 |\n| /layer3/layer3.0/downsample/downsample.0/Conv | INT8 | 8 | 32,768 | 32,768 | 0.00e+00 |\n| /layer3/layer3.0/conv1/Conv | INT8 | 8 | 294,912 | 294,912 | 0.00e+00 |\n| /layer3/layer3.0/conv2/Conv | INT8 | 8 | 589,824 | 589,824 | 0.00e+00 |\n| /layer3/layer3.1/conv1/Conv | CB4 | 4 | 295,936 | 589,824 | 4.11e-03 |\n| /layer3/layer3.1/conv2/Conv | CB4 | 4 | 295,936 | 589,824 | 3.34e-03 |\n| /layer4/layer4.0/downsample/downsample.0/Conv | INT8 | 8 | 131,072 | 131,072 | 0.00e+00 |\n| /layer4/layer4.0/conv1/Conv | CB4 | 4 | 591,872 | 1,179,648 | 3.76e-03 |\n| /layer4/layer4.0/conv2/Conv | CB4 | 4 | 1,181,696 | 2,359,296 | 4.63e-03 |\n| /layer4/layer4.1/conv1/Conv | CB4 | 4 | 1,181,696 | 2,359,296 | 6.39e-03 |\n| /layer4/layer4.1/conv2/Conv | CB4 | 4 | 1,181,696 | 2,359,296 | 2.40e-03 |\n| /fc/Gemm | INT8 | 8 | 516,096 | 516,096 | 0.00e+00 |\n\nWeights: 7,015,424 bytes (59.8 % of INT8, 11,723,776). On the calibration set (measured): top-1 equal to INT8 on 93.00 % of samples, output NMSE 2.15e-02, accuracy 69.00 % (INT8 73.00 %). Budget: bytes met, loss no limit.",
       "AUTO (weights <= 40 % of INT8)": "| layer | format | bits | weight bytes | INT8 bytes | output NMSE alone |\n|---|---|---:|---:|---:|---:|\n| /conv1/Conv | INT8 | 8 | 50,176 | 50,176 | 0.00e+00 |\n| /layer1/layer1.0/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.0/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer2/layer2.0/downsample/downsample.0/Conv | INT8 | 8 | 8,192 | 8,192 | 0.00e+00 |\n| /layer2/layer2.0/conv1/Conv | CB4 | 4 | 37,376 | 73,728 | 4.69e-03 |\n| /layer2/layer2.0/conv2/Conv | CB4 | 4 | 74,240 | 147,456 | 4.75e-03 |\n| /layer2/layer2.1/conv1/Conv | CB4 | 4 | 74,240 | 147,456 | 5.29e-03 |\n| /layer2/layer2.1/conv2/Conv | CB4 | 4 | 74,240 | 147,456 | 3.57e-03 |\n| /layer3/layer3.0/downsample/downsample.0/Conv | CB3 | 3 | 13,312 | 32,768 | 2.39e-03 |\n| /layer3/layer3.0/conv1/Conv | CB4 | 4 | 148,480 | 294,912 | 4.64e-03 |\n| /layer3/layer3.0/conv2/Conv | CB3 | 3 | 222,208 | 589,824 | 1.38e-02 |\n| /layer3/layer3.1/conv1/Conv | CB3 | 3 | 222,208 | 589,824 | 1.17e-02 |\n| /layer3/layer3.1/conv2/Conv | CB3 | 3 | 222,208 | 589,824 | 6.92e-03 |\n| /layer4/layer4.0/downsample/downsample.0/Conv | CB3 | 3 | 51,200 | 131,072 | 4.93e-03 |\n| /layer4/layer4.0/conv1/Conv | CB3 | 3 | 444,416 | 1,179,648 | 1.32e-02 |\n| /layer4/layer4.0/conv2/Conv | CB3 | 3 | 886,784 | 2,359,296 | 1.42e-02 |\n| /layer4/layer4.1/conv1/Conv | CB3 | 3 | 886,784 | 2,359,296 | 2.32e-02 |\n| /layer4/layer4.1/conv2/Conv | CB3 | 3 | 886,784 | 2,359,296 | 9.49e-03 |\n| /fc/Gemm | CB3 | 3 | 197,568 | 516,096 | 1.70e-02 |\n\nWeights: 4,647,872 bytes (39.6 % of INT8, 11,723,776). On the calibration set (measured): top-1 equal to INT8 on 81.00 % of samples, output NMSE 1.50e-01, accuracy 63.00 % (INT8 73.00 %). Budget: bytes met, loss no limit.",
-      "AUTO (accuracy loss <= 1.0 pp) + GPTQ": "| layer | format | bits | weight bytes | INT8 bytes | output NMSE alone |\n|---|---|---:|---:|---:|---:|\n| /conv1/Conv | INT8 | 8 | 50,176 | 50,176 | 0.00e+00 |\n| /layer1/layer1.0/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.0/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer2/layer2.0/downsample/downsample.0/Conv | INT8 | 8 | 8,192 | 8,192 | 0.00e+00 |\n| /layer2/layer2.0/conv1/Conv | CB3 | 3 | 28,160 | 73,728 | 3.42e-03 |\n| /layer2/layer2.0/conv2/Conv | CB3 | 3 | 55,808 | 147,456 | 4.54e-03 |\n| /layer2/layer2.1/conv1/Conv | CB3 | 3 | 55,808 | 147,456 | 3.78e-03 |\n| /layer2/layer2.1/conv2/Conv | CB3 | 3 | 55,808 | 147,456 | 3.52e-03 |\n| /layer3/layer3.0/downsample/downsample.0/Conv | CB3 | 3 | 13,312 | 32,768 | 2.10e-03 |\n| /layer3/layer3.0/conv1/Conv | CB3 | 3 | 111,616 | 294,912 | 4.01e-03 |\n| /layer3/layer3.0/conv2/Conv | CB3 | 3 | 222,208 | 589,824 | 4.18e-03 |\n| /layer3/layer3.1/conv1/Conv | CB2 | 2 | 148,480 | 589,824 | 1.06e-02 |\n| /layer3/layer3.1/conv2/Conv | CB2 | 2 | 148,480 | 589,824 | 1.20e-02 |\n| /layer4/layer4.0/downsample/downsample.0/Conv | CB3 | 3 | 51,200 | 131,072 | 3.20e-03 |\n| /layer4/layer4.0/conv1/Conv | CB2 | 2 | 296,960 | 1,179,648 | 1.86e-02 |\n| /layer4/layer4.0/conv2/Conv | CB2 | 2 | 591,872 | 2,359,296 | 1.79e-02 |\n| /layer4/layer4.1/conv1/Conv | CB2 | 2 | 591,872 | 2,359,296 | 2.27e-02 |\n| /layer4/layer4.1/conv2/Conv | CB2 | 2 | 591,872 | 2,359,296 | 1.62e-02 |\n| /fc/Gemm | CB3 | 3 | 197,568 | 516,096 | 8.11e-03 |\n\nWeights: 3,366,848 bytes (28.7 % of INT8, 11,723,776). On the calibration set (measured): top-1 equal to INT8 on 81.00 % of samples, output NMSE 4.78e-01, accuracy 72.00 % (INT8 73.00 %). Budget: bytes no limit, loss met.",
-      "AUTO (weights <= 60 % of INT8) + GPTQ": "| layer | format | bits | weight bytes | INT8 bytes | output NMSE alone |\n|---|---|---:|---:|---:|---:|\n| /conv1/Conv | INT8 | 8 | 50,176 | 50,176 | 0.00e+00 |\n| /layer1/layer1.0/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.0/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer2/layer2.0/downsample/downsample.0/Conv | INT8 | 8 | 8,192 | 8,192 | 0.00e+00 |\n| /layer2/layer2.0/conv1/Conv | INT8 | 8 | 73,728 | 73,728 | 0.00e+00 |\n| /layer2/layer2.0/conv2/Conv | INT8 | 8 | 147,456 | 147,456 | 0.00e+00 |\n| /layer2/layer2.1/conv1/Conv | INT8 | 8 | 147,456 | 147,456 | 0.00e+00 |\n| /layer2/layer2.1/conv2/Conv | INT8 | 8 | 147,456 | 147,456 | 0.00e+00 |\n| /layer3/layer3.0/downsample/downsample.0/Conv | INT8 | 8 | 32,768 | 32,768 | 0.00e+00 |\n| /layer3/layer3.0/conv1/Conv | INT8 | 8 | 294,912 | 294,912 | 0.00e+00 |\n| /layer3/layer3.0/conv2/Conv | INT8 | 8 | 589,824 | 589,824 | 0.00e+00 |\n| /layer3/layer3.1/conv1/Conv | CB4 | 4 | 295,936 | 589,824 | 1.93e-03 |\n| /layer3/layer3.1/conv2/Conv | INT8 | 8 | 589,824 | 589,824 | 0.00e+00 |\n| /layer4/layer4.0/downsample/downsample.0/Conv | INT8 | 8 | 131,072 | 131,072 | 0.00e+00 |\n| /layer4/layer4.0/conv1/Conv | CB4 | 4 | 591,872 | 1,179,648 | 1.77e-03 |\n| /layer4/layer4.0/conv2/Conv | CB4 | 4 | 1,181,696 | 2,359,296 | 2.23e-03 |\n| /layer4/layer4.1/conv1/Conv | CB4 | 4 | 1,181,696 | 2,359,296 | 1.95e-03 |\n| /layer4/layer4.1/conv2/Conv | CB3 | 3 | 886,784 | 2,359,296 | 2.61e-03 |\n| /fc/Gemm | INT8 | 8 | 516,096 | 516,096 | 0.00e+00 |\n\nWeights: 7,014,400 bytes (59.8 % of INT8, 11,723,776). On the calibration set (measured): top-1 equal to INT8 on 97.00 % of samples, output NMSE 6.74e-03, accuracy 73.00 % (INT8 73.00 %). Budget: bytes met, loss no limit.",
-      "AUTO (weights <= 40 % of INT8) + GPTQ": "| layer | format | bits | weight bytes | INT8 bytes | output NMSE alone |\n|---|---|---:|---:|---:|---:|\n| /conv1/Conv | INT8 | 8 | 50,176 | 50,176 | 0.00e+00 |\n| /layer1/layer1.0/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.0/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer2/layer2.0/downsample/downsample.0/Conv | INT8 | 8 | 8,192 | 8,192 | 0.00e+00 |\n| /layer2/layer2.0/conv1/Conv | INT8 | 8 | 73,728 | 73,728 | 0.00e+00 |\n| /layer2/layer2.0/conv2/Conv | CB4 | 4 | 74,240 | 147,456 | 2.85e-03 |\n| /layer2/layer2.1/conv1/Conv | CB4 | 4 | 74,240 | 147,456 | 2.49e-03 |\n| /layer2/layer2.1/conv2/Conv | CB4 | 4 | 74,240 | 147,456 | 2.42e-03 |\n| /layer3/layer3.0/downsample/downsample.0/Conv | INT8 | 8 | 32,768 | 32,768 | 0.00e+00 |\n| /layer3/layer3.0/conv1/Conv | CB3 | 3 | 111,616 | 294,912 | 4.01e-03 |\n| /layer3/layer3.0/conv2/Conv | CB3 | 3 | 222,208 | 589,824 | 4.18e-03 |\n| /layer3/layer3.1/conv1/Conv | CB3 | 3 | 222,208 | 589,824 | 2.98e-03 |\n| /layer3/layer3.1/conv2/Conv | CB3 | 3 | 222,208 | 589,824 | 3.01e-03 |\n| /layer4/layer4.0/downsample/downsample.0/Conv | CB4 | 4 | 67,584 | 131,072 | 1.62e-03 |\n| /layer4/layer4.0/conv1/Conv | CB3 | 3 | 444,416 | 1,179,648 | 3.48e-03 |\n| /layer4/layer4.0/conv2/Conv | CB2 | 2 | 591,872 | 2,359,296 | 1.79e-02 |\n| /layer4/layer4.1/conv1/Conv | CB3 | 3 | 886,784 | 2,359,296 | 4.49e-03 |\n| /layer4/layer4.1/conv2/Conv | CB3 | 3 | 886,784 | 2,359,296 | 2.61e-03 |\n| /fc/Gemm | CB4 | 4 | 262,080 | 516,096 | 3.09e-03 |\n\nWeights: 4,452,800 bytes (38.0 % of INT8, 11,723,776). On the calibration set (measured): top-1 equal to INT8 on 90.00 % of samples, output NMSE 1.27e-01, accuracy 72.00 % (INT8 73.00 %). Budget: bytes met, loss no limit."
+      "AUTO (accuracy loss <= 1.0 pp) + GPTQ": "| layer | format | bits | weight bytes | INT8 bytes | output NMSE alone |\n|---|---|---:|---:|---:|---:|\n| /conv1/Conv | CB3 | 3 | 19,072 | 50,176 | 6.65e-03 |\n| /layer1/layer1.0/conv1/Conv | CB3 | 3 | 14,080 | 36,864 | 4.41e-03 |\n| /layer1/layer1.0/conv2/Conv | CB3 | 3 | 14,080 | 36,864 | 4.45e-03 |\n| /layer1/layer1.1/conv1/Conv | CB3 | 3 | 14,080 | 36,864 | 3.80e-03 |\n| /layer1/layer1.1/conv2/Conv | CB3 | 3 | 14,080 | 36,864 | 3.63e-03 |\n| /layer2/layer2.0/downsample/downsample.0/Conv | INT8 | 8 | 8,192 | 8,192 | 0.00e+00 |\n| /layer2/layer2.0/conv1/Conv | CB2 | 2 | 18,944 | 73,728 | 1.11e-02 |\n| /layer2/layer2.0/conv2/Conv | CB3 | 3 | 55,808 | 147,456 | 4.54e-03 |\n| /layer2/layer2.1/conv1/Conv | CB2 | 2 | 37,376 | 147,456 | 1.51e-02 |\n| /layer2/layer2.1/conv2/Conv | CB2 | 2 | 37,376 | 147,456 | 1.13e-02 |\n| /layer3/layer3.0/downsample/downsample.0/Conv | INT2 | 2 | 8,192 | 32,768 | 4.16e-03 |\n| /layer3/layer3.0/conv1/Conv | CB2 | 2 | 74,752 | 294,912 | 2.29e-02 |\n| /layer3/layer3.0/conv2/Conv | CB2 | 2 | 148,480 | 589,824 | 1.84e-02 |\n| /layer3/layer3.1/conv1/Conv | CB2 | 2 | 148,480 | 589,824 | 1.06e-02 |\n| /layer3/layer3.1/conv2/Conv | CB2 | 2 | 148,480 | 589,824 | 1.20e-02 |\n| /layer4/layer4.0/downsample/downsample.0/Conv | CB2 | 2 | 34,816 | 131,072 | 1.20e-02 |\n| /layer4/layer4.0/conv1/Conv | CB2 | 2 | 296,960 | 1,179,648 | 1.86e-02 |\n| /layer4/layer4.0/conv2/Conv | CB2 | 2 | 591,872 | 2,359,296 | 1.79e-02 |\n| /layer4/layer4.1/conv1/Conv | CB2 | 2 | 591,872 | 2,359,296 | 2.27e-02 |\n| /layer4/layer4.1/conv2/Conv | CB2 | 2 | 591,872 | 2,359,296 | 1.62e-02 |\n| /fc/Gemm | CB2 | 2 | 133,056 | 516,096 | 3.81e-02 |\n\nWeights: 3,001,920 bytes (25.6 % of INT8, 11,723,776). On the calibration set (measured): top-1 equal to INT8 on 75.00 % of samples, output NMSE 2.29e-01, accuracy 72.00 % (INT8 73.00 %). Budget: bytes no limit, loss met.",
+      "AUTO (weights <= 60 % of INT8) + GPTQ": "| layer | format | bits | weight bytes | INT8 bytes | output NMSE alone |\n|---|---|---:|---:|---:|---:|\n| /conv1/Conv | INT8 | 8 | 50,176 | 50,176 | 0.00e+00 |\n| /layer1/layer1.0/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.0/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer2/layer2.0/downsample/downsample.0/Conv | INT8 | 8 | 8,192 | 8,192 | 0.00e+00 |\n| /layer2/layer2.0/conv1/Conv | INT8 | 8 | 73,728 | 73,728 | 0.00e+00 |\n| /layer2/layer2.0/conv2/Conv | INT8 | 8 | 147,456 | 147,456 | 0.00e+00 |\n| /layer2/layer2.1/conv1/Conv | INT8 | 8 | 147,456 | 147,456 | 0.00e+00 |\n| /layer2/layer2.1/conv2/Conv | INT8 | 8 | 147,456 | 147,456 | 0.00e+00 |\n| /layer3/layer3.0/downsample/downsample.0/Conv | INT8 | 8 | 32,768 | 32,768 | 0.00e+00 |\n| /layer3/layer3.0/conv1/Conv | INT8 | 8 | 294,912 | 294,912 | 0.00e+00 |\n| /layer3/layer3.0/conv2/Conv | INT8 | 8 | 589,824 | 589,824 | 0.00e+00 |\n| /layer3/layer3.1/conv1/Conv | CB4 | 4 | 295,936 | 589,824 | 1.93e-03 |\n| /layer3/layer3.1/conv2/Conv | INT8 | 8 | 589,824 | 589,824 | 0.00e+00 |\n| /layer4/layer4.0/downsample/downsample.0/Conv | INT8 | 8 | 131,072 | 131,072 | 0.00e+00 |\n| /layer4/layer4.0/conv1/Conv | CB4 | 4 | 591,872 | 1,179,648 | 1.77e-03 |\n| /layer4/layer4.0/conv2/Conv | CB4 | 4 | 1,181,696 | 2,359,296 | 2.23e-03 |\n| /layer4/layer4.1/conv1/Conv | CB4 | 4 | 1,181,696 | 2,359,296 | 1.95e-03 |\n| /layer4/layer4.1/conv2/Conv | CB3 | 3 | 886,784 | 2,359,296 | 2.61e-03 |\n| /fc/Gemm | INT8 | 8 | 516,096 | 516,096 | 0.00e+00 |\n\nWeights: 7,014,400 bytes (59.8 % of INT8, 11,723,776). On the calibration set (measured): top-1 equal to INT8 on 97.00 % of samples, output NMSE 6.08e-03, accuracy 73.00 % (INT8 73.00 %). Budget: bytes met, loss no limit.",
+      "AUTO (weights <= 40 % of INT8) + GPTQ": "| layer | format | bits | weight bytes | INT8 bytes | output NMSE alone |\n|---|---|---:|---:|---:|---:|\n| /conv1/Conv | INT8 | 8 | 50,176 | 50,176 | 0.00e+00 |\n| /layer1/layer1.0/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.0/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv1/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer1/layer1.1/conv2/Conv | INT8 | 8 | 36,864 | 36,864 | 0.00e+00 |\n| /layer2/layer2.0/downsample/downsample.0/Conv | INT8 | 8 | 8,192 | 8,192 | 0.00e+00 |\n| /layer2/layer2.0/conv1/Conv | INT8 | 8 | 73,728 | 73,728 | 0.00e+00 |\n| /layer2/layer2.0/conv2/Conv | CB4 | 4 | 74,240 | 147,456 | 2.85e-03 |\n| /layer2/layer2.1/conv1/Conv | CB4 | 4 | 74,240 | 147,456 | 2.49e-03 |\n| /layer2/layer2.1/conv2/Conv | CB4 | 4 | 74,240 | 147,456 | 2.42e-03 |\n| /layer3/layer3.0/downsample/downsample.0/Conv | INT8 | 8 | 32,768 | 32,768 | 0.00e+00 |\n| /layer3/layer3.0/conv1/Conv | CB3 | 3 | 111,616 | 294,912 | 4.01e-03 |\n| /layer3/layer3.0/conv2/Conv | CB3 | 3 | 222,208 | 589,824 | 4.18e-03 |\n| /layer3/layer3.1/conv1/Conv | CB3 | 3 | 222,208 | 589,824 | 2.98e-03 |\n| /layer3/layer3.1/conv2/Conv | CB3 | 3 | 222,208 | 589,824 | 3.01e-03 |\n| /layer4/layer4.0/downsample/downsample.0/Conv | CB4 | 4 | 67,584 | 131,072 | 1.62e-03 |\n| /layer4/layer4.0/conv1/Conv | CB3 | 3 | 444,416 | 1,179,648 | 3.48e-03 |\n| /layer4/layer4.0/conv2/Conv | CB2 | 2 | 591,872 | 2,359,296 | 1.79e-02 |\n| /layer4/layer4.1/conv1/Conv | CB3 | 3 | 886,784 | 2,359,296 | 4.49e-03 |\n| /layer4/layer4.1/conv2/Conv | CB3 | 3 | 886,784 | 2,359,296 | 2.61e-03 |\n| /fc/Gemm | CB4 | 4 | 262,080 | 516,096 | 3.09e-03 |\n\nWeights: 4,452,800 bytes (38.0 % of INT8, 11,723,776). On the calibration set (measured): top-1 equal to INT8 on 94.00 % of samples, output NMSE 3.92e-02, accuracy 73.00 % (INT8 73.00 %). Budget: bytes met, loss no limit."
     },
     "configs": {
       "AUTO (accuracy loss <= 1.0 pp)": {
@@ -1753,30 +2335,30 @@
         "options": {
           "method": "gptq",
           "bias_correction": true,
-          "bias_sequential": true
+          "bias_sequential": false
         },
         "layers": {
-          "/conv1/Conv": "INT8",
-          "/layer1/layer1.0/conv1/Conv": "INT8",
-          "/layer1/layer1.0/conv2/Conv": "INT8",
-          "/layer1/layer1.1/conv1/Conv": "INT8",
-          "/layer1/layer1.1/conv2/Conv": "INT8",
+          "/conv1/Conv": "CB3",
+          "/layer1/layer1.0/conv1/Conv": "CB3",
+          "/layer1/layer1.0/conv2/Conv": "CB3",
+          "/layer1/layer1.1/conv1/Conv": "CB3",
+          "/layer1/layer1.1/conv2/Conv": "CB3",
           "/layer2/layer2.0/downsample/downsample.0/Conv": "INT8",
-          "/layer2/layer2.0/conv1/Conv": "CB3",
+          "/layer2/layer2.0/conv1/Conv": "CB2",
           "/layer2/layer2.0/conv2/Conv": "CB3",
-          "/layer2/layer2.1/conv1/Conv": "CB3",
-          "/layer2/layer2.1/conv2/Conv": "CB3",
-          "/layer3/layer3.0/downsample/downsample.0/Conv": "CB3",
-          "/layer3/layer3.0/conv1/Conv": "CB3",
-          "/layer3/layer3.0/conv2/Conv": "CB3",
+          "/layer2/layer2.1/conv1/Conv": "CB2",
+          "/layer2/layer2.1/conv2/Conv": "CB2",
+          "/layer3/layer3.0/downsample/downsample.0/Conv": "INT2",
+          "/layer3/layer3.0/conv1/Conv": "CB2",
+          "/layer3/layer3.0/conv2/Conv": "CB2",
           "/layer3/layer3.1/conv1/Conv": "CB2",
           "/layer3/layer3.1/conv2/Conv": "CB2",
-          "/layer4/layer4.0/downsample/downsample.0/Conv": "CB3",
+          "/layer4/layer4.0/downsample/downsample.0/Conv": "CB2",
           "/layer4/layer4.0/conv1/Conv": "CB2",
           "/layer4/layer4.0/conv2/Conv": "CB2",
           "/layer4/layer4.1/conv1/Conv": "CB2",
           "/layer4/layer4.1/conv2/Conv": "CB2",
-          "/fc/Gemm": "CB3"
+          "/fc/Gemm": "CB2"
         }
       },
       "AUTO (weights <= 60 % of INT8) + GPTQ": {
@@ -1784,7 +2366,7 @@
         "options": {
           "method": "gptq",
           "bias_correction": true,
-          "bias_sequential": true
+          "bias_sequential": false
         },
         "layers": {
           "/conv1/Conv": "INT8",
@@ -1815,7 +2397,7 @@
         "options": {
           "method": "gptq",
           "bias_correction": true,
-          "bias_sequential": true
+          "bias_sequential": false
         },
         "layers": {
           "/conv1/Conv": "INT8",
@@ -1849,7 +2431,7 @@
       "format": "INT4 /layer1/layer1.0/conv1/Conv",
       "cycles": 463088,
       "bound": 467243,
-      "weights_changed": 8086,
+      "weights_changed": 7812,
       "weights": 36864
     },
     {
@@ -1873,7 +2455,7 @@
       "format": "INT4 /layer4/layer4.0/conv1/Conv",
       "cycles": 325516,
       "bound": 357647,
-      "weights_changed": 236700,
+      "weights_changed": 263746,
       "weights": 1179648
     },
     {
@@ -1881,8 +2463,24 @@
       "format": "INT2 /fc/Gemm",
       "cycles": 41114,
       "bound": 55634,
-      "weights_changed": 201716,
+      "weights_changed": 378386,
       "weights": 512000
+    },
+    {
+      "layer": "/layer2/layer2.1/conv1/Conv",
+      "format": "AF4 /layer2/layer2.1/conv1/Conv",
+      "cycles": 465706,
+      "bound": 473049,
+      "weights_changed": 24916,
+      "weights": 147456
+    },
+    {
+      "layer": "/layer3/layer3.0/conv1/Conv",
+      "format": "AF3 /layer3/layer3.0/conv1/Conv",
+      "cycles": 237582,
+      "bound": 240892,
+      "weights_changed": 47824,
+      "weights": 294912
     }
   ]
 }

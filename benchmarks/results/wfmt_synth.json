@@ -2,6 +2,8 @@
   {
     "N": 16,
     "W_PACK": 0,
+    "W_AFF": 0,
+    "W_ZP": 0,
     "target": "xcup",
     "LUT": 27325,
     "FF": 25654,
@@ -11,15 +13,41 @@
   {
     "N": 16,
     "W_PACK": 1,
+    "W_AFF": 0,
+    "W_ZP": 0,
     "target": "xcup",
-    "LUT": 29375,
+    "LUT": 29374,
     "FF": 26203,
+    "DSP": 323,
+    "BRAM": 67
+  },
+  {
+    "N": 16,
+    "W_PACK": 1,
+    "W_AFF": 1,
+    "W_ZP": 0,
+    "target": "xcup",
+    "LUT": 30042,
+    "FF": 26269,
+    "DSP": 323,
+    "BRAM": 67
+  },
+  {
+    "N": 16,
+    "W_PACK": 1,
+    "W_AFF": 1,
+    "W_ZP": 1,
+    "target": "xcup",
+    "LUT": 30161,
+    "FF": 26333,
     "DSP": 323,
     "BRAM": 67
   },
   {
     "N": 32,
     "W_PACK": 0,
+    "W_AFF": 0,
+    "W_ZP": 0,
     "target": "xcup",
     "LUT": 83736,
     "FF": 85068,
@@ -29,9 +57,33 @@
   {
     "N": 32,
     "W_PACK": 1,
+    "W_AFF": 0,
+    "W_ZP": 0,
     "target": "xcup",
-    "LUT": 87759,
+    "LUT": 87837,
     "FF": 86002,
+    "DSP": 1155,
+    "BRAM": 145
+  },
+  {
+    "N": 32,
+    "W_PACK": 1,
+    "W_AFF": 1,
+    "W_ZP": 0,
+    "target": "xcup",
+    "LUT": 89063,
+    "FF": 86132,
+    "DSP": 1155,
+    "BRAM": 145
+  },
+  {
+    "N": 32,
+    "W_PACK": 1,
+    "W_AFF": 1,
+    "W_ZP": 1,
+    "target": "xcup",
+    "LUT": 89357,
+    "FF": 86260,
     "DSP": 1155,
     "BRAM": 145
   }

@@ -1,5 +1,23 @@
 [
   {
+    "weights": "AF3-GPTQ",
+    "runs": 300,
+    "min": 25096,
+    "max": 25381,
+    "ideal": 24961,
+    "bound": 28889,
+    "all_within_bound": true
+  },
+  {
+    "weights": "AF4-GPTQ",
+    "runs": 300,
+    "min": 24128,
+    "max": 24408,
+    "ideal": 23984,
+    "bound": 27662,
+    "all_within_bound": true
+  },
+  {
     "weights": "CB4-GPTQ",
     "runs": 300,
     "min": 24128,
