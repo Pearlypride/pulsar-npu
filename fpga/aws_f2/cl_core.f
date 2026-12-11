@@ -9,5 +9,8 @@ pulsar_f2_axil_pipe.sv
 pulsar_f2_upsizer.sv
 pulsar_f2_mux.sv
 pulsar_f2_path.sv
+pulsar_f2_sram.sv
+pulsar_f2_memsel.sv
+pulsar_f2_probe.sv
 pulsar_f2_ocl.sv
 pulsar_cl_core.sv

@@ -15,6 +15,13 @@ selftest network, and opt-in ResNet-18) loaded through PCIS, started through OCL
 read back through PCIS: output tensor bit-exact with the golden model, all ten PULSAR
 counters equal to the cycle model of the F2 path (pulsar.perf.f2) for the refresh phase
 the program started in.
+
+Configuration n16v2 (stage 14, ADR-0028) adds the on-chip memory, the weight decoder v2
+and the port probes: cl_sram runs the networks from the on-chip memory (MEM_SEL) at
+random start times: every run of a program has the same ten counters, equal to the model
+with F2_SRAM timing, the probe of the on-chip port equals the model's PortProbe, and the
+sh_ddr port sees no VALID at all during those runs; then the same networks from the DDR4
+model, where the sh_ddr probe equals the model and the on-chip port is silent.
 """
 from __future__ import annotations
 
@@ -34,7 +41,7 @@ from pulsar.board.session import board_network
 from pulsar.compiler.predict import predict
 from pulsar.f2 import session as ses
 from pulsar.f2 import spec as S
-from pulsar.f2.cli import compile_for
+from pulsar.f2.cli import compile_for, network_for
 from pulsar.golden.machine import Machine
 from pulsar.perf.axi_mem import AxiMasterSignals
 from pulsar.perf.f2 import DDR_BEAT, F2_DDR4, _IdDetAxiMem
@@ -43,6 +50,9 @@ CLK_NS = 4
 
 
 def _spec() -> S.F2Spec:
+    name = os.environ.get("PULSAR_F2_CONFIG")
+    if name:
+        return S.CONFIGS[name]
     n, w = simlib.param("N", 16), simlib.param("AXI_DATA_W", 128)
     for sp in S.CONFIGS.values():
         if (sp.cfg.n, sp.cfg.axi_w) == (n, w):
@@ -57,6 +67,8 @@ class ClTB:
         self.timing = F2_DDR4
         self.ddr = _IdDetAxiMem(self.timing, DDR_BEAT, bytearray(mem_bytes))
         self.starts: list[int] = []
+        self.memory = S.MEM_DDR4          # what MEM_SEL selects (select())
+        self.ddr_valids = 0               # cycles with any VALID of the CL at the sh_ddr port
 
     async def start(self, ddr_ready_after: int = 200):
         d = self.dut
@@ -114,6 +126,7 @@ class ClTB:
                 awvalid=bool(v("ddr_awvalid")), awid=v("ddr_awid"), awaddr=v("ddr_awaddr"),
                 awlen=v("ddr_awlen"), wvalid=bool(v("ddr_wvalid")), wdata=v("ddr_wdata"),
                 wstrb=v("ddr_wstrb"), wlast=bool(v("ddr_wlast")), bready=bool(v("ddr_bready")))
+            self.ddr_valids += m.arvalid or m.awvalid or m.wvalid
             for ch in ("ar", "aw"):
                 if getattr(m, f"{ch}valid"):
                     a = getattr(m, f"{ch}addr")
@@ -150,21 +163,42 @@ class ClTB:
         except StopIteration as e:
             return e.value
 
-    def predicted(self, cm, start_cycle: int) -> dict:
-        t = self.timing
-        timing = replace(t, refresh_phase=(t.refresh_phase + start_cycle) % t.t_refi)
-        return dict(predict(cm, self.spec.path(timing)).sim.counters)
+    def predicted(self, cm, start_cycle: int, probe: bool = False):
+        """The ten counters of a run started at ``start_cycle`` (and the registers of the
+        port probe of the memory in use)."""
+        if self.memory == S.MEM_SRAM:     # exact and the same whenever it starts
+            timing = self.spec.sram
+        else:
+            t = self.timing
+            timing = replace(t, refresh_phase=(t.refresh_phase + start_cycle) % t.t_refi)
+        sim = predict(cm, self.spec.path(timing, S.PortProbe())).sim
+        return (dict(sim.counters), dict(sim.mem.probe.v)) if probe else dict(sim.counters)
 
-    async def infer_checked(self, cm, xq, label: str):
+    async def select(self, memory: str):
+        await self.run(ses.select_mem(memory))
+        self.memory = memory
+
+    async def infer_checked(self, cm, xq, label: str, probes: bool = False):
+        valids = self.ddr_valids
         res = await self.run(ses.infer(cm, xq))
         golden = Machine(cm.cfg, cm.image_with_input(xq)).run(cm.program, max_insns=10 ** 8)
         assert res["status"] & 0b110 == 0b010, f"STATUS {res['status']:#x}"
         assert np.array_equal(res["y"], cm.read_tensor(golden.dram)), f"{label}: output differs"
-        pred = self.predicted(cm, self.starts[-1])
+        pred, pprobe = self.predicted(cm, self.starts[-1], probe=True)
         meas = {k: res[k] for k in S.COUNTERS}
         assert meas == pred, f"{label}: measured {meas} != predicted {pred}"
-        self.dut._log.info("%s: output bit-exact, %d cycles = predicted (all counters), "
-                           "started at DDR cycle %d", label, meas["cycles"], self.starts[-1])
+        if self.memory == S.MEM_SRAM:
+            assert self.ddr_valids == valids, f"{label}: the sh_ddr port saw a VALID"
+        if probes:
+            p = await self.run(ses.read_probes())
+            used, other = ("sram", "ddr") if self.memory == S.MEM_SRAM else ("ddr", "sram")
+            assert p[used] == pprobe, f"{label}: {used} probe {p[used]} != model {pprobe}"
+            assert not any(p[other].values()), f"{label}: {other} probe counted: {p[other]}"
+            assert not p["sram_qfull"]
+            res["probe"] = p[used]
+        self.dut._log.info("%s (%s): output bit-exact, %d cycles = predicted (all counters), "
+                           "started at DDR cycle %d", label, self.memory, meas["cycles"],
+                           self.starts[-1])
         return res
 
 
@@ -175,6 +209,8 @@ async def cl_registers(dut):
     info = await tb.run(ses.probe())
     sp = tb.spec
     assert (info["n"], info["axi_w"], info["pulsar_n"]) == (sp.cfg.n, sp.cfg.axi_w, sp.cfg.n)
+    assert info["config_word"] == sp.config_word() and info["sram_bytes"] == sp.sram_bytes
+    assert info["memory"] == S.MEM_DDR4
     assert not info["ddr_ready"] and info["clk_mhz_nominal"] == 250
     assert await tb.run(ses.wait_ddr(interval_s=200e-9))
     clk = await tb.run(ses.measure_clock(interval_s=2e-6))
@@ -192,6 +228,33 @@ async def cl_registers(dut):
         assert bytes(tb.ddr.data[addr:addr + n]) == data, f"PCIS write at {addr:#x}+{n}"
         assert await tb.run(ses.read_mem(addr, n)) == data, f"PCIS read at {addr:#x}+{n}"
     assert await tb.ocl.read_dword(S.CL_PCIS_WR) == 0
+    if not sp.sram_aw:
+        await tb.ocl.write_dword(S.CL_MEM_SEL, 1)             # no on-chip memory: ignored
+        assert await tb.ocl.read_dword(S.CL_MEM_SEL) == 0
+        return
+    # The on-chip memory through PCIS: its own contents, the DDR4's stay as they are.
+    ddr_before = bytes(tb.ddr.data)
+    await tb.select(S.MEM_SRAM)
+    valids = tb.ddr_valids
+    assert (await tb.run(ses.probe()))["memory"] == S.MEM_SRAM
+    size = sp.sram_bytes
+    image = bytearray(rng.integers(0, 256, size, dtype=np.uint8).tobytes())
+    await tb.run(ses.write_mem(0, bytes(image), chunk=4096))
+    for _ in range(20):
+        addr = int(rng.integers(0, size - 5000))
+        n = int(rng.integers(1, 4096))
+        data = rng.integers(0, 256, n, dtype=np.uint8).tobytes()
+        await tb.run(ses.write_mem(addr, data))
+        image[addr:addr + n] = data
+        await tb.run(ses.sync_mem(addr))
+        assert await tb.run(ses.read_mem(addr, n)) == data, f"on-chip write at {addr:#x}+{n}"
+    for addr in (0, size - 8192, int(rng.integers(0, size - 8192))):
+        assert await tb.run(ses.read_mem(addr, 8192, chunk=4096)) == bytes(image[addr:addr + 8192])
+    assert tb.ddr_valids == valids and bytes(tb.ddr.data) == ddr_before, "DDR4 touched"
+    await tb.select(S.MEM_DDR4)
+    addr = int(rng.integers(0, (1 << 20) - 5000))
+    assert await tb.run(ses.read_mem(addr, 4096)) == ddr_before[addr:addr + 4096]
+    assert not (await tb.ocl.read_dword(S.CL_STATUS)) & S.ST_SRAM_QFULL
 
 
 async def _network(dut, name: str, inputs: int):
@@ -245,6 +308,7 @@ async def cl_xsim_trace(dut):
     got = await tb.run(xsim.replay(text))
     assert len(got) == len(runs)
     for k, (r, c) in enumerate(zip(runs, got)):
+        tb.memory = r["memory"]
         assert c == tb.predicted(r["cm"], tb.starts[k]), f"{r['name']}: {c}"
     dut._log.info("cl_xsim_trace: %d operations, runs %s", len(text.splitlines()),
                   [c["cycles"] for c in got])
@@ -272,15 +336,67 @@ async def cl_micro(dut):
                   {m.name: res[m.name]["counters"]["cycles"] for m in progs})
 
 
+@cocotb.test()
+async def cl_sram(dut):
+    """SRAM-only mode (stage 14): see the module docstring."""
+    tb = ClTB(dut)
+    sp = tb.spec
+    if not sp.sram_aw:
+        dut._log.info("cl_sram: configuration %s has no on-chip memory", sp.name)
+        return
+    await tb.start()
+    await tb.run(ses.wait_ddr(interval_s=200e-9))
+    rng = np.random.default_rng(simlib.seed_from_env())
+    have_mnist = (simlib.ROOT / "benchmarks" / "models" / "mnist_cnn_int8.onnx").exists()
+    cases = [("selftest", "")] + ([("mnist", "")] if have_mnist else [])
+    if have_mnist and sp.cfg.w_aff:
+        cases.append(("mnist", "AF4"))
+    summary = {}
+    for name, wf in cases:
+        net = network_for(sp, name, wf)
+        cm = compile_for(sp, net)
+        assert cm.dram.top <= sp.sram_bytes, f"{name} does not fit the on-chip memory"
+        # the same program whatever memory it is compiled for
+        assert compile_for(sp.on_sram(), net).words == cm.words
+        x = net.input
+        label = f"{name}{' ' + wf if wf else ''}"
+        for memory, runs in ((S.MEM_SRAM, 4), (S.MEM_DDR4, 2)):
+            await tb.select(memory)
+            await tb.run(ses.load(cm))
+            assert await tb.run(ses.loaded(cm)), "load check through PCIS failed"
+            seen = []
+            for k in range(runs):
+                await ClockCycles(dut.clk_i, int(rng.integers(1, 1500)))   # any start time
+                xq = rng.integers(-128, 128, (x.h, x.w, x.c))
+                res = await tb.infer_checked(cm, xq, f"{label} input {k}", probes=True)
+                seen.append({n: res[n] for n in S.COUNTERS})
+            if memory == S.MEM_SRAM:
+                assert all(s == seen[0] for s in seen), f"{label}: counters differ between runs"
+                assert len({s % tb.timing.t_refi for s in tb.starts[-runs:]}) > 1
+            summary[f"{label} / {memory}"] = sorted({s["cycles"] for s in seen})
+    dut._log.info("cl_sram: cycles %s", summary)
+
+
 def _run(name: str, cases, extra=None):
     sp = S.CONFIGS[name]
-    simlib.run("pulsar_cl_core", "test_cl", sp.cfg.rtl_params(), block="aws_f2_cl",
+    simlib.run("pulsar_cl_core", "test_cl", sp.cl_params(), block="aws_f2_cl",
                filelist=simlib.ROOT / "fpga" / "aws_f2" / "cl_core.f", testcase=cases,
-               extra_env=extra)
+               extra_env={"PULSAR_F2_CONFIG": name, **(extra or {})})
 
 
 def test_cl_n16():
     _run("n16", ["cl_registers", "cl_selftest", "cl_mnist", "cl_xsim_trace", "cl_micro"])
+
+
+def test_cl_n16v2():
+    """Stage 14: decoder v2 + on-chip memory + port probes; the DDR4 path as before."""
+    _run("n16v2", ["cl_registers", "cl_selftest", "cl_mnist", "cl_xsim_trace", "cl_micro",
+                   "cl_sram"])
+
+
+def test_cl_n16s():
+    """The fallback configuration: on-chip memory and probes without the weight decoder."""
+    _run("n16s", ["cl_registers", "cl_sram"])
 
 
 def test_cl_resnet18():

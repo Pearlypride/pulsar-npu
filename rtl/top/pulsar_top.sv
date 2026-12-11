@@ -34,6 +34,7 @@ module pulsar_top #(
     input  logic                    clk_i,
     input  logic                    rst_i,
     output logic                    irq_o,
+    output logic                    busy_o,          // a program is running (STATUS.BUSY)
     // AXI4-Lite slave (control).
     input  logic [             7:0] s_axil_awaddr,
     input  logic                    s_axil_awvalid,
@@ -98,6 +99,7 @@ module pulsar_top #(
 
   // ------------------------------------------------------------------ CSR
   logic start, busy, done, error;
+  assign busy_o = busy;
   logic [31:0] prog_addr;
   logic [NCNT-1:0] cnt_inc;
 

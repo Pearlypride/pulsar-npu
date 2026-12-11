@@ -24,6 +24,11 @@ add_cells_to_pblock pblock_CL_SLR2 [get_cells [list WRAPPER/CL/SH_DDR \
                                                     WRAPPER/CL/CORE/u_pcis_pipe/u_b]]
 add_cells_to_pblock pblock_CL_SLR2 [get_cells -hierarchical -filter \
     {NAME =~ WRAPPER/CL/CORE/u_ocl_pipe/g_stage[1]*}]
+# Stage 14 (ADR-0028): the on-chip memory (UltraRAM), the memory select and the port probes
+# sit with the path they serve. -quiet: a configuration without the memory has no such cells.
+add_cells_to_pblock -quiet pblock_CL_SLR2 [get_cells -quiet -hierarchical -filter \
+    {NAME =~ WRAPPER/CL/CORE/g_sram.* || NAME =~ WRAPPER/CL/CORE/u_probe_ddr* || \
+     NAME =~ WRAPPER/CL/CORE/g_sram_probe.*}]
 
 create_pblock pblock_CL_SLR1
 resize_pblock pblock_CL_SLR1 -add {CLOCKREGION_X0Y4:CLOCKREGION_X3Y7}

@@ -166,7 +166,7 @@ module pulsar_qmtech_ddr3_top #(
   logic p_awvalid, p_awready, p_wvalid, p_wready, p_bvalid, p_arvalid, p_arready, p_rvalid;
   logic [31:0] p_rdata;
   logic [1:0] p_bresp, p_rresp;
-  logic irq;
+  logic irq, unused_busy;
 
   pulsar_top #(
       .N         (N),
@@ -182,6 +182,7 @@ module pulsar_qmtech_ddr3_top #(
       .clk_i         (clk),
       .rst_i         (rst),
       .irq_o         (irq),
+      .busy_o        (unused_busy),
       .s_axil_awaddr (l_awaddr[7:0]),
       .s_axil_awvalid(p_awvalid),
       .s_axil_awready(p_awready),

@@ -149,3 +149,15 @@ pulsar_wdec.shift_q  loaded on iss_i; copied to shift_qq only when valid_q[0] (r
 pulsar_wdec.shift_qq  loaded when valid_q[0]; used only by the stage valid_q[1] (reset) enables
 pulsar_wunpack.code_o  =code_q: written when en_i (valid_q[0]); read by the next stage only when valid_q[1] (reset), set at the same edge
 pulsar_wunpack.prev_q  written on every beat; read only by a beat that straddles two rows, never the first beat of a tile (osel[3]=1 there)
+pulsar_f2_probe.arr_q  copy of a port signal, written every cycle; read only while busy_q (reset) is set, at least 2 cycles after reset [stage 14]
+pulsar_f2_probe.arv_q  as arr_q [stage 14]
+pulsar_f2_probe.awr_q  as arr_q [stage 14]
+pulsar_f2_probe.awv_q  as arr_q [stage 14]
+pulsar_f2_probe.br_q  as arr_q [stage 14]
+pulsar_f2_probe.bv_q  as arr_q [stage 14]
+pulsar_f2_probe.rl_q  as arr_q [stage 14]
+pulsar_f2_probe.rr_q  as arr_q [stage 14]
+pulsar_f2_probe.rv_q  as arr_q [stage 14]
+pulsar_f2_probe.wr_q  as arr_q [stage 14]
+pulsar_f2_probe.wv_q  as arr_q [stage 14]
+pulsar_f2_probe.c_q[]  the 16 probe registers: all cleared in the first busy cycle (busy_q, busy_d_q: reset) before any of them counts; the host reads them after a run [stage 14]

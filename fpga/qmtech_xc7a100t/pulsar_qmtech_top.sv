@@ -85,7 +85,7 @@ module pulsar_qmtech_top #(
   logic [1:0] arburst, awburst, s_bresp, s_rresp;
   logic [AXI_DATA_W-1:0] rdata, wdata;
   logic [BB-1:0] wstrb;
-  logic irq;
+  logic irq, unused_busy;
 
   pulsar_top #(
       .N         (N),
@@ -101,6 +101,7 @@ module pulsar_qmtech_top #(
       .clk_i         (clk),
       .rst_i         (rst),
       .irq_o         (irq),
+      .busy_o        (unused_busy),
       .s_axil_awaddr (s_awaddr[7:0]),
       .s_axil_awvalid(s_awvalid),
       .s_axil_awready(s_awready),

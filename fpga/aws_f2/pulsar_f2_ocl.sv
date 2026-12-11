@@ -8,8 +8,13 @@
 //
 // CL registers (offset from 0x1000):
 //   0x00 MAGIC      0x50463201 ("PF2", layout 1)
-//   0x04 CONFIG     [7:0] N, [23:8] AXI_DATA_W
-//   0x08 STATUS     [0] DDR4 calibrated (sh_cl_ddr_is_ready), [1] PULSAR IRQ line
+//   0x04 CONFIG     [7:0] N, [23:8] AXI_DATA_W, [24] W_PACK, [25] W_AFF, [26] W_ZP (weight
+//                   decoder, ADR-0024 / ADR-0027), [27] the stage-14 registers below are
+//                   present, [31:28] on-chip memory: 0 none, else log2(bytes) - 16
+//   0x08 STATUS     [0] DDR4 calibrated (sh_cl_ddr_is_ready), [1] PULSAR IRQ line,
+//                   [2] PULSAR busy, [3] memory in use (0 DDR4, 1 on-chip),
+//                   [4] sticky: a request met a full queue of the on-chip memory (never
+//                   expected; its timing contract did not hold if set)
 //   0x0C CLK_MHZ    nominal clk_main_a0 frequency of the build
 //   0x10 CYCLES_LO  free-running clk_main_a0 counter; reading LO latches HI
 //   0x14 CYCLES_HI
@@ -19,67 +24,100 @@
 //   0x24 PCIS_WR    PCIS write bursts accepted by the CL whose response has not been sent
 //                   (the host waits for 0 after loading, before START: PCIe writes are
 //                   posted and the OCL and PCIS paths are independent)
+//   0x28 MEM_SEL    W [0] requested memory: 0 DDR4, 1 on-chip (ignored without one).
+//                   R [0] requested, [1] in use. A request takes effect when PULSAR is
+//                   idle and nothing is in flight (pulsar_f2_memsel); the host waits for
+//                   [1] == [0]. PCIS (BAR4) reaches the memory in use as well.
+//   0x30 RUN_T_LO   CYCLES at the first busy cycle of the last run (where a run started
+//   0x34 RUN_T_HI   on the free-running counter: refresh phase, time between runs)
+//   0x80 - 0xBC     probe of the sh_ddr port, 16 registers (pulsar_f2_probe: counts and
+//   0xC0 - 0xFC     times of the last run); the same for the on-chip memory's port
 // One transaction at a time per direction (the host's MMIO accesses are serial).
 
 module pulsar_f2_ocl #(
     parameter int unsigned N          = 16,
     parameter int unsigned AXI_DATA_W = 128,
-    parameter int unsigned CLK_MHZ    = 250
+    parameter int unsigned CLK_MHZ    = 250,
+    parameter bit          W_PACK     = 1'b0,
+    parameter bit          W_AFF      = 1'b0,
+    parameter bit          W_ZP       = 1'b0,
+    parameter int unsigned SRAM_AW    = 0      // on-chip memory of 2**SRAM_AW x 64 bytes
 ) (
-    input  logic        clk_i,
-    input  logic        rst_i,
-    input  logic        ddr_ready_i,
-    input  logic        irq_i,
-    input  logic [63:0] glcount_i,
-    input  logic [15:0] pcis_wr_pend_i,
+    input  logic              clk_i,
+    input  logic              rst_i,
+    input  logic              ddr_ready_i,
+    input  logic              irq_i,
+    input  logic [63:0]       glcount_i,
+    input  logic [15:0]       pcis_wr_pend_i,
+    input  logic              busy_i,
+    input  logic              mem_sel_i,
+    output logic              mem_sel_req_o,
+    input  logic              sram_qfull_i,
+    input  logic [15:0][31:0] probe_ddr_i,
+    input  logic [15:0][31:0] probe_sram_i,
     // OCL slave (address bits 31:13 and 11:8 are ignored)
     /* verilator lint_off UNUSEDSIGNAL */
-    input  logic [31:0] s_awaddr,
-    input  logic        s_awvalid,
-    output logic        s_awready,
-    input  logic [31:0] s_wdata,
-    input  logic [ 3:0] s_wstrb,
-    input  logic        s_wvalid,
-    output logic        s_wready,
-    output logic [ 1:0] s_bresp,
-    output logic        s_bvalid,
-    input  logic        s_bready,
-    input  logic [31:0] s_araddr,
+    input  logic [31:0]       s_awaddr,
+    input  logic              s_awvalid,
+    output logic              s_awready,
+    input  logic [31:0]       s_wdata,
+    input  logic [ 3:0]       s_wstrb,
+    input  logic              s_wvalid,
+    output logic              s_wready,
+    output logic [ 1:0]       s_bresp,
+    output logic              s_bvalid,
+    input  logic              s_bready,
+    input  logic [31:0]       s_araddr,
     /* verilator lint_on UNUSEDSIGNAL */
-    input  logic        s_arvalid,
-    output logic        s_arready,
-    output logic [31:0] s_rdata,
-    output logic [ 1:0] s_rresp,
-    output logic        s_rvalid,
-    input  logic        s_rready,
+    input  logic              s_arvalid,
+    output logic              s_arready,
+    output logic [31:0]       s_rdata,
+    output logic [ 1:0]       s_rresp,
+    output logic              s_rvalid,
+    input  logic              s_rready,
     // PULSAR CSR master
-    output logic [ 7:0] m_awaddr,
-    output logic        m_awvalid,
-    input  logic        m_awready,
-    output logic [31:0] m_wdata,
-    output logic [ 3:0] m_wstrb,
-    output logic        m_wvalid,
-    input  logic        m_wready,
-    input  logic [ 1:0] m_bresp,
-    input  logic        m_bvalid,
-    output logic        m_bready,
-    output logic [ 7:0] m_araddr,
-    output logic        m_arvalid,
-    input  logic        m_arready,
-    input  logic [31:0] m_rdata,
-    input  logic [ 1:0] m_rresp,
-    input  logic        m_rvalid,
-    output logic        m_rready
+    output logic [ 7:0]       m_awaddr,
+    output logic              m_awvalid,
+    input  logic              m_awready,
+    output logic [31:0]       m_wdata,
+    output logic [ 3:0]       m_wstrb,
+    output logic              m_wvalid,
+    input  logic              m_wready,
+    input  logic [ 1:0]       m_bresp,
+    input  logic              m_bvalid,
+    output logic              m_bready,
+    output logic [ 7:0]       m_araddr,
+    output logic              m_arvalid,
+    input  logic              m_arready,
+    input  logic [31:0]       m_rdata,
+    input  logic [ 1:0]       m_rresp,
+    input  logic              m_rvalid,
+    output logic              m_rready
 );
 
   localparam logic [31:0] Magic = 32'h5046_3201;
 
-  logic [63:0] cycles_q;
+  localparam logic [3:0] SramCode = SRAM_AW == 0 ? 4'd0 : 4'(SRAM_AW - 10);
+
+  logic [63:0] cycles_q, run_t_q;
   logic [31:0] cycles_hi_q, global_hi_q, scratch_q;
+  logic busy_d_q, sel_req_q;
+
+  assign mem_sel_req_o = sel_req_q;
 
   always_ff @(posedge clk_i) begin
     if (rst_i) cycles_q <= '0;
     else cycles_q <= cycles_q + 1'b1;
+  end
+
+  always_ff @(posedge clk_i) begin
+    if (rst_i) begin
+      busy_d_q <= 1'b0;
+      run_t_q  <= '0;
+    end else begin
+      busy_d_q <= busy_i;
+      if (busy_i && !busy_d_q) run_t_q <= cycles_q;
+    end
   end
 
   // ================================================================ write
@@ -107,6 +145,7 @@ module pulsar_f2_ocl #(
       s_bvalid <= 1'b0;
       s_bresp <= '0;
       scratch_q <= '0;
+      sel_req_q <= 1'b0;
     end else begin
       if (s_awvalid && s_awready) begin
         aw_v_q <= 1'b1;
@@ -122,6 +161,7 @@ module pulsar_f2_ocl #(
           if (aw_q[7:0] == 8'h20) begin
             for (int b = 0; b < 4; b++) if (ws_q[b]) scratch_q[8*b+:8] <= wd_q[8*b+:8];
           end
+          if (aw_q[7:0] == 8'h28 && ws_q[0] && SRAM_AW != 0) sel_req_q <= wd_q[0];
           s_bvalid <= 1'b1;
           s_bresp  <= 2'b00;
         end else begin
@@ -157,17 +197,24 @@ module pulsar_f2_ocl #(
 
   always_comb begin
     unique case (ar_q[7:0])
-      8'h00:   cl_rdata = Magic;
-      8'h04:   cl_rdata = {8'h00, 16'(AXI_DATA_W), 8'(N)};
-      8'h08:   cl_rdata = {30'h0, irq_i, ddr_ready_i};
-      8'h0C:   cl_rdata = 32'(CLK_MHZ);
-      8'h10:   cl_rdata = cycles_q[31:0];
-      8'h14:   cl_rdata = cycles_hi_q;
-      8'h18:   cl_rdata = glcount_i[31:0];
-      8'h1C:   cl_rdata = global_hi_q;
-      8'h20:   cl_rdata = scratch_q;
-      8'h24:   cl_rdata = 32'(pcis_wr_pend_i);
-      default: cl_rdata = 32'h0;
+      8'h00: cl_rdata = Magic;
+      8'h04: cl_rdata = {SramCode, 1'b1, W_ZP, W_AFF, W_PACK, 16'(AXI_DATA_W), 8'(N)};
+      8'h08: cl_rdata = {27'h0, sram_qfull_i, mem_sel_i, busy_i, irq_i, ddr_ready_i};
+      8'h0C: cl_rdata = 32'(CLK_MHZ);
+      8'h10: cl_rdata = cycles_q[31:0];
+      8'h14: cl_rdata = cycles_hi_q;
+      8'h18: cl_rdata = glcount_i[31:0];
+      8'h1C: cl_rdata = global_hi_q;
+      8'h20: cl_rdata = scratch_q;
+      8'h24: cl_rdata = 32'(pcis_wr_pend_i);
+      8'h28: cl_rdata = {30'h0, mem_sel_i, sel_req_q};
+      8'h30: cl_rdata = run_t_q[31:0];
+      8'h34: cl_rdata = run_t_q[63:32];
+      default: begin
+        cl_rdata = 32'h0;
+        if (ar_q[7:6] == 2'b10) cl_rdata = probe_ddr_i[ar_q[5:2]];
+        if (ar_q[7:6] == 2'b11) cl_rdata = probe_sram_i[ar_q[5:2]];
+      end
     endcase
   end
 

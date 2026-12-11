@@ -11,11 +11,17 @@
 //   PULSAR AXI4 master (AXI_DATA_W) -> pulsar_f2_upsizer (-> 512 bit) -> mux port 0
 //   PCIS (AXI4 512, BAR4)  -> 2 pipeline stages (SLR1 -> SLR2)          -> mux port 1
 //   mux -> 1 pipeline stage -> DDR4 AXI (sh_ddr, 512 bit, 64-bit address, 16-bit IDs)
+//                            | on-chip memory (pulsar_f2_sram, SRAM_AW > 0; stage 14)
 // Everything runs on clk_main_a0 (250 MHz in every F2 clock recipe), no clock crossing in
 // the CL; sh_ddr crosses to the DDR4 controller clock internally.
 //
 // Timing of PULSAR's memory path (upsizer + mux + pipe) is modelled cycle-exactly by
-// pulsar.perf.f2; the DDR4 behind sh_ddr is the assumption-based model of ADR-0021.
+// pulsar.perf.f2; the DDR4 behind sh_ddr is the measured model of ADR-0021 (the card is
+// not cycle-reproducible there). With SRAM_AW > 0 the CL also holds a memory of
+// 2**SRAM_AW x 64 bytes in UltraRAM, and the CL register MEM_SEL picks which of the two
+// serves the path (pulsar_f2_memsel): with the on-chip memory selected nothing reaches
+// sh_ddr and every cycle of a run is determined by the CL alone (ADR-0028). Both memory
+// ports carry a pulsar_f2_probe.
 
 module pulsar_cl_core #(
     parameter int unsigned N           = 16,
@@ -29,6 +35,12 @@ module pulsar_cl_core #(
     parameter int unsigned DSP_CHAIN   = 0,
     parameter bit          USE_DSP     = 1'b0,
     parameter bit          ACT_LUT     = 1'b1,
+    parameter bit          W_PACK      = 1'b0,  // weight decoder (ADR-0024)
+    parameter bit          W_AFF       = 1'b0,  // decoder v2: affine formats (ADR-0027)
+    parameter bit          W_ZP        = 1'b0,  // decoder v2: zero points
+    parameter int unsigned SRAM_AW     = 0,     // on-chip memory: 2**SRAM_AW x 64 bytes; 0 none
+    parameter int unsigned SRAM_RD_LAT = 10,    // its timing (pulsar.perf.f2.F2_SRAM)
+    parameter int unsigned SRAM_B_LAT  = 4,
     parameter int unsigned CLK_MHZ     = 250
 ) (
     input  logic         clk_i,
@@ -170,7 +182,8 @@ module pulsar_cl_core #(
   logic [1:0] c_bresp, c_rresp;
   logic c_awvalid, c_awready, c_wvalid, c_wready, c_bvalid, c_bready;
   logic c_arvalid, c_arready, c_rvalid, c_rready;
-  logic irq;
+  logic irq, busy, mem_sel, mem_sel_req, sram_qfull;
+  logic [15:0][31:0] probe_ddr, probe_sram;
 
   // PCIS write bursts in flight inside the CL (AW accepted at the port, B not yet sent).
   logic [15:0] pcis_wr_pend_q;
@@ -184,7 +197,11 @@ module pulsar_cl_core #(
   pulsar_f2_ocl #(
       .N         (N),
       .AXI_DATA_W(AXI_DATA_W),
-      .CLK_MHZ   (CLK_MHZ)
+      .CLK_MHZ   (CLK_MHZ),
+      .W_PACK    (W_PACK),
+      .W_AFF     (W_AFF),
+      .W_ZP      (W_ZP),
+      .SRAM_AW   (SRAM_AW)
   ) u_ocl (
       .clk_i,
       .rst_i,
@@ -192,6 +209,12 @@ module pulsar_cl_core #(
       .irq_i         (irq),
       .glcount_i,
       .pcis_wr_pend_i(pcis_wr_pend_q),
+      .busy_i        (busy),
+      .mem_sel_i     (mem_sel),
+      .mem_sel_req_o (mem_sel_req),
+      .sram_qfull_i  (sram_qfull),
+      .probe_ddr_i   (probe_ddr),
+      .probe_sram_i  (probe_sram),
       .s_awaddr      (o_awaddr),
       .s_awvalid     (o_awvalid),
       .s_awready     (o_awready),
@@ -251,11 +274,15 @@ module pulsar_cl_core #(
       .RQ_LANES   (RQ_LANES),
       .DSP_CHAIN  (DSP_CHAIN),
       .USE_DSP    (USE_DSP),
-      .ACT_LUT    (ACT_LUT)
+      .ACT_LUT    (ACT_LUT),
+      .W_PACK     (W_PACK),
+      .W_AFF      (W_AFF),
+      .W_ZP       (W_ZP)
   ) u_pulsar (
       .clk_i,
       .rst_i,
       .irq_o         (irq),
+      .busy_o        (busy),
       .s_axil_awaddr (c_awaddr),
       .s_axil_awvalid(c_awvalid),
       .s_axil_awready(c_awready),
@@ -390,6 +417,16 @@ module pulsar_cl_core #(
   );
 
   // ================================================================ memory path
+  // x_*: the path's memory port (behind its pipeline stage).
+  logic [15:0] x_awid, x_bid, x_arid, x_rid;
+  logic [63:0] x_awaddr, x_araddr;
+  logic [7:0] x_awlen, x_arlen;
+  logic [DW-1:0] x_wdata, x_rdata;
+  logic [DW/8-1:0] x_wstrb;
+  logic [1:0] x_bresp, x_rresp;
+  logic x_awvalid, x_awready, x_wlast, x_wvalid, x_wready, x_bvalid, x_bready;
+  logic x_arvalid, x_arready, x_rlast, x_rvalid, x_rready;
+
   pulsar_f2_path #(
       .NW(NW)
   ) u_path (
@@ -445,31 +482,198 @@ module pulsar_cl_core #(
       .h_rlast(h_rlast),
       .h_rvalid(h_rvalid),
       .h_rready(h_rready),
-      .ddr_awid(ddr_awid),
-      .ddr_awaddr(ddr_awaddr),
-      .ddr_awlen(ddr_awlen),
-      .ddr_awvalid(ddr_awvalid),
-      .ddr_awready(ddr_awready),
-      .ddr_wdata(ddr_wdata),
-      .ddr_wstrb(ddr_wstrb),
-      .ddr_wlast(ddr_wlast),
-      .ddr_wvalid(ddr_wvalid),
-      .ddr_wready(ddr_wready),
-      .ddr_bid(ddr_bid),
-      .ddr_bresp(ddr_bresp),
-      .ddr_bvalid(ddr_bvalid),
-      .ddr_bready(ddr_bready),
-      .ddr_arid(ddr_arid),
-      .ddr_araddr(ddr_araddr),
-      .ddr_arlen(ddr_arlen),
-      .ddr_arvalid(ddr_arvalid),
-      .ddr_arready(ddr_arready),
-      .ddr_rid(ddr_rid),
-      .ddr_rdata(ddr_rdata),
-      .ddr_rresp(ddr_rresp),
-      .ddr_rlast(ddr_rlast),
-      .ddr_rvalid(ddr_rvalid),
-      .ddr_rready(ddr_rready)
+      .ddr_awid(x_awid),
+      .ddr_awaddr(x_awaddr),
+      .ddr_awlen(x_awlen),
+      .ddr_awvalid(x_awvalid),
+      .ddr_awready(x_awready),
+      .ddr_wdata(x_wdata),
+      .ddr_wstrb(x_wstrb),
+      .ddr_wlast(x_wlast),
+      .ddr_wvalid(x_wvalid),
+      .ddr_wready(x_wready),
+      .ddr_bid(x_bid),
+      .ddr_bresp(x_bresp),
+      .ddr_bvalid(x_bvalid),
+      .ddr_bready(x_bready),
+      .ddr_arid(x_arid),
+      .ddr_araddr(x_araddr),
+      .ddr_arlen(x_arlen),
+      .ddr_arvalid(x_arvalid),
+      .ddr_arready(x_arready),
+      .ddr_rid(x_rid),
+      .ddr_rdata(x_rdata),
+      .ddr_rresp(x_rresp),
+      .ddr_rlast(x_rlast),
+      .ddr_rvalid(x_rvalid),
+      .ddr_rready(x_rready)
   );
+
+  // ================================================================ memory select
+  // Address, data and IDs go to both memories; only the handshakes are switched.
+  assign ddr_awid   = x_awid;
+  assign ddr_awaddr = x_awaddr;
+  assign ddr_awlen  = x_awlen;
+  assign ddr_wdata  = x_wdata;
+  assign ddr_wstrb  = x_wstrb;
+  assign ddr_wlast  = x_wlast;
+  assign ddr_arid   = x_arid;
+  assign ddr_araddr = x_araddr;
+  assign ddr_arlen  = x_arlen;
+
+  logic s_awvalid, s_awready, s_wvalid, s_wready, s_bvalid, s_bready;
+  logic s_arvalid, s_arready, s_rvalid, s_rready, s_rlast;
+
+  if (SRAM_AW == 0) begin : g_ddr_only
+    assign ddr_awvalid                                                    = x_awvalid;
+    assign x_awready                                                      = ddr_awready;
+    assign ddr_wvalid                                                     = x_wvalid;
+    assign x_wready                                                       = ddr_wready;
+    assign x_bid                                                          = ddr_bid;
+    assign x_bresp                                                        = ddr_bresp;
+    assign x_bvalid                                                       = ddr_bvalid;
+    assign ddr_bready                                                     = x_bready;
+    assign ddr_arvalid                                                    = x_arvalid;
+    assign x_arready                                                      = ddr_arready;
+    assign x_rid                                                          = ddr_rid;
+    assign x_rdata                                                        = ddr_rdata;
+    assign x_rresp                                                        = ddr_rresp;
+    assign x_rlast                                                        = ddr_rlast;
+    assign x_rvalid                                                       = ddr_rvalid;
+    assign ddr_rready                                                     = x_rready;
+    assign mem_sel                                                        = 1'b0;
+    assign sram_qfull                                                     = 1'b0;
+    assign {s_awvalid, s_awready, s_wvalid, s_wready, s_bvalid, s_bready} = '0;
+    assign {s_arvalid, s_arready, s_rvalid, s_rready, s_rlast}            = '0;
+    logic unused_sel;
+    assign unused_sel = mem_sel_req;
+  end else begin : g_sram
+    logic [15:0] s_bid, s_rid;
+    logic [1:0] s_bresp, s_rresp;
+    logic [DW-1:0] s_rdata;
+
+    pulsar_f2_memsel #(
+        .IDW(16),
+        .DW (DW)
+    ) u_memsel (
+        .clk_i,
+        .rst_i,
+        .sel_req_i(mem_sel_req),
+        .busy_i   (busy),
+        .sel_o    (mem_sel),
+        .s_awvalid(x_awvalid),
+        .s_awready(x_awready),
+        .s_wvalid (x_wvalid),
+        .s_wready (x_wready),
+        .s_bid    (x_bid),
+        .s_bresp  (x_bresp),
+        .s_bvalid (x_bvalid),
+        .s_bready (x_bready),
+        .s_arvalid(x_arvalid),
+        .s_arready(x_arready),
+        .s_rid    (x_rid),
+        .s_rdata  (x_rdata),
+        .s_rresp  (x_rresp),
+        .s_rlast  (x_rlast),
+        .s_rvalid (x_rvalid),
+        .s_rready (x_rready),
+        .m_awvalid({s_awvalid, ddr_awvalid}),
+        .m_awready({s_awready, ddr_awready}),
+        .m_wvalid ({s_wvalid, ddr_wvalid}),
+        .m_wready ({s_wready, ddr_wready}),
+        .m_bid    ({s_bid, ddr_bid}),
+        .m_bresp  ({s_bresp, ddr_bresp}),
+        .m_bvalid ({s_bvalid, ddr_bvalid}),
+        .m_bready ({s_bready, ddr_bready}),
+        .m_arvalid({s_arvalid, ddr_arvalid}),
+        .m_arready({s_arready, ddr_arready}),
+        .m_rid    ({s_rid, ddr_rid}),
+        .m_rdata  ({s_rdata, ddr_rdata}),
+        .m_rresp  ({s_rresp, ddr_rresp}),
+        .m_rlast  ({s_rlast, ddr_rlast}),
+        .m_rvalid ({s_rvalid, ddr_rvalid}),
+        .m_rready ({s_rready, ddr_rready})
+    );
+
+    pulsar_f2_sram #(
+        .IDW   (16),
+        .AW    (SRAM_AW),
+        .RD_LAT(SRAM_RD_LAT),
+        .B_LAT (SRAM_B_LAT)
+    ) u_sram (
+        .clk_i,
+        .rst_i,
+        .s_awid   (x_awid),
+        .s_awaddr (x_awaddr),
+        .s_wlast  (x_wlast),
+        .s_araddr (x_araddr),
+        .s_awlen  (x_awlen),
+        .s_awvalid(s_awvalid),
+        .s_awready(s_awready),
+        .s_wdata  (x_wdata),
+        .s_wstrb  (x_wstrb),
+        .s_wvalid (s_wvalid),
+        .s_wready (s_wready),
+        .s_bid    (s_bid),
+        .s_bresp  (s_bresp),
+        .s_bvalid (s_bvalid),
+        .s_bready (s_bready),
+        .s_arid   (x_arid),
+        .s_arlen  (x_arlen),
+        .s_arvalid(s_arvalid),
+        .s_arready(s_arready),
+        .s_rid    (s_rid),
+        .s_rdata  (s_rdata),
+        .s_rresp  (s_rresp),
+        .s_rlast  (s_rlast),
+        .s_rvalid (s_rvalid),
+        .s_rready (s_rready),
+        .q_full_o (sram_qfull)
+    );
+  end
+
+  // ================================================================ port probes
+  pulsar_f2_probe u_probe_ddr (
+      .clk_i,
+      .rst_i,
+      .busy_i   (busy),
+      .arvalid_i(ddr_arvalid),
+      .arready_i(ddr_arready),
+      .rvalid_i (ddr_rvalid),
+      .rready_i (ddr_rready),
+      .rlast_i  (ddr_rlast),
+      .awvalid_i(ddr_awvalid),
+      .awready_i(ddr_awready),
+      .wvalid_i (ddr_wvalid),
+      .wready_i (ddr_wready),
+      .bvalid_i (ddr_bvalid),
+      .bready_i (ddr_bready),
+      .reg_o    (probe_ddr)
+  );
+
+  if (SRAM_AW == 0) begin : g_no_sram_probe
+    assign probe_sram = '0;
+    logic unused_s;
+    assign unused_s = &{s_awvalid, s_awready, s_wvalid, s_wready, s_bvalid, s_bready,
+                        s_arvalid, s_arready, s_rvalid, s_rready, s_rlast};
+  end else begin : g_sram_probe
+    pulsar_f2_probe u_probe_sram (
+        .clk_i,
+        .rst_i,
+        .busy_i   (busy),
+        .arvalid_i(s_arvalid),
+        .arready_i(s_arready),
+        .rvalid_i (s_rvalid),
+        .rready_i (s_rready),
+        .rlast_i  (s_rlast),
+        .awvalid_i(s_awvalid),
+        .awready_i(s_awready),
+        .wvalid_i (s_wvalid),
+        .wready_i (s_wready),
+        .bvalid_i (s_bvalid),
+        .bready_i (s_bready),
+        .reg_o    (probe_sram)
+    );
+  end
 
 endmodule

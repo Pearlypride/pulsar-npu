@@ -16,4 +16,10 @@
 `define PULSAR_DSP_CHAIN 0
 `define PULSAR_ACT_LUT 1
 `define PULSAR_USE_DSP 0
+`define PULSAR_W_PACK 0
+`define PULSAR_W_AFF 0
+`define PULSAR_W_ZP 0
+`define PULSAR_SRAM_AW 0
+`define PULSAR_SRAM_RD_LAT 10
+`define PULSAR_SRAM_B_LAT 4
 `endif
