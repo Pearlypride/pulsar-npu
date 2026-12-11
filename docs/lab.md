@@ -219,3 +219,17 @@ only section with numbers from a real device; its cards carry the chip "measured
 
 The legend says which columns are measured and which are model output. Without the result
 file the section says that there are no hardware measurements yet.
+
+### Determinism on hardware (stage 14)
+
+Below it, the block **Determinism on hardware** is fed by `benchmarks/results/f2_det.json`
+(`benchmarks/f2_det.py`, `make f2-det`; [f2-bringup.md](f2-bringup.md), step 8): the same
+network on one bitstream, from the memory on the chip (SRAM-only) and through the DDR4.
+- the verdict: how many runs from the on-chip memory, and whether every series gave one
+  cycle count equal to the model;
+- two histograms on one cycle axis (one bar = 10 cycles): MNIST through the DDR4 and MNIST
+  from the on-chip memory; the bars show the count and the share under the pointer;
+- a table of every series: memory, weights (INT8 / AF4), compiler layout, runs, wrong
+  outputs, the number of different cycle counts, and the model's number or range.
+
+Everything in the block is measured on AWS F2 (VU47P), except the "model" column.

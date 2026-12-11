@@ -725,6 +725,54 @@ class Collector:
         except (ValueError, KeyError, TypeError):
             return {}
 
+    # -------------------------------------------------------------- determinism on F2 (stage 14)
+    def f2det(self) -> dict:
+        """benchmarks/results/f2_det.json (benchmarks/f2_det.py): the same network on the same
+        bitstream from the on-chip memory and through the DDR4. Measured on AWS F2 (VU47P);
+        the model's number stands next to it. The histogram of the two MNIST series is
+        binned here (10 cycles a bar, one range for both)."""
+        p = self.root / "benchmarks" / "results" / "f2_det.json"
+        if not p.exists():
+            return {}
+        return self._cached("f2det", p.stat().st_mtime, lambda: self._f2det(p))
+
+    def _f2det(self, p: Path) -> dict:
+        try:
+            d = json.loads(_read(p))
+            rows = []
+            for name, x in d["series"].items():
+                m, sram = x["measured"], x["memory"] == "sram"
+                mod = x["model"]
+                best = None if sram else mod.get("bus") or mod["stage13"]   # the command-path model if computed
+                rows.append({"name": name, "net": x["net"], "memory": x["memory"], "wfmt": x["wfmt"],
+                             "layout": "groups" if x["store_groups"] else "beat" if x["store_beat"] else "",
+                             "runs": m["runs"], "wrong": x["wrong_output"] + x["bad_status"],
+                             "distinct": m["distinct"], "min": m["min"], "median": m["median"], "max": m["max"],
+                             "model": mod["cycles"] if sram else None,
+                             "exact": bool(x.get("cycle_exact")) if sram else None,
+                             "set": None if sram else [best["min"], best["max"]],
+                             "inside": None if sram else best.get("inside_share"),
+                             "bound": None if sram else mod["bound"]})
+            out = {"source": d["source"], "session": d["session"], "verdict": d["verdict"], "rows": rows}
+            a, b = d["series"].get("sram_mnist"), d["series"].get("ddr_mnist")
+            if a and b:
+                step = 10
+                lo = (min(a["measured"]["min"], b["measured"]["min"]) - 6 * step) // 100 * 100
+                hi = lo + -(-(max(a["measured"]["max"], b["measured"]["max"]) + 6 * step - lo) // 100) * 100
+
+                def bins(h):
+                    v = [0] * ((hi - lo) // step)
+                    for c, n in h:
+                        v[(c - lo) // step] += n
+                    return v
+                out["hist"] = {"lo": lo, "hi": hi, "step": step, "sram": bins(a["hist"]), "ddr": bins(b["hist"]),
+                               "sram_runs": a["measured"]["runs"], "ddr_runs": b["measured"]["runs"],
+                               "sram_cycles": a["measured"]["min"], "ddr_distinct": b["measured"]["distinct"],
+                               "ddr_min": b["measured"]["min"], "ddr_max": b["measured"]["max"]}
+            return out
+        except (ValueError, KeyError, TypeError):
+            return {}
+
     def snapshot(self) -> dict:
         self.jobs_cache = self.jobs()
         return {"time": time.time(), "root": str(self.root), "machine": self.machine(),
@@ -733,4 +781,4 @@ class Collector:
                 "ci": self.ci(), "metrics": self.metrics(), "actions": self.actions(),
                 "timeline": self.timeline(), "evolution": self.evolution(), "openlane": self.openlane(),
                 "cloud": self.cloud(), "live": self.live(), "showcase": self.showcase(),
-                "wfmt": self.wfmt(), "llm": self.llm(), "f2hw": self.f2hw()}
+                "wfmt": self.wfmt(), "llm": self.llm(), "f2hw": self.f2hw(), "f2det": self.f2det()}

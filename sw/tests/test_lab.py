@@ -274,3 +274,38 @@ def test_collector_f2hw(tmp_path):
     (res / "f2_hw.json").write_text("{broken")
     os.utime(res / "f2_hw.json", (2e9, 2e9))
     assert Collector(tmp_path).f2hw() == {}
+
+
+def test_collector_f2det(tmp_path):
+    """benchmarks/results/f2_det.json -> the Lab's "determinism on hardware" block: one row
+    per series, the on-chip series with the model's number and the verdict, and the two
+    MNIST histograms on one cycle axis."""
+    res = tmp_path / "benchmarks" / "results"
+    res.mkdir(parents=True)
+    assert Collector(tmp_path).f2det() == {}
+    sram = {"net": "mnist", "memory": "sram", "wfmt": "INT8", "store_beat": 0, "store_groups": 0,
+            "wrong_output": 0, "bad_status": 0, "cycle_exact": True, "model": {"cycles": 25212, "exact": True},
+            "measured": {"runs": 5000, "distinct": 1, "min": 25212, "median": 25212, "max": 25212},
+            "hist": [[25212, 5000]]}
+    ddr = {"net": "mnist", "memory": "ddr4", "wfmt": "INT8", "store_beat": 64, "store_groups": 4,
+           "wrong_output": 0, "bad_status": 0,
+           "model": {"stage13": {"min": 26437, "max": 26784}, "ideal": 26105, "bound": 37435,
+                     "bus": {"min": 26809, "max": 27153, "inside_share": 0.93}},
+           "measured": {"runs": 3, "distinct": 3, "min": 26624, "median": 26894, "max": 27174},
+           "hist": [[26624, 1], [26894, 1], [27174, 1]]}
+    d = {"source": "measured on AWS F2 (VU47P)", "session": {"afi": "agfi-x", "instance": "f2.6xlarge"},
+         "verdict": {"cycle_exact": True, "sram_runs": 5000, "sram_series": 1},
+         "series": {"sram_mnist": sram, "ddr_mnist": ddr}}
+    (res / "f2_det.json").write_text(json.dumps(d))
+    h = Collector(tmp_path).f2det()
+    a, b = h["rows"]
+    assert (a["memory"], a["model"], a["exact"], a["distinct"], a["set"]) == ("sram", 25212, True, 1, None)
+    assert (b["memory"], b["layout"], b["set"], b["bound"], b["exact"]) == ("ddr4", "groups", [26809, 27153], 37435, None)
+    assert b["inside"] == 0.93 and a["inside"] is None
+    g = h["hist"]
+    assert (g["lo"], g["hi"], g["step"]) == (25100, 27300, 10) and len(g["sram"]) == len(g["ddr"]) == 220
+    assert sum(g["sram"]) == 5000 and g["sram"][(25212 - 25100) // 10] == 5000 and sum(g["ddr"]) == 3
+    assert h["verdict"]["cycle_exact"] and "f2det" in Collector(tmp_path).snapshot()
+    (res / "f2_det.json").write_text("{broken")
+    os.utime(res / "f2_det.json", (2e9, 2e9))
+    assert Collector(tmp_path).f2det() == {}

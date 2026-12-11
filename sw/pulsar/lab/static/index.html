@@ -349,6 +349,7 @@ body.present.pm-bench #b-scope { height: calc(100% - 30px) !important; }
   <section>
     <h2><span data-i18n="lab.f2hw.title">Железо: AWS F2</span> <span class="ii" tabindex="0" data-i18n-tip="lab.f2hw.tip" data-tip="Первые замеры на настоящей плате: счётчики тактов самой карты. Рядом — модель и симуляция, каждая со своей подписью.">i</span></h2>
     <div id="f2hw"></div>
+    <div id="f2det" style="margin-top:14px"></div>
   </section>
 
   <section>
@@ -855,6 +856,35 @@ function renderF2hw() {
   el.innerHTML = h + "</div></div>";
 }
 
+function renderF2det() {
+  const D = S.f2det || {}, el = $("f2det");
+  if (!el) return;
+  if (!(D.rows || []).length) { el.innerHTML = ""; return; }
+  const meas = chip("ok", "●", t("lab.f2hw.measured")), s = D.session || {}, v = D.verdict || {}, H = D.hist;
+  const lay = (r) => r.layout ? " · " + t("lab.f2det.layout_" + r.layout) : "";
+  let h = `<div class="grid"><div class="card" style="grid-column:1/-1"><h3>${t("lab.f2det.title")} ${meas}</h3>
+    <div class="sub" style="margin-bottom:10px">${t("lab.f2det.session", {i: esc(s.instance), z: esc(s.zone), a: esc(s.afi), d: esc(s.date)})}</div>
+    <div class="big" style="font-size:20px">${v.cycle_exact ? t("lab.f2det.yes", {r: fmt(v.sram_runs), n: v.sram_series}) : t("lab.f2det.no")}</div>`;
+  if (H) h += `<div class="grid" style="margin-top:12px;grid-template-columns:1fr">
+      <div><div class="legend"><span><i style="background:var(--s2)"></i>${t("lab.f2det.ddr", {r: fmt(H.ddr_runs), d: fmt(H.ddr_distinct), a: fmt(H.ddr_min), b: fmt(H.ddr_max)})}</span></div><div id="f2det-ddr"></div></div>
+      <div><div class="legend"><span><i style="background:var(--s1)"></i>${t("lab.f2det.sram", {r: fmt(H.sram_runs), c: fmt(H.sram_cycles)})}</span></div><div id="f2det-sram"></div></div></div>`;
+  h += `<div style="overflow-x:auto;margin-top:10px"><table><tr><th>${t("lab.f2det.col_series")}</th><th>${t("lab.f2det.col_mem")}</th><th>${t("lab.f2det.col_w")}</th>
+      <th class="num">${t("lab.f2hw.col_runs")}</th><th class="num">${t("lab.f2hw.col_wrong")}</th><th class="num">${t("lab.f2det.col_distinct")}</th>
+      <th class="num">${t("lab.f2hw.col_cycles")}</th><th class="num">${t("lab.f2det.col_model")}</th></tr>${
+      D.rows.map((r) => `<tr><td>${esc(r.net)}</td><td>${t("lab.f2det.mem_" + r.memory)}${lay(r)}</td><td>${esc(r.wfmt)}</td>
+        <td class="num">${fmt(r.runs)}</td><td class="num">${r.wrong}</td><td class="num"><b>${fmt(r.distinct)}</b></td>
+        <td class="num">${r.min === r.max ? `<b>${fmt(r.min)}</b>` : `${fmt(r.min)} / <b>${fmt(r.median)}</b> / ${fmt(r.max)}`}</td>
+        <td class="num">${r.memory === "sram" ? `${fmt(r.model)} ${r.exact ? chip("ok", "=", t("lab.f2det.equal")) : chip("serious", "≠", t("lab.f2det.differs"))}` : `${fmt(r.set[0])} – ${fmt(r.set[1])}${r.inside == null ? "" : ` <span class="sub">(${fmt(100 * r.inside, 0)} %)</span>`}`}</td></tr>`).join("")}</table></div>
+    <div class="sub" style="margin-top:8px">${t("lab.f2det.legend")}</div></div></div>`;
+  el.innerHTML = h;
+  if (H) {
+    const bars = (a, color, runs) => a.map((n, i) => ({label: fmt(H.lo + i * H.step), value: n, color,
+      tip: `${fmt(H.lo + i * H.step)} – ${fmt(H.lo + (i + 1) * H.step - 1)}: <b>${fmt(n)}</b> (${fmt(100 * n / runs, 1)} %)`}));
+    barChart($("f2det-ddr"), bars(H.ddr, "var(--s2)", H.ddr_runs), {h: 150});
+    barChart($("f2det-sram"), bars(H.sram, "var(--s1)", H.sram_runs), {h: 150, xLabel: t("lab.f2det.x")});
+  }
+}
+
 function llmName(s) {
   const pairs = t("lab.llm.terms");
   if (pairs && pairs !== "lab.llm.terms") for (const p of pairs.split("|")) { const [a, b] = p.split("="); s = s.split(a).join(b); }
@@ -954,7 +984,7 @@ function renderOpenlane() {
 const dur_ = (s) => dur(s);
 const R = {machine: renderTiles, jobs: () => { renderTiles(); renderJobs(); }, pipelines: renderJobs, logs: renderLogs,
   builds: renderBuilds, tests: () => { renderTests(); renderTiles(); }, model_vs_rtl: () => { renderTests(); renderTiles(); },
-  ci: () => { renderTests(); renderTiles(); }, metrics: renderMetrics, wfmt: renderWfmt, llm: renderLlm, f2hw: renderF2hw, actions: renderFeed, timeline: renderTimeline, showcase: () => {},
+  ci: () => { renderTests(); renderTiles(); }, metrics: renderMetrics, wfmt: renderWfmt, llm: renderLlm, f2hw: () => { renderF2hw(); renderF2det(); }, f2det: renderF2det, actions: renderFeed, timeline: renderTimeline, showcase: () => {},
   evolution: () => window.__chipEvolution && window.__chipEvolution(S.evolution),
   openlane: renderOpenlane, cloud: () => { renderTiles(); renderJobs(); },
   live: () => window.__chipLive && window.__chipLive(S.live),
