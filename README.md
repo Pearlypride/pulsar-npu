@@ -19,7 +19,31 @@ benchmarks — in one open repository.
 > not ordered; phase A stays the supported open-source target, phase B (DDR3) is frozen
 > in simulation (ADR-0018). **First hardware:** AWS EC2 F2 (VU47P), N = 16 at 250 MHz, stage 13:
 > outputs bit-exact in 1,088,705 runs, numbers and what the model does not yet describe in
-> [benchmarks/results/f2_hw.md](benchmarks/results/f2_hw.md). Next: AMD KV260.
+> [benchmarks/results/f2_hw.md](benchmarks/results/f2_hw.md). **Stage 14:** with the network in
+> the memory on the chip (SRAM-only) every run on the card takes the same number of cycles,
+> equal to the model (below). Next: AMD KV260.
+
+## Determinism on hardware
+
+![MNIST on AWS F2: cycles per inference through DDR4 and from the on-chip memory](docs/img/f2_determinism.en.svg)
+
+**Measured on AWS F2 (VU47P)**, stage 14. One bitstream (AFI `agfi-09c0233d5eaca2723`, N = 16,
+250 MHz), one network (MNIST-CNN, INT8), the memory chosen by a register:
+
+| memory | runs | different cycle counts | min / median / max, cycles | cycle model |
+|---|---:|---:|---|---|
+| on the chip (SRAM-only, 1 MiB of UltraRAM) | 5,000 | **1** | 25,212 / 25,212 / 25,212 | 25,212: **equal in every run** |
+| DDR4 (the shell's controller) | 5,000 | 464 | 26,849 / 27,040 / 27,333 | a range over stall phases, 26,898 – 27,341 (93 % of the runs inside); bound 37,435, no run above |
+
+From the on-chip memory the session made 605,554 runs in 6 series (self-test, MNIST INT8,
+MNIST with 4-bit weights AF4, another compiler layout, 5 minutes back to back, and again
+after the DDR4 runs): each series gave one cycle count, the one the model computed before
+the session. In the 17,000 runs that recorded them, all 10 hardware counters and all 16
+registers of the memory port equal the model too, and the DDR4 port saw no request. Every
+output is bit-exact. The policy "no
+external memory in the loop — latency known to the cycle" now holds on a real device, for
+networks that fit 1 MiB. All numbers: [benchmarks/results/f2_det.md](benchmarks/results/f2_det.md);
+the design: [ADR-0028](docs/decisions/0028-sram-only-mode-f2.md).
 
 ## Goals
 
@@ -87,7 +111,8 @@ Details: [docs/architecture.md](docs/architecture.md) · ISA draft: [docs/isa.md
 | 11    | A small language model (SmolLM2-135M) through the weight path, in software: integer reference, GPTQ with sequential Hessians, perplexity and ARC-Easy; what the stage-10 accuracy holds for | done in software, no hardware ([docs/llm.md](docs/llm.md), ADR-0026, [benchmarks/results/llm.md](benchmarks/results/llm.md)) |
 | 12    | Weight decoder v2: 4-bit multiplier and zero point per lane (`W_AFF`, `W_ZP`), AF4 / AF3; row scale chosen per network; CNN accuracy measured inside and outside the calibration classes | done in simulation (ADR-0027, [benchmarks/results/wfmt.md](benchmarks/results/wfmt.md), [benchmarks/results/llm.md](benchmarks/results/llm.md)) |
 | 13    | First run on AWS F2 (VU47P): self-test, MNIST and ResNet-18 on the card, hardware counters against the model, DDR4 model calibrated on micro programs, 32-minute stability run | **measured on AWS F2 (VU47P)**, N = 16, 250 MHz: 1,088,705 runs, every output bit-exact; median MNIST 26,894 cycles (107.6 µs), ResNet-18 10,291,802 cycles (41.2 ms). Cycle counts are not reproducible on the card; the calibrated model is within 3.1 % / 1.0 % / 0.02 % of the medians (self-test / MNIST / ResNet-18) and every run is below the bound ([benchmarks/results/f2_hw.md](benchmarks/results/f2_hw.md), ADR-0021) |
-| 14    | `benchmarks/REPORT.md`: TOPS/W vs Jetson Orin Nano and Coral Edge TPU (measured on F2 / KV260) | —      |
+| 14    | SRAM-only mode on AWS F2: the network in 1 MiB of UltraRAM on the chip, chosen by a register next to the DDR4; weight decoder v2 and memory-port measurement registers in the same AFI; a model of the DDR4 controller's shared command path | **measured on AWS F2 (VU47P)**, 250 MHz (post-route WNS +0.036 ns): 605,554 runs from the on-chip memory, every series one cycle count equal to the model (MNIST 25,212; AF4 23,758), counters and port registers equal in the 17,000 runs that recorded them; through the DDR4 on the same bitstream 464 different cycle counts in 5,000 runs. The command-path model, fitted on stage-13 data only, puts 93 % of the new MNIST runs inside its range (stage-13 model: 17 %) ([benchmarks/results/f2_det.md](benchmarks/results/f2_det.md), [f2_bus.md](benchmarks/results/f2_bus.md), ADR-0028) |
+| 15    | `benchmarks/REPORT.md`: TOPS/W vs Jetson Orin Nano and Coral Edge TPU (measured on F2 / KV260) | —      |
 
 Each stage ends with green tests and a commit; the next stage does not start
 until the current one is covered by tests.

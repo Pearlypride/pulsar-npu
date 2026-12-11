@@ -50,6 +50,19 @@ two-slot rings (weights + parameters, input tiles, output tiles) with one SYNC c
 each. One unit of lookahead gives double buffering and prefetches the next layer's
 weights while the current layer computes.
 
+## STORE layout for the F2 DDR4 (stage 14, an option)
+
+The DDR4 controller of the AWS shell reads and rewrites a 64-byte word that a STORE fills
+only partly, and such writes delay the reads after them
+([benchmarks/results/f2_bus.md](../benchmarks/results/f2_bus.md)). `compile_network(...,
+store_beat=64)` starts every STORE segment on a 64-byte word and makes the row pitch a
+multiple of it; `store_groups=4` also makes the pitch odd in words, so that consecutive
+segments end in different DDR4 bank groups (`pulsar-f2 --store-align beat|groups`). Outputs
+do not change. Measured on AWS F2 (VU47P), MNIST through the DDR4, median of 5,000 runs:
+default layout 27,040 cycles, `beat` 27,119, `groups` 27,322 — the writes wait less, the
+wider pitch costs more LOAD rows, so the default layout stays
+([benchmarks/results/f2_det.md](../benchmarks/results/f2_det.md), section 4).
+
 ## Results
 
 - [MNIST-CNN](../benchmarks/results/mnist.md): 98.20 % accuracy (= ONNX Runtime INT8),

@@ -219,31 +219,71 @@ Result of the first session: [benchmarks/results/f2_hw.md](../benchmarks/results
 (every number there is measured on AWS F2 (VU47P), or labelled model / assumed / XSIM);
 the decisions are in ADR-0021, "Part B, step 5".
 
-## 7. Next AFI: weight decoder v2 (plan only, nothing built)
+## 7. The AFI of stage 14: weight decoder v2, on-chip memory, port probes
 
-The AFI on F2 today (`agfi-0004fac1139abe576`, stage 8c) has no weight decoder: INT8 weights
-only. An AFI with the decoder of ADR-0024 / ADR-0027 (`W_PACK`, `W_AFF`, `W_ZP`) is a
-separate step with its own go-ahead. The order, with what each step costs:
+Built and run in stage 14 (ADR-0028). Configuration `n16v2` (`pulsar.f2.spec`): N = 16, the
+weight decoder of ADR-0027 (`W_PACK`, `W_AFF`, `W_ZP`), 1 MiB of UltraRAM behind the same
+path as the DDR4, and 16 measurement registers per memory port. AFI
+`agfi-09c0233d5eaca2723` (`afi-00f8feca0f5b5afc8`). `n16s` is the same without the decoder
+(the fallback, built, no AFI made); `n16` and its AFI are unchanged.
 
-| # | step | where | estimate |
-|---|---|---|---|
-| 1 | CL parameters: `W_PACK` / `W_AFF` / `W_ZP` through `pulsar_cl_core` and `cl_pulsar.sv` (three more `PULSAR_*` defines from `F2Spec.defines()`), a configuration `n16v2` in `pulsar.f2.spec`, feature bits in the CL `CONFIG` register so that `probe` tells the AFIs apart | repository | no AWS |
-| 2 | measurement registers for the DDR4 port, readable after the run: the free-running CL cycle counter latched at START (orders runs by stall phase), and the cycle of the first AR, the first R beat, the last W beat and the last B of a run. Stage 13 had only totals: `rd_cmd` stayed an estimate, and the delay of a read behind writes had to be inferred from whole programs | repository | no AWS |
-| 3 | CL simulation (`sim/aws_f2`): the n16 suite unchanged for `n16v2` (INT8 programs must give the same counters: the decoder is bypassed), plus a packed MNIST (AF4, AF3, mixed) bit-exact with all counters equal to the model | cloud worker | ≈ $0.1 |
-| 4 | HDK XSIM with the real `sh_ddr` on the build instance, trace with a packed network | r6i.2xlarge, ≈ 1 h | ≈ $0.5 |
-| 5 | Vivado build (`scripts/f2_build.sh n16v2`) | r6i.2xlarge, ≈ 45 – 60 min | ≈ $0.5 |
-| 6 | AFI from the tarball | S3 | cents |
-| 7 | F2 session: self-test, MNIST INT8 (same outputs and memory-independent counters as in stage 13, cycles in the same distribution: the card is not reproducible to the cycle), MNIST AF4 / AF3 with GPTQ, ResNet-18 AF4; cycles against the recomputed bound | f2.6xlarge, ≈ 1 h | ≈ $2 |
+| step | result |
+|---|---|
+| CL simulation, Verilator (`sim/aws_f2/test_cl.py::test_cl_n16v2`, `test_f2_sram.py`) | the n16 suite passes unchanged; from the on-chip memory every counter and every port register equals the model at any start time, the `sh_ddr` port sees no request |
+| HDK XSIM with the real `sh_ddr` (`scripts/f2_xsim.sh run n16v2`, 21 min) | pass; MNIST from the on-chip memory 25,212 cycles, AF4 23,758: equal to the model (simulation) |
+| Vivado 2025.2, both configurations side by side on one r6i.4xlarge | 2,470 s; post-route WNS **+0.036 ns** at 250 MHz (`n16s`: +0.048 ns); 34 UltraRAM blocks |
+| AFI | available 19 min after the upload |
 
-**Known risk: timing.** The current AFI closed 250 MHz with WNS +0.041 ns. The decoder adds
-logic (Yosys estimate at N = 16: +2,836 LUT, +679 FF over no decoder, ADR-0027) next to the
-weight scratchpad in SLR2. Its own path is registered (fixed latency 3), so it should not be
-the critical path, but the placement changes. If WNS goes negative: first another
-placement / phys_opt directive, then a register stage on the worst path (the stage-8c report hid
-its cell names, so the first job is a report that names the path), then `--dsp on`. A build that misses timing is
-not turned into an AFI.
+Registers the stage added (OCL, BAR0; `pulsar_f2_ocl.sv`):
 
-**Not in this plan:** N = 32, HBM, the LLM path on hardware.
+| address | register |
+|---|---|
+| 0x1004 `CONFIG` | [24] `W_PACK`, [25] `W_AFF`, [26] `W_ZP`, [27] stage-14 registers present, [31:28] on-chip memory: 0 = none, else log2(bytes) - 16 |
+| 0x1008 `STATUS` | [2] busy, [3] on-chip memory in use, [4] a request ever met a full queue in the on-chip memory (must stay 0) |
+| 0x1028 `MEM_SEL` | write bit 0: 1 = on-chip memory, 0 = DDR4; read: [0] requested, [1] in use. The switch waits for PULSAR to be idle with nothing in flight |
+| 0x1030 / 0x1034 `RUN_T` | the free-running CL cycle counter at the first cycle of the last run |
+| 0x1080 … 0x10BC | probe of the DDR4 port: `ar r aw w b t_ar0 t_r0 t_r1 t_w1 t_b1 ar_stall aw_stall w_stall r_wait r_gap w_busy` |
+| 0x10C0 … 0x10FC | the same for the on-chip memory port |
+
+## 8. The session of stage 14: the same network from the on-chip memory and through the DDR4
+
+```bash
+export PULSAR_F2_LIMIT=22.68            # what was spent before + the $20 allowed for this session
+scripts/f2_run.sh up --minutes 90       # PAID from here
+scripts/f2_run.sh setup
+scripts/f2_det_session.sh agfi-09c0233d5eaca2723 5000    # every step, results in build/f2/hw/s2/
+scripts/f2_run.sh pull && scripts/f2_run.sh down
+benchmarks/f2_det.py pack build/f2/hw/s2                 # -> benchmarks/results/f2_hw/s2/ (committed)
+make f2-det                                              # -> benchmarks/results/f2_det.md, docs/img/
+```
+
+`pulsar-f2 --config n16v2 --mem sram …` switches `MEM_SEL`, loads the image into the on-chip
+memory through PCIS and runs from there; without `--mem sram` the same AFI runs from the
+DDR4. `--wfmt AF4` packs every layer's weights (decoder v2). `bench --probes` records both
+ports' registers for every run. In the on-chip mode `bench` and `soak` exit with 1 unless
+every run takes exactly the model's number of cycles.
+
+Results ([benchmarks/results/f2_det.md](../benchmarks/results/f2_det.md); measured on AWS F2
+(VU47P), 33 minutes, $1.10):
+
+| series | runs | different cycle counts | min / median / max | model |
+|---|---:|---:|---|---|
+| on-chip, self-test | 5,000 | 1 | 3,671 | 3,671, equal |
+| on-chip, MNIST INT8 | 5,000 + 588,554 (5 minutes) + 1,000 | 1 | 25,212 | 25,212, equal |
+| on-chip, MNIST AF4 | 5,000 | 1 | 23,758 | 23,758, equal |
+| on-chip, MNIST, layout `groups` | 1,000 | 1 | 25,708 | 25,708, equal |
+| DDR4, MNIST INT8 | 5,000 | 464 | 26,849 / 27,040 / 27,333 | range 26,898 – 27,341 with the command path (93 % inside); 26,613 – 26,935 without (17 %) |
+| DDR4, MNIST AF4 | 5,000 | 525 | 24,670 / 24,989 / 25,210 | 24,762 – 25,181 (84 %); 24,541 – 24,828 (20 %) |
+| DDR4, ResNet-18 AF4 | 50 | 48 | 10,118,183 / 10,119,369 / 10,121,040 | no run inside either range (10,101,902 – 10,102,663; 10,128,353 – 10,129,114); bound 11,036,903 |
+
+Every output of the session is bit-exact with the golden model; no DDR4 run is above its
+bound. The question stage
+13 left open about the DDR4 (reads delayed behind partly written 64-byte words) is answered
+from the stage-13 data in [benchmarks/results/f2_bus.md](../benchmarks/results/f2_bus.md);
+`--store-align beat|groups` are the compiler layouts that follow from it.
+
+**Not done:** N = 32, HBM, the LLM path on hardware, an on-chip memory large enough for
+ResNet-18.
 
 ---
 

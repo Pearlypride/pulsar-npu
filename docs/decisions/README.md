@@ -35,6 +35,7 @@ never deleted — a reversed decision gets a new ADR with status *Superseded by*
 | 0024 | [Weight formats below 8 bits: packed tiles, fixed-latency decoder, per-layer choice in the compiler](0024-sub-8-bit-weight-formats.md) | Accepted |
 | 0025 | [GPTQ in the compiler: codes chosen on the layer output, format and hardware unchanged](0025-gptq.md) | Accepted |
 | 0027 | [Weight decoder v2: a 4-bit multiplier and a zero point per lane and tile group](0027-weight-decoder-v2.md) | Accepted |
+| 0028 | [SRAM-only mode on AWS F2: an on-chip memory with an exact timing contract, chosen by a register](0028-sram-only-mode-f2.md) | Accepted |
 | 0026 | [The way to a transformer / LLM: what GPTQ and the packed weights cover, what the hardware lacks](0026-llm-path.md) | Proposed; stage-11 amendment with software measurements |
 
 Candidates (not written yet): GEMV / batch-1 mode and INT8 packing in DSP48E2 (stage 5),
