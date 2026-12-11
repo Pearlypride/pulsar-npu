@@ -100,6 +100,24 @@ Numbers and tables: `benchmarks/results/llm.md`; decisions: ADR-0026, the stage-
 - **Smaller models compress worse**: the same grids cost 1.54 × / 1.27 × / 1.13 × on
   SmolLM2-360M where they cost 2.09 × / 1.34 × / 1.25 × on SmolLM2-135M.
 
+## Decoder v2 (stage 12, ADR-0027)
+
+The weight formats AF4 / AF3 of decoder v2 (a 4-bit multiplier and zero point per output
+channel and group of G tiles of 16 inputs) are measured by `benchmarks/llm_v2.py`
+(`make bench-llm-v2`); the integer reference is the one above, the row scale is not clipped.
+WikiText-2 test perplexity against the float model:
+
+| weights | bits per weight | SmolLM2-135M | SmolLM2-360M |
+|---|---:|---:|---:|
+| INT8 | 8 | 1.11× | 1.12× |
+| INT4, shift per tile (v1) | 4 | 1.63× | 1.52× |
+| AF4, G = 8 (128 inputs) | 4.06 | 1.42× | 1.30× |
+| **AF4, G = 1 (16 inputs)** | 4.50 | **1.22×** | **1.20×** |
+| AF3, G = 1 | 3.50 | 1.65× | 1.46× |
+
+ARC-Easy with AF4, G = 1: 59.2 % (135M; float 64.4 %) and 67.5 % (360M; float 70.4 %).
+Of the 1.22× on 135M, the weights alone (wide activations) are 1.17×.
+
 ## Methodology
 
 - Calibration: WikiText-2 *train*. Every choice (number formats, layer sensitivities, the

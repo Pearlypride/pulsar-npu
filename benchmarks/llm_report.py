@@ -78,8 +78,30 @@ def grids(g: dict) -> list:
     return L + [""]
 
 
+def v2_section(v: dict) -> list:
+    """Stage 12: the decoder-v2 formats on the integer reference (llm_v2.py)."""
+    fp = next(x for x in v["rows"] if x["name"] == "FP")
+    L = [f"## Decoder v2: affine weights on the integer reference ({v['model']}, {v['weights'] / 1e6:.1f} M weights)",
+         "", "Weight = s[c] · (code − z) · m, a 4-bit multiplier m and zero point z per output channel and "
+         "group of G tiles of 16 inputs (ADR-0027). Integer reference as above (activations INT8, MLP inner "
+         "path INT16, residual INT16 per dimension) unless the row says otherwise; GPTQ sequential; the row "
+         "scale is never clipped. Bits per weight include the (m, z) bytes. **Bold**: chosen on the held-out "
+         f"*train* windows among the rows with <= {v['max_bits_for_choice']} bits per weight (the test split "
+         "took no part).", "",
+         "| weights | bits per weight | perplexity (held-out train) | perplexity (test) | against FP | ARC-Easy |",
+         "|---|---:|---:|---:|---:|---:|",
+         f"| FP | 16 | {fp['held_ppl']:.2f} | {fp['test_ppl']:.2f} | | {100 * fp['arc_easy']:.1f} % |"]
+    for x in v["rows"]:
+        if x["name"] == "FP":
+            continue
+        name = f"**{x['name']}**" if x.get("chosen") else x["name"]
+        L.append(f"| {name} | {x['weight_bits']:.2f} | {x['held_ppl']:.2f} | {x['test_ppl']:.2f} | "
+                 f"{x['test_ppl'] / fp['test_ppl']:.2f}× | {100 * x['arc_easy']:.1f} % |")
+    return L + [""]
+
+
 def report(r: dict, cap: dict | None, cyc: dict | None, grid: dict | None = None,
-           grid2: dict | None = None) -> str:
+           grid2: dict | None = None, v2: list | None = None) -> str:
     rows = {x["name"]: x for x in r["rows"]}
     fp = rows["FP"]
     c = r["config"]
@@ -120,6 +142,8 @@ def report(r: dict, cap: dict | None, cyc: dict | None, grid: dict | None = None
           "clipping\": the same format, the scale of a weight row taken from its largest weight instead of the "
           "stage-9 clipping search (chosen on held-out text, see the weight grids below). Models of this size "
           "(135 M weights) lose more to quantization than larger ones; the 360 M table below shows it.", ""]
+    for v in (v2 or []):
+        L += v2_section(v)
     if grid:
         L += causes(r, grid) + grids(grid)
     if grid2:
@@ -215,7 +239,8 @@ def main() -> None:
     a = ap.parse_args()
     r = _load(f"llm_{a.model}{'-quick' if a.quick else ''}.json")
     text = report(r, _load("llm_capacity.json"), _load(f"llm_cycles_{a.model}.json"),
-                  _load(f"llm_grid_{a.model}.json"), _load("llm_grid_SmolLM2-360M.json"))
+                  _load(f"llm_grid_{a.model}.json"), _load("llm_grid_SmolLM2-360M.json"),
+                  [x for x in (_load(f"llm_v2_{m}.json") for m in ("SmolLM2-135M", "SmolLM2-360M")) if x])
     (OUT / ("llm_quick.md" if a.quick else "llm.md")).write_text(text)
     print(text[:600])
 

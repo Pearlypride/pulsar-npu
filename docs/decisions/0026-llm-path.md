@@ -340,3 +340,46 @@ is known now: the format is not what stands in the way (1.5× with it, 1.25× wi
 reference grid); the remaining distance is the zero point and the table, then
 quantization-aware fine-tuning or a larger model (360 M loses 1.13× – 1.54× where 135 M
 loses 1.25× – 2.09×).
+
+## Amendment, 2026-12-11 (stage 12): decoder v2 on the language model
+
+Decoder v2 (ADR-0027) puts a 4-bit multiplier m and zero point z per output channel and
+group of G tiles of 16 inputs into the hardware. Integer reference of stage 11 (activations
+INT8, MLP inner path INT16, residual INT16 per dimension), GPTQ sequential, row scale not
+clipped. SmolLM2-135M, WikiText-2 test perplexity (float 20.81) / ARC-Easy (float 64.4 %);
+bits per weight include the (m, z) bytes:
+
+| weights | bits per weight | perplexity | against float | ARC-Easy |
+|---|---:|---:|---:|---:|
+| INT8 | 8 | 23.17 | 1.11× | 62.0 % |
+| INT4, shift per tile (v1), row scale clipped (stage 11 default) | 4 | 42.56 | 2.04× | 44.7 % |
+| INT4, shift per tile (v1) | 4 | 33.90 | 1.63× | 52.3 % |
+| AF4, G = 8 (128 inputs) | 4.06 | 29.52 | 1.42× | 55.3 % |
+| AF4, G = 2 (32 inputs) | 4.25 | 26.01 | 1.25× | 57.5 % |
+| **AF4, G = 1 (16 inputs)** — chosen on held-out text | 4.50 | 25.44 | **1.22×** | 59.2 % |
+| AF4, G = 1, no zero point (`W_ZP = 0`) | 4.50 | 26.38 | 1.27× | 59.0 % |
+| AF4, G = 8, no zero point | 4.06 | 34.72 | 1.67× | 51.8 % |
+| AF4, G = 1, table INT8 | 5.24 | 24.46 | 1.18× | 61.0 % |
+| AF3, G = 1 | 3.50 | 34.43 | 1.65× | 49.7 % |
+
+Where the remaining distance is (held-out and test agree):
+
+- The weights alone (every activation wide): AF4, G = 1 gives 24.39 (1.17×). The INT8
+  activations add the rest (25.44); INT16 norm outputs would take back half of it (25.00).
+- INT8 alone costs 1.11×, so 4-bit AF4 with G = 1 is 1.10× of the INT8 model.
+- The zero point matters at coarse groups (G = 8: 1.42× with, 1.67× without) and little at
+  G = 1 (1.22× / 1.27×).
+- 3 bits are still far (1.65×).
+
+Target of stage 12, "about 1.2× of float at 4 bits on 135 M": **1.22× at 4.5 stored bits**
+(4 + one byte per 16 inputs); at 4.06 bits (G = 8) it is 1.42×. Not reached at a strict 4.0.
+
+SmolLM2-360M (361.8 M weights; float 15.29 / 70.4 %), the same protocol, six rows:
+INT8 17.07 (1.12×, 69.4 %); INT4 v1 23.20 (1.52×, 60.5 %); AF4 G = 8 19.94 (1.30×, 63.2 %);
+**AF4 G = 1 18.28 (1.20×, 67.5 %)**; AF4 G = 1 with the table INT8 (4.96 bits) 17.94 (1.17×,
+68.8 %); AF3 G = 1 22.31 (1.46×, 61.4 %). The larger model loses less in every row; nothing
+here says how models of billions of weights behave.
+
+For the hardware: the zero point and a fine group are what the language model needs; the
+multiplier alone (no zero point) at G = 8 is no better than the v1 shift. The weight decoder
+of ADR-0027 supports G = 1 at 0.5 bit per weight of side bytes.

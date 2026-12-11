@@ -13,7 +13,8 @@ exponent per dimension; the row scale is never clipped (the stage-11 finding).
 Data protocol of stage 11: calibration on WikiText-2 train windows, the held-out train
 windows for every comparison, WikiText-2 test and ARC-Easy for every row of the list
 (fixed in advance: no row is added or dropped by its test result). "Chosen on held-out":
-the configuration with the lowest held-out perplexity at <= 4.5 stored bits per weight.
+the configuration with the lowest held-out perplexity at <= 4.5 stored bits per weight,
+among the rows with the reference activations (the diagnostic rows change the activations).
 
   python benchmarks/llm_v2.py [--model SmolLM2-135M] [--quick] [--jobs N]
 """
@@ -117,7 +118,10 @@ def main() -> None:
     hn = E.nll_windows(["FP", *nets], held, a.jobs, "held")
     held_ppl = {k: E.ppl(v, held) for k, v in hn.items()}
     bits = {k: q.weight_bits() for k, q in nets.items()}
-    ok = {k: v for k, v in held_ppl.items() if k != "FP" and bits[k] <= MAX_BITS}
+    # the choice is among the rows with the reference activations (INT8, MLP inner path INT16):
+    # the diagnostic rows change the activation hardware, not the weight format
+    ok = {k: v for k, v in held_ppl.items()
+          if k != "FP" and bits[k] <= MAX_BITS and cf[k].get("bits") == E.MLP16}
     chosen = min(ok, key=ok.get)
     print(f"held-out: {json.dumps(held_ppl, indent=1)}\nchosen on held-out (<= {MAX_BITS} bit): {chosen}",
           flush=True)
