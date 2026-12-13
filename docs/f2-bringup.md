@@ -172,6 +172,26 @@ scripts/f2_run.sh down                  # terminate, cost of the session
 `spent` adds up all F2 sessions against the limit (`PULSAR_F2_LIMIT`, $30 by default; `up`
 refuses to launch above it).
 
+**Evidence of a session (stage 15).** `up --session <name>` names the session (default: the
+launch time), and `f2_run.sh` records what ran where without being asked: after every
+`f2 afi-load`, at `pull` and at `down`. In `build/f2/hw/<session>/evidence/`:
+
+| file | what | from |
+|---|---|---|
+| `instance.jsonl` | instance id, type, zone, AMI, kernel, time; one line per collection | the instance's own metadata service |
+| `fpga-describe-local-image.<when>.txt` | the loaded AFI, shell version, PCI ids, metrics | the card (`fpga-describe-local-image -S 0 -H -M`) |
+| `lspci.txt` | the FPGA's PCI functions | the instance |
+| `launch.json` | launch time and state of the instance | EC2 (`describe-instances`) |
+| `afi.<agfi>.json` | the AFI: ids, shell version, creation time (no account id) | EC2 (`describe-fpga-images`) |
+| `repo.txt` | commit of this repository and modified files at the time | the laptop |
+| `termination.json` | boot and termination time, minutes, price, cost | the ledger, at `down` |
+
+`pull` makes `build/f2/hw/<session>/SHA256SUMS` on the instance (every raw result, log and
+evidence file) before the copy and checks it on the laptop after. `benchmarks/f2_det.py
+pack` stores such a session byte for byte (gzip), so the hashes still describe the files
+in the repository. `termination.json` is written after the instance is gone and is not in
+the list.
+
 `sudo` is needed because the BARs are the device's sysfs `resource*` files (root only). A
 udev rule giving a group read / write on them works too.
 
@@ -282,8 +302,45 @@ bound. The question stage
 from the stage-13 data in [benchmarks/results/f2_bus.md](../benchmarks/results/f2_bus.md);
 `--store-align beat|groups` are the compiler layouts that follow from it.
 
-**Not done:** N = 32, HBM, the LLM path on hardware, an on-chip memory large enough for
-ResNet-18.
+## 9. Stage 15: 16 MiB of on-chip memory, ResNet-18 from it
+
+Configuration `n16v3` (ADR-0029): `n16v2` with 16 MiB of UltraRAM (16 banks of 1 MiB behind a
+register tree; read latency 16 cycles instead of 10, still a constant). AFI
+`agfi-00861003f9dd3d63a` (`afi-064e1b9cc2ba5aa4d`). `n16v2` and its AFI are unchanged.
+
+| step | result |
+|---|---|
+| CL simulation, Verilator (`test_cl.py::test_cl_n16v3`, `test_f2_sram.py::test_f2_sram_banks*`) | the banked memory in lock-step with the model's memory; a place in every bank written and read back through PCIS |
+| HDK XSIM with the real `sh_ddr` (`scripts/f2_xsim.sh run n16v3`) | pass; MNIST from the on-chip memory 25,351 cycles, AF4 23,864: equal to the model (simulation) |
+| Vivado 2025.2, one r6i.4xlarge, 56 min of instance time | 2,894 s; post-route WNS **+0.002 ns** at 250 MHz, WHS +0.010 ns; 514 UltraRAM blocks |
+| AFI | available 19 min after the upload |
+
+```bash
+scripts/f2_run.sh up --minutes 90 --session s3 && scripts/f2_run.sh setup
+scripts/f2_det16_session.sh agfi-00861003f9dd3d63a 2000 s3   # the steps run detached on the instance
+scripts/f2_run.sh pull && scripts/f2_run.sh down             # hashes checked; instance terminated
+benchmarks/f2_det.py pack build/f2/hw/s3 --session s3        # -> benchmarks/results/f2_hw/s3/ (byte for byte)
+make f2-det16                                                # -> benchmarks/results/f2_det16.md, docs/img/
+```
+
+Results ([benchmarks/results/f2_det16.md](../benchmarks/results/f2_det16.md); measured on AWS
+F2 (VU47P), 65 minutes, $2.15):
+
+| series | runs | different cycle counts | min / median / max | model |
+|---|---:|---:|---|---|
+| on-chip, self-test | 5,000 | 1 | 3,755 | 3,755, equal |
+| on-chip, MNIST INT8 | 5,000 | 1 | 25,351 | 25,351, equal |
+| on-chip, MNIST AF4 | 5,000 | 1 | 23,864 | 23,864, equal |
+| on-chip, ResNet-18 AF4 | 2,000 + 1,000 + 5,206 (5 minutes) | 1 | 10,016,402 (40.066 ms) | 10,016,402, equal |
+| DDR4, MNIST INT8 | 5,000 | 461 | 26,850 / 27,027 / 27,338 | 26,898 – 27,341 with the command path (92 % inside) |
+| DDR4, ResNet-18 AF4 | 2,000 | 1,314 | 10,117,954 / 10,118,917 / 10,121,446 (40.472 – 40.486 ms) | no run inside either range; bound 11,036,903, no run above |
+
+Every output is bit-exact. One thing is not explained: in 3 of the 2,000 DDR4 runs of
+ResNet-18 the measurement registers of the DDR4 port count one read request (2 beats) fewer
+than in the others, while the outputs and PULSAR's instruction counter are the usual ones.
+
+**Not done:** N = 32, HBM, the LLM path on hardware, ResNet-18 with INT8 weights on the chip
+(it needs more than 16 MiB), a timing margin worth the name (+0.002 ns).
 
 ---
 
