@@ -81,7 +81,7 @@ SV_SRCS := $(sort $(shell find $(ROOT)/rtl $(ROOT)/fpga -type f \( -name '*.sv' 
 BOARD_DIR := $(ROOT)/fpga/qmtech_xc7a100t
 
 
-.PHONY: f2-hw f2-hw-local f2-bus f2-bus-local f2-det f2-det-local f2-det16 f2-det16-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
+.PHONY: f2-hw f2-hw-local f2-bus f2-bus-local f2-det f2-det-local f2-det16 f2-det16-local evidence-check evidence-recompute evidence-recompute-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
 .PHONY: lab lab-vendor lab-pdf help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
         test test-sw test-rtl test-rtl-local test-random-init test-random-init-local test-random-init-ci \
         reset-audit synth synth-wfmt synth-wfmt-local ci ci-local clean distclean
@@ -252,6 +252,14 @@ f2-det16: ## Stage 15: ResNet-18 AF4 from 16 MiB of on-chip memory against DDR4 
 	@$(PYTHON) $(ROOT)/benchmarks/f2_det.py render --session s3 > /dev/null   # the figures (docs/img) are drawn here
 f2-det16-local:
 	$(PYTHON) $(ROOT)/benchmarks/f2_det.py --session s3
+evidence-check: ## Stage 16: hashes of the raw files of every F2 session (seconds, runs anywhere)
+	$(PYTHON) $(ROOT)/benchmarks/evidence.py check
+evidence-recompute: ## Stage 16: every F2 summary again from the raw files, then compare with the repository (cloud worker)
+	$(call cloud_heavy,evidence-recompute-local)
+	@$(PYTHON) $(ROOT)/benchmarks/f2_det.py render > /dev/null
+	@$(PYTHON) $(ROOT)/benchmarks/f2_det.py render --session s3 > /dev/null
+	@git -C $(ROOT) diff --stat -- benchmarks/results docs/img
+evidence-recompute-local: evidence-check f2-hw-local f2-bus-local f2-det-local f2-det16-local
 
 bench-llm-v2: ## Language model with the decoder-v2 formats (AF4 / AF3), integer reference (cloud worker)
 	$(call cloud_heavy,bench-llm-v2-local)

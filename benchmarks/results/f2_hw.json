@@ -32,7 +32,13 @@
    "wc_extra": 16,
    "cmd_refresh": true,
    "rd_cmd": 16,
-   "miss_serial": 12
+   "miss_serial": 12,
+   "wr_full": 0,
+   "wr_part": 0,
+   "wr_cmd": 0,
+   "wq_depth": 0,
+   "wr_groups": 1,
+   "wr_gq": 0
   },
   "assumed": {
    "rd_latency": 32,
@@ -49,7 +55,13 @@
    "wc_extra": 16,
    "cmd_refresh": false,
    "rd_cmd": 0,
-   "miss_serial": 0
+   "miss_serial": 0,
+   "wr_full": 0,
+   "wr_part": 0,
+   "wr_cmd": 0,
+   "wq_depth": 0,
+   "wr_groups": 1,
+   "wr_gq": 0
   }
  },
  "micro": {

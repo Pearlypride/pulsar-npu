@@ -12,6 +12,17 @@
   "usd_per_hour": 1.98,
   "cost_usd": 1.1
  },
+ "stage": 14,
+ "sram_mib": 1,
+ "figure": {
+  "series": [
+   "sram_mnist",
+   "ddr_mnist"
+  ],
+  "net": "MNIST",
+  "relative": false,
+  "bin": 10
+ },
  "series": {
   "ddr_mnist": {
    "name": "ddr_mnist",

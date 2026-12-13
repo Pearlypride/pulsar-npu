@@ -139,3 +139,13 @@ def test_session_evidence(tmp_path):
     # without --session the name is the launch time
     r, log = _f2(tmp_path, "up", FAKE_OK="us-east-1a")
     assert r.returncode == 0 and "SESSION=s20" in env.read_text()
+
+
+def test_evidence_hashes_hold():
+    """Stage 16: every stored F2 session matches its hash list (docs/evidence/)."""
+    r = subprocess.run([os.sys.executable, str(ROOT / "benchmarks" / "evidence.py"), "check"],
+                       capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stdout + r.stderr
+    for s, n in (("s1", 20), ("s2", 15), ("s3", 17)):
+        assert f"{s}: " in r.stdout and f"{n} files match" in r.stdout
+    assert "SHA256SUMS (made on the instance): 17 files match" in r.stdout
