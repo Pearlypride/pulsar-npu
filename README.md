@@ -67,6 +67,10 @@ card reports it, and SHA-256 of the raw files. All numbers:
 [benchmarks/results/f2_det16.md](benchmarks/results/f2_det16.md); the memory:
 [ADR-0029](docs/decisions/0029-sram-16mib-f2.md).
 
+Next to public Jetson, Coral and GPU numbers, with every limitation spelled out:
+[benchmarks/REPORT.md](benchmarks/REPORT.md). Raw data of every session, their hashes and how
+to check them yourself: [docs/evidence/](docs/evidence/README.md).
+
 ## Goals
 
 1. **Performance per watt on edge inference** — CNNs and small transformers,
@@ -135,7 +139,7 @@ Details: [docs/architecture.md](docs/architecture.md) · ISA draft: [docs/isa.md
 | 13    | First run on AWS F2 (VU47P): self-test, MNIST and ResNet-18 on the card, hardware counters against the model, DDR4 model calibrated on micro programs, 32-minute stability run | **measured on AWS F2 (VU47P)**, N = 16, 250 MHz: 1,088,705 runs, every output bit-exact; median MNIST 26,894 cycles (107.6 µs), ResNet-18 10,291,802 cycles (41.2 ms). Cycle counts are not reproducible on the card; the calibrated model is within 3.1 % / 1.0 % / 0.02 % of the medians (self-test / MNIST / ResNet-18) and every run is below the bound ([benchmarks/results/f2_hw.md](benchmarks/results/f2_hw.md), ADR-0021) |
 | 14    | SRAM-only mode on AWS F2: the network in 1 MiB of UltraRAM on the chip, chosen by a register next to the DDR4; weight decoder v2 and memory-port measurement registers in the same AFI; a model of the DDR4 controller's shared command path | **measured on AWS F2 (VU47P)**, 250 MHz (post-route WNS +0.036 ns): 605,554 runs from the on-chip memory, every series one cycle count equal to the model (MNIST 25,212; AF4 23,758), counters and port registers equal in the 17,000 runs that recorded them; through the DDR4 on the same bitstream 464 different cycle counts in 5,000 runs. The command-path model, fitted on stage-13 data only, puts 93 % of the new MNIST runs inside its range (stage-13 model: 17 %) ([benchmarks/results/f2_det.md](benchmarks/results/f2_det.md), [f2_bus.md](benchmarks/results/f2_bus.md), ADR-0028) |
 | 15    | ResNet-18 in SRAM-only on AWS F2: 16 MiB of UltraRAM on the chip (16 banks, read latency 16 cycles), a new AFI; evidence collected for every session (instance metadata, the AFI as the card reports it, SHA-256 of the raw files) | **measured on AWS F2 (VU47P)**, 250 MHz (slack +0.002 ns): ResNet-18 AF4, 8,206 runs, 10,016,402 cycles (40.066 ms) in each = the model; through DDR4 1,314 different counts in 2,000 runs |
-| 16    | `benchmarks/REPORT.md`: TOPS/W vs Jetson Orin Nano and Coral Edge TPU (measured on F2 / KV260) | —      |
+| 16    | Evidence package of the three F2 sessions (`docs/evidence/`: AFI, instance, card description, hashes, how to recompute and how to repeat) and `benchmarks/REPORT.md`: measured latency and determinism next to public Jetson / Coral / GPU numbers, TOPS/W as an estimate, limitations | **measured on AWS F2 (VU47P)** (from the stored sessions): ResNet-18 40.066 ms on-chip, spread 0; TOPS/W 0.010 – 0.015 (**estimate**, card power reading not taken during runs) |
 
 Each stage ends with green tests and a commit; the next stage does not start
 until the current one is covered by tests.
