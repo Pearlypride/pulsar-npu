@@ -22,10 +22,11 @@
 // How the read side keeps the contract: a fetch engine reads the array ahead of time, one
 // beat per cycle, into an output FIFO (credits = free FIFO slots); a beat is offered only
 // when its burst is RD_LAT cycles old (a delay line of the AR handshakes). The array's
-// read pipeline is 3 + RPIPE register stages (address, address, array, RPIPE outputs:
-// room for the UltraRAM output and cascade registers), so data is in the FIFO 7 + RPIPE
-// cycles after AR at the earliest: RD_LAT >= RPIPE + 6 keeps the delay line the only thing
-// that decides when a beat is valid.
+// read pipeline is NS = 3 + RPIPE register stages (address, address, array, RPIPE outputs:
+// room for the UltraRAM output and cascade registers), so data is in the FIFO 4 + NS
+// cycles after AR at the earliest: RD_LAT >= NS + 3 keeps the delay line the only thing
+// that decides when a beat is valid. A memory of several banks (AW > BANK_AW; stage 15,
+// ADR-0029) has 6 more stages (see "the array"), so its RD_LAT is at least 15.
 //
 // Address: bits [6 +: AW] of the byte address (the memory repeats above 2**AW * 64 bytes;
 // bursts wrap inside it). SIZE is 6 and BURST INCR, as on the sh_ddr port.
@@ -33,13 +34,14 @@
 // count_o of the internal FIFOs is not needed.
 /* verilator lint_off PINCONNECTEMPTY */
 module pulsar_f2_sram #(
-    parameter int unsigned IDW    = 16,
-    parameter int unsigned AW     = 14,  // 2**AW beats of 64 bytes (14: 1 MiB, 32 UltraRAM)
-    parameter int unsigned RD_LAT = 10,
-    parameter int unsigned B_LAT  = 4,
-    parameter int unsigned RPIPE  = 3,
+    parameter int unsigned IDW = 16,
+    parameter int unsigned AW = 14,  // 2**AW beats of 64 bytes (14: 1 MiB, 32 UltraRAM)
+    parameter int unsigned BANK_AW = 14,  // beats of one bank; AW above it: 2**(AW - BANK_AW) banks
+    parameter int unsigned RD_LAT = 10,  // >= 9 with one bank, >= 15 with several
+    parameter int unsigned B_LAT = 4,
+    parameter int unsigned RPIPE = 3,
     parameter int unsigned QDEPTH = 32,  // AR / AW / B-ID queues
-    parameter int unsigned ODEPTH = 16   // read-data FIFO
+    parameter int unsigned ODEPTH = 16  // read-data FIFO; >= NS + 3 (32 with several banks)
 ) (
     input  logic           clk_i,
     input  logic           rst_i,
@@ -74,42 +76,141 @@ module pulsar_f2_sram #(
 );
 
   localparam int unsigned DW = 512;
-  localparam int unsigned NS = 3 + RPIPE;  // register stages from the issue to the FIFO push
+  localparam int unsigned BAW = AW > BANK_AW ? BANK_AW : AW;
+  localparam int unsigned NB = 2 ** (AW - BAW);  // banks
+  localparam int unsigned NG = 4;  // groups of banks (NB > 1)
+  localparam int unsigned FAN = NB > 1 ? 3 : 0;  // register stages to the banks
+  localparam int unsigned OMUX = NB > 1 ? 3 : 0;  // register stages from the banks
+  // register stages from the issue to the FIFO push
+  localparam int unsigned NS = 3 + RPIPE + FAN + OMUX;
   localparam int unsigned CW = $clog2(ODEPTH + 1);
   localparam int unsigned EW = $clog2(QDEPTH + 2);
 
-  if (RD_LAT < RPIPE + 6) begin : g_bad_rd_lat
-    $error("pulsar_f2_sram: RD_LAT must be at least RPIPE + 6");
+  if (RD_LAT < NS + 3) begin : g_bad_rd_lat
+    $error("pulsar_f2_sram: RD_LAT must be at least RPIPE + 6 (+ 6 with several banks)");
   end
-  if (ODEPTH < RPIPE + 6 || B_LAT < 3 || RPIPE < 1) begin : g_bad_params
-    $error("pulsar_f2_sram: need ODEPTH >= RPIPE + 6, B_LAT >= 3, RPIPE >= 1");
+  if (ODEPTH < NS + 3 || B_LAT < 3 || RPIPE < 1) begin : g_bad_params
+    $error("pulsar_f2_sram: need ODEPTH >= NS + 3, B_LAT >= 3, RPIPE >= 1");
+  end
+  if (NB > 1 && NB < 8) begin : g_bad_banks
+    $error("pulsar_f2_sram: several banks come in 4 groups of 2 or more: AW >= BANK_AW + 3");
   end
 
   // ================================================================ the array
-  // Simple dual port, byte write enables, registered read: the form Vivado maps to
-  // UltraRAM (ram_style); the RPIPE registers behind it become its output / cascade stages.
-  (* ram_style = "ultra" *)logic [  DW-1:0] mem  [2**AW];
+  // NB banks of 2**BAW beats. A bank is a simple dual port memory with byte write enables
+  // and a registered read: the form Vivado maps to UltraRAM (ram_style); the RPIPE
+  // registers behind it become its output / cascade stages. One bank (AW <= BANK_AW, the
+  // 1 MiB memory of stage 14) is used as it is. More banks (stage 15: 16 x 1 MiB) cannot
+  // sit next to each other on the device, so the write port and the read address reach
+  // them through FAN = 3 register stages (one common, one per group of banks, one per
+  // bank), and the read data comes back through OMUX = 3 stages (one per bank, the mux of
+  // a group, the mux of the groups). Both ports take the same FAN stages, so a write and
+  // a later read of the same beat keep their order.
   logic            we_q;
   logic [  AW-1:0] wa_q;
   logic [  DW-1:0] wd_q;
   logic [DW/8-1:0] ws_q;
-  logic [AW-1:0] ra_q, ra2_q;
-  logic [DW-1:0] rd_q;
-  logic [DW-1:0] rp_q [RPIPE];
+  logic [  AW-1:0] ra_q;
+  logic [  DW-1:0] arr_q;  // the array's output, NS - 1 stages after ra_q
 
-  always_ff @(posedge clk_i) begin
-    if (we_q) begin
-      for (int b = 0; b < int'(DW / 8); b++) begin
-        if (ws_q[b]) mem[wa_q][8*b+:8] <= wd_q[8*b+:8];
-      end
+  if (NB == 1) begin : g_one
+    pulsar_f2_sram_bank #(
+        .AW   (AW),
+        .RPIPE(RPIPE)
+    ) u_bank (
+        .clk_i,
+        .we_i(we_q),
+        .wa_i(wa_q),
+        .wd_i(wd_q),
+        .ws_i(ws_q),
+        .ra_i(ra_q),
+        .rd_o(arr_q)
+    );
+  end else begin : g_banks
+    localparam int unsigned SW = AW - BAW;  // bank index
+    localparam int unsigned GW = $clog2(NG);
+    localparam int unsigned NPG = NB / NG;  // banks per group
+    localparam int unsigned PW = $clog2(NPG);
+
+    // stage 1: common
+    (* shreg_extract = "no" *)logic            c_we_q;
+    (* shreg_extract = "no" *)logic [  AW-1:0] c_wa_q;
+    (* shreg_extract = "no" *)logic [  DW-1:0] c_wd_q;
+    (* shreg_extract = "no" *)logic [DW/8-1:0] c_ws_q;
+    (* shreg_extract = "no" *)logic [  AW-1:0] c_ra_q;
+    // the bank a beat is read from, along the read pipeline (entry i: stage i + 2, ra_q being stage 1)
+    (* shreg_extract = "no" *)logic [  SW-1:0] bs_q   [NS-2];
+
+    always_ff @(posedge clk_i) begin
+      c_we_q  <= we_q;
+      c_wa_q  <= wa_q;
+      c_wd_q  <= wd_q;
+      c_ws_q  <= ws_q;
+      c_ra_q  <= ra_q;
+      bs_q[0] <= ra_q[AW-1-:SW];
+      for (int i = 1; i < int'(NS) - 2; i++) bs_q[i] <= bs_q[i-1];
     end
-  end
 
-  always_ff @(posedge clk_i) begin
-    ra2_q   <= ra_q;
-    rd_q    <= mem[ra2_q];
-    rp_q[0] <= rd_q;
-    for (int i = 1; i < int'(RPIPE); i++) rp_q[i] <= rp_q[i-1];
+    logic [DW-1:0] gm_q[NG];  // the mux of a group
+
+    for (genvar g = 0; g < int'(NG); g++) begin : g_grp
+      // stage 2: one copy per group (kept apart: each sits with its banks)
+      (* dont_touch = "true" *)logic            g_we_q;
+      (* dont_touch = "true" *)logic [  AW-1:0] g_wa_q;
+      (* dont_touch = "true" *)logic [  DW-1:0] g_wd_q;
+      (* dont_touch = "true" *)logic [DW/8-1:0] g_ws_q;
+      (* dont_touch = "true" *)logic [ BAW-1:0] g_ra_q;
+      logic [  DW-1:0] bo_q   [NPG];
+
+      always_ff @(posedge clk_i) begin
+        g_we_q <= c_we_q && c_wa_q[AW-1-:GW] == GW'(g);
+        g_wa_q <= c_wa_q;
+        g_wd_q <= c_wd_q;
+        g_ws_q <= c_ws_q;
+        g_ra_q <= c_ra_q[BAW-1:0];
+      end
+
+      for (genvar k = 0; k < int'(NPG); k++) begin : g_bank
+        // stage 3: one copy per bank
+        (* dont_touch = "true" *)logic            b_we_q;
+        (* dont_touch = "true" *)logic [ BAW-1:0] b_wa_q;
+        (* dont_touch = "true" *)logic [  DW-1:0] b_wd_q;
+        (* dont_touch = "true" *)logic [DW/8-1:0] b_ws_q;
+        (* dont_touch = "true" *)logic [ BAW-1:0] b_ra_q;
+        logic [  DW-1:0] b_rd;
+
+        always_ff @(posedge clk_i) begin
+          b_we_q <= g_we_q && g_wa_q[BAW+:PW] == PW'(k);
+          b_wa_q <= g_wa_q[BAW-1:0];
+          b_wd_q <= g_wd_q;
+          b_ws_q <= g_ws_q;
+          b_ra_q <= g_ra_q;
+        end
+
+        pulsar_f2_sram_bank #(
+            .AW   (BAW),
+            .RPIPE(RPIPE)
+        ) u_bank (
+            .clk_i,
+            .we_i(b_we_q),
+            .wa_i(b_wa_q),
+            .wd_i(b_wd_q),
+            .ws_i(b_ws_q),
+            .ra_i(b_ra_q),
+            .rd_o(b_rd)
+        );
+
+        // output stage 1: a fabric register next to the bank
+        always_ff @(posedge clk_i) bo_q[k] <= b_rd;
+      end
+
+      // output stage 2: the bank of this group. bo_q is at stage FAN + RPIPE + 4 (ra_q at
+      // stage 1), i.e. it belongs to the beat whose bank is in bs_q[FAN + RPIPE + 2].
+      always_ff @(posedge clk_i) gm_q[g] <= bo_q[bs_q[FAN+RPIPE+2][PW-1:0]];
+    end
+
+    // output stage 3: the group
+    always_ff @(posedge clk_i) arr_q <= gm_q[bs_q[FAN+RPIPE+3][SW-1-:GW]];
   end
 
   // ================================================================ read
@@ -188,7 +289,7 @@ module pulsar_f2_sram #(
       .rst_i,
       .flush_i(1'b0),
       .push_i (sv_q[NS-1]),
-      .data_i ({sid_q[NS-1], rp_q[RPIPE-1], sl_q[NS-1]}),
+      .data_i ({sid_q[NS-1], arr_q, sl_q[NS-1]}),
       .full_o (o_full),
       .pop_i  (r_fire),
       .data_o ({s_rid, s_rdata, o_last}),

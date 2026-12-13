@@ -599,7 +599,8 @@ module pulsar_cl_core #(
         .IDW   (16),
         .AW    (SRAM_AW),
         .RD_LAT(SRAM_RD_LAT),
-        .B_LAT (SRAM_B_LAT)
+        .B_LAT (SRAM_B_LAT),
+        .ODEPTH(SRAM_AW > 14 ? 32 : 16)  // several banks: a longer read pipeline
     ) u_sram (
         .clk_i,
         .rst_i,

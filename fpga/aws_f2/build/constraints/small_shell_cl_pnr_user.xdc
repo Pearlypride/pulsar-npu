@@ -27,8 +27,10 @@ add_cells_to_pblock pblock_CL_SLR2 [get_cells -hierarchical -filter \
 # Stage 14 (ADR-0028): the on-chip memory (UltraRAM), the memory select and the port probes
 # sit with the path they serve. -quiet: a configuration without the memory has no such cells.
 add_cells_to_pblock -quiet pblock_CL_SLR2 [get_cells -quiet -hierarchical -filter \
-    {NAME =~ WRAPPER/CL/CORE/g_sram.* || NAME =~ WRAPPER/CL/CORE/u_probe_ddr* || \
-     NAME =~ WRAPPER/CL/CORE/g_sram_probe.*}]
+    {(IS_PRIMITIVE && NAME =~ WRAPPER/CL/CORE/g_sram.* && NAME !~ *g_banks*) || \
+     NAME =~ WRAPPER/CL/CORE/u_probe_ddr* || NAME =~ WRAPPER/CL/CORE/g_sram_probe.*}]
+# The 16 banks of the 16 MiB memory (stage 15) do not fit one SLR: they and the register
+# tree around them (pulsar_f2_sram g_banks) are left to the placer inside pblock_CL.
 
 create_pblock pblock_CL_SLR1
 resize_pblock pblock_CL_SLR1 -add {CLOCKREGION_X0Y4:CLOCKREGION_X3Y7}

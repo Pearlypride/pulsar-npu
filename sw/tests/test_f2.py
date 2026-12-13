@@ -493,6 +493,30 @@ def test_n16v2_config_word_and_defines():
     assert (on.mem.row_miss, on.mem.t_refi, on.mem.t_rfc, on.mem.wc_extra) == (0, 0, 0, 0)
 
 
+def test_n16v3_is_n16v2_with_16_mib(tmp_path):
+    """Stage 15: 16 MiB of on-chip memory, read latency 16; ResNet-18 with AF4 weights fits,
+    and a program from it takes the model's cycles in every run on the model card."""
+    sp, old = S.CONFIGS["n16v3"], S.CONFIGS["n16v2"]
+    assert sp.cfg == old.cfg and sp.mem == old.mem                  # the same PULSAR, the same DDR4
+    assert 1 << ((sp.config_word() >> 28) + 16) == sp.sram_bytes == 16 << 20
+    assert (sp.sram.rd_latency, sp.sram.b_latency) == (16, 4) and old.sram.rd_latency == 10
+    d = sp.defines()
+    assert "`define PULSAR_SRAM_AW 18\n" in d and "`define PULSAR_SRAM_RD_LAT 16\n" in d
+    on = sp.on_sram()
+    assert on.dram_bytes == 16 << 20 and on.mem.rd_latency == 16
+    out = tmp_path / "b.json"
+    rc = cli.main(["--model", "--config", "n16v3", "--mem", "sram", "bench", "selftest", "--runs", "6",
+                   "--inputs", "2", "--probes", "--out", str(out)])
+    assert rc == 0
+    r = json.loads(out.read_text())
+    assert len(set(r["counters"]["cycles"])) == 1 and r["predicted"]["set"][0] == r["predicted"]["bound"]
+    # more read latency, more cycles than from the 1 MiB memory
+    cm = cli.compile_for(on, cli.network_for(on, "selftest", ""))
+    from pulsar.compiler.predict import predict
+    assert predict(cm, on.path()).total_cycles == r["counters"]["cycles"][0]
+    assert predict(cm, old.on_sram().path()).total_cycles < r["counters"]["cycles"][0]
+
+
 def test_sram_mode_is_exact_on_model_card():
     """Stage 14: from the on-chip memory every run takes the same cycles, the model's, at any
     start time; through the DDR4 the same program on the same card does not. The port

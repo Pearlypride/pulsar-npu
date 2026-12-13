@@ -374,6 +374,19 @@ async def cl_sram(dut):
                 assert all(s == seen[0] for s in seen), f"{label}: counters differ between runs"
                 assert len({s % tb.timing.t_refi for s in tb.starts[-runs:]}) > 1
             summary[f"{label} / {memory}"] = sorted({s["cycles"] for s in seen})
+    if sp.sram_aw > S.SRAM_AW:
+        # several banks (stage 15): a beat at a random place of every MiB, written and read
+        # back through PCIS, then all of them again (no bank answers for another)
+        await tb.select(S.MEM_SRAM)
+        mib = 1 << 20
+        spots = [(b * mib + int(rng.integers(0, mib // 64)) * 64, rng.bytes(192))
+                 for b in range(sp.sram_bytes // mib)]
+        for a, d in spots:
+            await tb.run(ses.write_mem(a, d))
+        await tb.run(ses.sync_mem(spots[-1][0]))
+        for a, d in spots:
+            assert bytes(await tb.run(ses.read_mem(a, len(d)))) == d, f"on-chip memory at 0x{a:x}"
+        await tb.select(S.MEM_DDR4)
     dut._log.info("cl_sram: cycles %s", summary)
 
 
@@ -392,6 +405,11 @@ def test_cl_n16v2():
     """Stage 14: decoder v2 + on-chip memory + port probes; the DDR4 path as before."""
     _run("n16v2", ["cl_registers", "cl_selftest", "cl_mnist", "cl_xsim_trace", "cl_micro",
                    "cl_sram"])
+
+
+def test_cl_n16v3():
+    """Stage 15: the 16 MiB on-chip memory (16 banks, read latency 16); the DDR4 path as before."""
+    _run("n16v3", ["cl_registers", "cl_selftest", "cl_xsim_trace", "cl_sram"])
 
 
 def test_cl_n16s():

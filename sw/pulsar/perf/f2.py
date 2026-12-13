@@ -91,6 +91,10 @@ F2_DDR4_BUS = replace(F2_DDR4, wr_groups=4, wr_part=27, wr_full=8, wr_gq=1, wr_c
 # No rows, no refresh, no second clock: ideal() == wcet() == the timing itself.
 F2_SRAM = MemTiming(rd_latency=10, rd_gap=1, wr_gap=1, b_latency=4)
 SRAM_AW = 14            # 2**14 beats of 64 bytes = 1 MiB (32 UltraRAM blocks)
+# The 16 MiB memory of stage 15 (ADR-0029): 16 banks of 1 MiB behind a register tree, six
+# more stages in the read pipeline, so the read latency is 16 cycles. As exact as F2_SRAM.
+F2_SRAM16 = MemTiming(rd_latency=16, rd_gap=1, wr_gap=1, b_latency=4)
+SRAM16_AW = 18          # 2**18 beats = 16 MiB (512 UltraRAM blocks)
 
 INFO = 16               # pulsar_f2_upsizer INFO
 ALIGN = ~63             # pulsar_f2_mux: PCIS addresses aligned to 64 bytes

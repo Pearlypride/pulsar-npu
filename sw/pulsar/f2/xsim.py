@@ -188,6 +188,16 @@ def build(spec: S.F2Spec, root: Path, mnist_image: str = "7") -> tuple[str, list
             cm4 = compile_for(spec, net4)
             network(t, cm4, [(f"image:{mnist_image}", _input("mnist", net4, mnist_image)[0])],
                     "mnist-af4-sram", on)
+        if spec.sram_aw > S.SRAM_AW:
+            t.m("on-chip memory: a beat in every MiB (one bank each)")
+            mib = 1 << 20
+            spots = [(b * mib + int(rng.integers(0, mib // BEAT)) * BEAT, rng.bytes(2 * BEAT))
+                     for b in range(spec.sram_bytes // mib)]
+            for a, d in spots:
+                t.write(a, d)
+            t.sync(spots[-1][0])
+            for a, d in spots:
+                t.compare(a, d)
         t.m("back to the DDR4: MEM_SEL = 0")
         t.sync(0)
         t.w(S.CL_MEM_SEL, 0)

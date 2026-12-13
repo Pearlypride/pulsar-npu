@@ -212,6 +212,17 @@ def test_f2_sram():
     _run({"AW": 8, "RD_LAT": 10, "B_LAT": 4})
 
 
+def test_f2_sram_banks():
+    """Several banks behind the register tree (stage 15): 8 banks of 32 beats, the latency of
+    the 16 MiB memory."""
+    _run({"AW": 8, "BANK_AW": 5, "RD_LAT": 16, "B_LAT": 4, "ODEPTH": 32})
+
+
+def test_f2_sram_banks_tight():
+    """16 banks at the smallest latency the pipeline allows (RD_LAT = NS + 3)."""
+    _run({"AW": 8, "BANK_AW": 4, "RD_LAT": 13, "B_LAT": 3, "RPIPE": 1, "ODEPTH": 16})
+
+
 def test_f2_sram_tight():
     """The smallest latencies the module accepts: nothing in the contract depends on slack."""
     _run({"AW": 7, "RD_LAT": 7, "B_LAT": 3, "RPIPE": 1, "ODEPTH": 8})

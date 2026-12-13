@@ -7,7 +7,8 @@ from dataclasses import dataclass, replace
 
 from pulsar.config import PulsarConfig
 from pulsar.perf.axi_mem import MemTiming
-from pulsar.perf.f2 import F2_DDR4, F2_MHZ, F2_SRAM, PROBE, SRAM_AW, F2Path, PortProbe  # noqa: F401
+from pulsar.perf.f2 import (F2_DDR4, F2_MHZ, F2_SRAM, F2_SRAM16, PROBE, SRAM16_AW, SRAM_AW,  # noqa: F401
+                            F2Path, PortProbe)
 
 # ------------------------------------------------------------------ OCL (AppPF BAR0)
 CSR_CTRL, CSR_STATUS, CSR_PROG, CSR_ID, CSR_CNT0 = 0x00, 0x04, 0x08, 0x0C, 0x10
@@ -110,7 +111,12 @@ N16V2 = F2Spec("n16v2", PulsarConfig(w_pack=True, w_aff=True, w_zp=True), sram_a
 # timing at 250 MHz next to the on-chip memory (INT8 networks only).
 N16S = F2Spec("n16s", PulsarConfig(), sram_aw=SRAM_AW,
               note="N = 16, INT8 only, 1 MiB on-chip memory + DDR4, 250 MHz")
-CONFIGS = {s.name: s for s in (N16, N32, N16V2, N16S)}
+# Stage 15: n16v2 with 16 MiB of on-chip memory (16 banks of 1 MiB behind a register tree,
+# read latency 16 instead of 10; ADR-0029): ResNet-18 with AF4 weights fits whole.
+N16V3 = F2Spec("n16v3", PulsarConfig(w_pack=True, w_aff=True, w_zp=True), sram_aw=SRAM16_AW,
+               sram=F2_SRAM16,
+               note="N = 16, weight decoder v2, 16 MiB on-chip memory + DDR4, 250 MHz")
+CONFIGS = {s.name: s for s in (N16, N32, N16V2, N16S, N16V3)}
 
 
 def with_timing(spec: F2Spec, timing: MemTiming) -> F2Spec:
