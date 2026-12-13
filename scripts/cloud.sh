@@ -108,8 +108,11 @@ SSH_OPTS=(-i "$KEY" -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$
 # ------------------------------------------------------------------ AWS lookups
 inst_state() {
   [ -n "$INSTANCE_ID" ] || { echo none; return; }
-  aws ec2 describe-instances --instance-ids "$INSTANCE_ID" \
-    --query 'Reservations[0].Instances[0].State.Name' --output text 2>/dev/null || echo none
+  local s     # a terminated instance is later forgotten by EC2: an error, or an empty answer ("None")
+  s=$(aws ec2 describe-instances --instance-ids "$INSTANCE_ID" \
+        --query 'Reservations[0].Instances[0].State.Name' --output text 2>/dev/null) || s=none
+  [ -z "$s" ] || [ "$s" = None ] && s=none
+  echo "$s"
 }
 ip() { aws ec2 describe-instances --instance-ids "$INSTANCE_ID" \
          --query 'Reservations[0].Instances[0].PublicIpAddress' --output text; }

@@ -9,15 +9,30 @@
 # `shutdown -h`), and a power-off terminates it (shutdown behaviour "terminate", volumes
 # deleted with it). `down` terminates it at once. Nothing is left running or stored.
 #
-#   scripts/f2_run.sh up [--minutes N]    PAID: launch (zones tried in turn), wait for SSH
+#   scripts/f2_run.sh up [--minutes N] [--session NAME]
+#                                         PAID: launch (zones tried in turn), wait for SSH
 #   scripts/f2_run.sh setup               AWS FPGA tools, Python, this repository's host software
 #   scripts/f2_run.sh f2 <args...>        sudo pulsar-f2 <args> on the instance
 #   scripts/f2_run.sh ssh [cmd...]
 #   scripts/f2_run.sh extend <minutes>    new power-off deadline, counted from now
+#   scripts/f2_run.sh evidence [label]    record what ran where (below); done by itself after
+#                                         every `f2 afi-load`, at `pull` and at `down`
 #   scripts/f2_run.sh pull                build/f2/hw/ of the instance -> build/f2/hw/
 #   scripts/f2_run.sh status              state, minutes left, cost so far
 #   scripts/f2_run.sh down                terminate, cost of the session
 #   scripts/f2_run.sh spent               F2 sessions so far against the limit
+#
+# Evidence of a session (stage 15), in build/f2/hw/<session>/evidence/ next to the raw results:
+#   instance.jsonl                 instance id, type, zone, AMI from the instance's own
+#                                  metadata service, kernel, time (one line per collection)
+#   fpga-describe-local-image.*.txt  the loaded AFI as the card reports it, with metrics
+#   lspci.txt                      the FPGA's PCI functions
+#   launch.json                    launch time and state of the instance as EC2 reports them
+#   afi.*.json                     the AFI as EC2 describes it (no account id)
+#   repo.txt                       commit of this repository, modified files
+#   termination.json               when the instance was terminated, minutes, price, cost
+# and build/f2/hw/<session>/SHA256SUMS: hashes of every raw file and evidence file, made on
+# the instance at `pull` and checked on this machine after the copy.
 #
 # Environment: PULSAR_F2_LIMIT (default 30, $ for all F2 sessions in the ledger),
 # PULSAR_F2_ZONES, PULSAR_F2_AMI / PULSAR_F2_USER (as scripts/f2_instance.sh);
@@ -43,14 +58,14 @@ TAG='{Key=project,Value=pulsar}'
 REMOTE=pulsar
 mkdir -p "$DIR" "$LEDGER"
 
-INSTANCE_ID="" SG_ID="" BOOT=0 DEADLINE=0 PRICE=$FALLBACK_PRICE AZ=""
+INSTANCE_ID="" SG_ID="" BOOT=0 DEADLINE=0 PRICE=$FALLBACK_PRICE AZ="" SESSION=""
 # shellcheck disable=SC1090
 [ -f "$STATE" ] && source "$STATE"
 say() { echo "f2_run: $*" >&2; }
 die() { say "$*"; exit 1; }
 iid() { [ -n "$INSTANCE_ID" ] || die "no instance (up first)"; echo "$INSTANCE_ID"; }
-save() { printf 'INSTANCE_ID=%s\nSG_ID=%s\nBOOT=%s\nDEADLINE=%s\nPRICE=%s\nAZ=%s\n' \
-           "$INSTANCE_ID" "$SG_ID" "$BOOT" "$DEADLINE" "$PRICE" "$AZ" > "$STATE"; }
+save() { printf 'INSTANCE_ID=%s\nSG_ID=%s\nBOOT=%s\nDEADLINE=%s\nPRICE=%s\nAZ=%s\nSESSION=%s\n' \
+           "$INSTANCE_ID" "$SG_ID" "$BOOT" "$DEADLINE" "$PRICE" "$AZ" "$SESSION" > "$STATE"; }
 state() { aws ec2 describe-instances --instance-ids "$1" \
             --query 'Reservations[0].Instances[0].State.Name' --output text 2> /dev/null || echo none; }
 ip() { aws ec2 describe-instances --instance-ids "$(iid)" \
@@ -105,10 +120,53 @@ allow_my_ip() {
 }
 rsh() { ssh "${SSH_OPTS[@]}" "$LOGIN@$(ip)" "$@"; }
 
+# Evidence of the session (see the head of the file). Never fails the command it rides on.
+evidence() {   # label
+  local label=${1:-manual} s=${SESSION:-adhoc} e agfi
+  [ -n "$INSTANCE_ID" ] || { say "evidence: no instance"; return 0; }
+  e=$DIR/hw/$s/evidence; mkdir -p "$e"
+  rsh "bash -s" << EVIDENCE || say "evidence: the instance part failed"
+set -u
+e=\$HOME/$REMOTE/build/f2/hw/$s/evidence; mkdir -p "\$e"; cd "\$e"
+T=\$(curl -sS -m 5 -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60')
+m() { curl -sS -m 5 -H "X-aws-ec2-metadata-token: \$T" "http://169.254.169.254/latest/meta-data/\$1"; }
+printf '{"label":"%s","collected_utc":"%s","instance_id":"%s","instance_type":"%s","availability_zone":"%s","ami_id":"%s","kernel":"%s"}\n' \
+  "$label" "\$(date -u +%FT%TZ)" "\$(m instance-id)" "\$(m instance-type)" "\$(m placement/availability-zone)" \
+  "\$(m ami-id)" "\$(uname -r)" >> instance.jsonl
+{ date -u +%FT%TZ; sudo env PATH=\$PATH:/usr/local/bin fpga-describe-local-image -S 0 -H -M; } \
+  > "fpga-describe-local-image.$label.txt" 2>&1
+lspci -nn -d 1d0f: > lspci.txt 2>&1
+true
+EVIDENCE
+  aws ec2 describe-instances --instance-ids "$INSTANCE_ID" --output json \
+    --query 'Reservations[0].Instances[0].{instance_id:InstanceId,instance_type:InstanceType,availability_zone:Placement.AvailabilityZone,ami_id:ImageId,launch_time:LaunchTime,state:State.Name}' \
+    > "$e/launch.json" 2> /dev/null || say "evidence: describe-instances failed"
+  agfi=$(rsh "grep -ohE 'agfi-[0-9a-f]+' $REMOTE/build/f2/hw/$s/evidence/fpga-describe-local-image.$label.txt | head -1" 2> /dev/null || true)
+  if [ -n "$agfi" ]; then
+    aws ec2 describe-fpga-images --filters "Name=fpga-image-global-id,Values=$agfi" --output json \
+      --query 'FpgaImages[0].{fpga_image_id:FpgaImageId,fpga_image_global_id:FpgaImageGlobalId,name:Name,state:State.Code,shell_version:ShellVersion,pci_id:PciId,create_time:CreateTime,update_time:UpdateTime}' \
+      > "$e/afi.$agfi.json" 2> /dev/null || say "evidence: describe-fpga-images failed"
+  fi
+  { echo "commit $(git -C "$ROOT" rev-parse HEAD 2> /dev/null)"
+    echo "modified files: $(git -C "$ROOT" status --porcelain 2> /dev/null | wc -l)"
+    git -C "$ROOT" status --porcelain 2> /dev/null; } > "$e/repo.txt"
+  # the files made here go to the instance, so that its SHA256SUMS covers them
+  rsync -a -e "ssh ${SSH_OPTS[*]}" "$e/" "$LOGIN@$(ip):$REMOTE/build/f2/hw/$s/evidence/" 2> /dev/null ||
+    say "evidence: copy to the instance failed"
+  say "evidence ($label) in build/f2/hw/$s/evidence"
+}
+
 case ${1:-status} in
   up)
-    MIN=120
-    [ "${2:-}" = --minutes ] && MIN=${3:?minutes}
+    MIN=120 NEWSESSION=""
+    shift
+    while [ $# -gt 0 ]; do
+      case $1 in
+        --minutes) MIN=${2:?minutes}; shift 2 ;;
+        --session) NEWSESSION=${2:?name}; shift 2 ;;
+        *) die "up: unknown argument $1" ;;
+      esac
+    done
     [ -n "$INSTANCE_ID" ] && [ "$(state "$INSTANCE_ID")" != terminated ] && [ "$(state "$INSTANCE_ID")" != none ] &&
       die "instance $INSTANCE_ID exists ($(state "$INSTANCE_ID")); down first"
     PRICE=$(od_price)
@@ -150,7 +208,8 @@ case ${1:-status} in
       say "  $z: $(grep -oE '\(([A-Za-z.]+)\)' "$DIR/run-launch.err" | head -1)"
     done
     [ -n "$INSTANCE_ID" ] || die "no zone gave a $TYPE (last error: $(tail -1 "$DIR/run-launch.err"))"
-    BOOT=$(date +%s); DEADLINE=$((BOOT + MIN * 60)); save; ledger "$BOOT"
+    BOOT=$(date +%s); DEADLINE=$((BOOT + MIN * 60)); SESSION=${NEWSESSION:-$(date -u +s%Y%m%d-%H%M)}
+    save; ledger "$BOOT"
     say "launched $INSTANCE_ID in $AZ; waiting for running"
     aws ec2 wait instance-running --instance-ids "$INSTANCE_ID"
     for _ in $(seq 60); do rsh true 2> /dev/null && break; sleep 5; done
@@ -185,6 +244,7 @@ case ${1:-status} in
     shift
     rc=0
     rsh "cd $REMOTE && sudo env PATH=\$PATH:/usr/local/bin .venv/bin/pulsar-f2 $*" || rc=$?
+    case " $* " in *" afi-load "*) evidence afi-load || true ;; esac
     ledger "$(date +%s)"; exit $rc
     ;;
   ssh) shift; rsh "$@" ;;
@@ -196,8 +256,18 @@ case ${1:-status} in
     rsh "sudo shutdown -c; sudo shutdown -h +$MIN" 2>&1 | tail -1
     DEADLINE=$(($(date +%s) + MIN * 60)); save; ledger "$(date +%s)"
     ;;
+  evidence) evidence "${2:-manual}" ;;
   pull)
+    s=${SESSION:-adhoc}
+    evidence pull || true
+    # hashes on the instance, before the copy; checked here after it
+    rsh "cd $REMOTE/build/f2/hw/$s 2> /dev/null && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS" ||
+      say "no session directory build/f2/hw/$s on the instance: no SHA256SUMS"
     rsync -a -e "ssh ${SSH_OPTS[*]}" "$LOGIN@$(ip):$REMOTE/build/f2/hw/" "$DIR/hw/"
+    if [ -f "$DIR/hw/$s/SHA256SUMS" ]; then
+      (cd "$DIR/hw/$s" && sha256sum -c --quiet SHA256SUMS) &&
+        say "SHA256SUMS of $s: $(wc -l < "$DIR/hw/$s/SHA256SUMS") files match"
+    fi
     ledger "$(date +%s)"; ls "$DIR/hw"
     ;;
   allow-my-ip) allow_my_ip ;;
@@ -229,7 +299,12 @@ case ${1:-status} in
     echo "terminated $INSTANCE_ID: session $(python3 -c "import json, sys; r = json.load(open(sys.argv[1])); t = (r['last_alive'] - r['boot']) / 3600; print(f'{t * 60:.0f} min, \${t * r[\"price\"]:.2f} at \${r[\"price\"]}/h')" "$LEDGER/$INSTANCE_ID.json")"
     echo "F2 sessions so far: $H h, \$$C of \$$LIMIT (with disks and IPv4)"
     [ -z "$left" ] || echo "NOTE: volumes of the instance still exist: $left (delete them: aws ec2 delete-volume)"
-    INSTANCE_ID=""; save
+    if [ -n "$SESSION" ]; then   # made when nothing is left to hash: not in SHA256SUMS
+      mkdir -p "$DIR/hw/$SESSION/evidence"
+      python3 -c "import json, sys, time; r = json.load(open(sys.argv[1])); t = (r['last_alive'] - r['boot']) / 3600; print(json.dumps({'instance_id': r['instance'], 'instance_type': r['type'], 'state': sys.argv[2], 'boot_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(r['boot'])), 'terminated_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(r['last_alive'])), 'minutes': round(t * 60, 1), 'usd_per_hour': r['price'], 'usd': round(t * r['price'], 2)}, indent=1))" \
+        "$LEDGER/$INSTANCE_ID.json" "$(state "$INSTANCE_ID")" > "$DIR/hw/$SESSION/evidence/termination.json"
+    fi
+    INSTANCE_ID=""; SESSION=""; save
     ;;
   spent) read -r H C < <(spent); echo "F2 sessions so far: $H h, \$$C of \$$LIMIT" ;;
   *) sed -n 2,24p "$0"; exit 1 ;;

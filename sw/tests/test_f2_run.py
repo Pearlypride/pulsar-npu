@@ -110,3 +110,32 @@ def test_no_capacity_in_any_zone(tmp_path):
     assert r.returncode != 0 and "no zone gave" in r.stderr
     assert len([line for line in log if line.startswith("RUN")]) == 4
     assert not (tmp_path / "cloud" / "ledger" / "i-f2.json").exists()
+
+
+def test_session_evidence(tmp_path):
+    """Stage 15: a session has a name, and its evidence is collected without being asked for:
+    after an AFI load, at pull, and the termination record at down."""
+    r, log = _f2(tmp_path, "up", "--minutes", "30", "--session", "s9", FAKE_OK="us-east-1a")
+    assert r.returncode == 0, r.stderr
+    env = tmp_path / "f2" / "run.env"
+    assert "SESSION=s9\n" in env.read_text()
+    ev = tmp_path / "f2" / "hw" / "s9" / "evidence"
+    assert not ev.exists()
+    r, log = _f2(tmp_path, "f2", "--config", "n16v3", "afi-load", "agfi-1")
+    assert r.returncode == 0, r.stderr
+    assert (ev / "launch.json").exists() and (ev / "repo.txt").read_text().startswith("commit ")
+    assert [line for line in log if line.startswith("SSH") and line.endswith("bash -s")]   # the instance part
+    r, log = _f2(tmp_path, "f2", "probe")                       # any other command: no collection
+    assert "evidence" not in r.stderr
+    r, log = _f2(tmp_path, "pull")
+    assert r.returncode == 0 and "evidence (pull)" in r.stderr
+    assert [line for line in log if "sha256sum > SHA256SUMS" in line]
+    r, log = _f2(tmp_path, "down")
+    assert r.returncode == 0, r.stderr
+    t = json.loads((ev / "termination.json").read_text())
+    assert t["instance_id"] == "i-f2" and t["instance_type"] == "f2.6xlarge" and t["state"] == "terminated"
+    assert t["usd_per_hour"] == 1.98 and t["minutes"] >= 0
+    assert "SESSION=\n" in env.read_text()
+    # without --session the name is the launch time
+    r, log = _f2(tmp_path, "up", FAKE_OK="us-east-1a")
+    assert r.returncode == 0 and "SESSION=s20" in env.read_text()
