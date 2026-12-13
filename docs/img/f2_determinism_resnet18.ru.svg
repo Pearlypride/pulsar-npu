@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 426" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" role="img" aria-label="ResNet-18 (AF4) на AWS F2: тактов на один прогон, по 2 000 прогонов">
+<rect width="760" height="426" rx="10" fill="#fbfaf7"/>
+<text x="64" y="28" font-size="15" font-weight="600" fill="#1f1d1a">ResNet-18 (AF4) на AWS F2: тактов на один прогон, по 2 000 прогонов</text>
+<rect x="64" y="50" width="10" height="10" rx="2" fill="#3a6cb0"/>
+<text x="80" y="59" font-size="12.5" fill="#1f1d1a">через DDR4: 1 314 разных значений, 10 117 954 - 10 121 446 тактов (40,472 - 40,486 мс)</text>
+<text x="56" y="59" font-size="11" text-anchor="end" fill="#6b6660">прогонов</text>
+<line x1="64" x2="744" y1="192.0" y2="192.0" stroke="#e4e0d8"/>
+<text x="56" y="196.0" font-size="11" text-anchor="end" fill="#6b6660">0</text>
+<line x1="64" x2="744" y1="132.0" y2="132.0" stroke="#e4e0d8"/>
+<text x="56" y="136.0" font-size="11" text-anchor="end" fill="#6b6660">44</text>
+<line x1="64" x2="744" y1="72.0" y2="72.0" stroke="#e4e0d8"/>
+<text x="56" y="76.0" font-size="11" text-anchor="end" fill="#6b6660">89</text>
+<rect x="80.89" y="182.56" width="7.69" height="9.44" rx="1" fill="#3a6cb0"/>
+<rect x="89.18" y="175.82" width="7.69" height="16.18" rx="1" fill="#3a6cb0"/>
+<rect x="97.47" y="167.73" width="7.69" height="24.27" rx="1" fill="#3a6cb0"/>
+<rect x="105.76" y="131.33" width="7.69" height="60.67" rx="1" fill="#3a6cb0"/>
+<rect x="114.06" y="155.60" width="7.69" height="36.40" rx="1" fill="#3a6cb0"/>
+<rect x="122.35" y="143.46" width="7.69" height="48.54" rx="1" fill="#3a6cb0"/>
+<rect x="130.64" y="140.76" width="7.69" height="51.24" rx="1" fill="#3a6cb0"/>
+<rect x="138.93" y="135.37" width="7.69" height="56.63" rx="1" fill="#3a6cb0"/>
+<rect x="147.23" y="117.84" width="7.69" height="74.16" rx="1" fill="#3a6cb0"/>
+<rect x="155.52" y="103.01" width="7.69" height="88.99" rx="1" fill="#3a6cb0"/>
+<rect x="163.81" y="104.36" width="7.69" height="87.64" rx="1" fill="#3a6cb0"/>
+<rect x="172.10" y="72.00" width="7.69" height="120.00" rx="1" fill="#3a6cb0"/>
+<rect x="180.40" y="105.71" width="7.69" height="86.29" rx="1" fill="#3a6cb0"/>
+<rect x="188.69" y="82.79" width="7.69" height="109.21" rx="1" fill="#3a6cb0"/>
+<rect x="196.98" y="108.40" width="7.69" height="83.60" rx="1" fill="#3a6cb0"/>
+<rect x="205.28" y="82.79" width="7.69" height="109.21" rx="1" fill="#3a6cb0"/>
+<rect x="213.57" y="88.18" width="7.69" height="103.82" rx="1" fill="#3a6cb0"/>
+<rect x="221.86" y="119.19" width="7.69" height="72.81" rx="1" fill="#3a6cb0"/>
+<rect x="230.15" y="98.97" width="7.69" height="93.03" rx="1" fill="#3a6cb0"/>
+<rect x="238.45" y="119.19" width="7.69" height="72.81" rx="1" fill="#3a6cb0"/>
+<rect x="246.74" y="134.02" width="7.69" height="57.98" rx="1" fill="#3a6cb0"/>
+<rect x="255.03" y="112.45" width="7.69" height="79.55" rx="1" fill="#3a6cb0"/>
+<rect x="263.32" y="123.24" width="7.69" height="68.76" rx="1" fill="#3a6cb0"/>
+<rect x="271.62" y="124.58" width="7.69" height="67.42" rx="1" fill="#3a6cb0"/>
+<rect x="279.91" y="140.76" width="7.69" height="51.24" rx="1" fill="#3a6cb0"/>
+<rect x="288.20" y="131.33" width="7.69" height="60.67" rx="1" fill="#3a6cb0"/>
+<rect x="296.50" y="150.20" width="7.69" height="41.80" rx="1" fill="#3a6cb0"/>
+<rect x="304.79" y="143.46" width="7.69" height="48.54" rx="1" fill="#3a6cb0"/>
+<rect x="313.08" y="148.85" width="7.69" height="43.15" rx="1" fill="#3a6cb0"/>
+<rect x="321.37" y="160.99" width="7.69" height="31.01" rx="1" fill="#3a6cb0"/>
+<rect x="329.67" y="154.25" width="7.69" height="37.75" rx="1" fill="#3a6cb0"/>
+<rect x="337.96" y="140.76" width="7.69" height="51.24" rx="1" fill="#3a6cb0"/>
+<rect x="346.25" y="152.90" width="7.69" height="39.10" rx="1" fill="#3a6cb0"/>
+<rect x="354.54" y="151.55" width="7.69" height="40.45" rx="1" fill="#3a6cb0"/>
+<rect x="362.84" y="144.81" width="7.69" height="47.19" rx="1" fill="#3a6cb0"/>
+<rect x="371.13" y="142.11" width="7.69" height="49.89" rx="1" fill="#3a6cb0"/>
+<rect x="379.42" y="131.33" width="7.69" height="60.67" rx="1" fill="#3a6cb0"/>
+<rect x="387.71" y="135.37" width="7.69" height="56.63" rx="1" fill="#3a6cb0"/>
+<rect x="396.01" y="146.16" width="7.69" height="45.84" rx="1" fill="#3a6cb0"/>
+<rect x="404.30" y="155.60" width="7.69" height="36.40" rx="1" fill="#3a6cb0"/>
+<rect x="412.59" y="143.46" width="7.69" height="48.54" rx="1" fill="#3a6cb0"/>
+<rect x="420.89" y="154.25" width="7.69" height="37.75" rx="1" fill="#3a6cb0"/>
+<rect x="429.18" y="185.26" width="7.69" height="6.74" rx="1" fill="#3a6cb0"/>
+<rect x="437.47" y="173.12" width="7.69" height="18.88" rx="1" fill="#3a6cb0"/>
+<rect x="445.76" y="174.47" width="7.69" height="17.53" rx="1" fill="#3a6cb0"/>
+<rect x="454.06" y="182.56" width="7.69" height="9.44" rx="1" fill="#3a6cb0"/>
+<rect x="462.35" y="178.52" width="7.69" height="13.48" rx="1" fill="#3a6cb0"/>
+<rect x="470.64" y="182.56" width="7.69" height="9.44" rx="1" fill="#3a6cb0"/>
+<rect x="478.93" y="179.87" width="7.69" height="12.13" rx="1" fill="#3a6cb0"/>
+<rect x="487.23" y="185.26" width="7.69" height="6.74" rx="1" fill="#3a6cb0"/>
+<rect x="495.52" y="179.87" width="7.69" height="12.13" rx="1" fill="#3a6cb0"/>
+<rect x="503.81" y="178.52" width="7.69" height="13.48" rx="1" fill="#3a6cb0"/>
+<rect x="512.10" y="178.52" width="7.69" height="13.48" rx="1" fill="#3a6cb0"/>
+<rect x="520.40" y="189.30" width="7.69" height="2.70" rx="1" fill="#3a6cb0"/>
+<rect x="528.69" y="186.61" width="7.69" height="5.39" rx="1" fill="#3a6cb0"/>
+<rect x="536.98" y="185.26" width="7.69" height="6.74" rx="1" fill="#3a6cb0"/>
+<rect x="545.28" y="181.21" width="7.69" height="10.79" rx="1" fill="#3a6cb0"/>
+<rect x="553.57" y="190.50" width="7.69" height="1.50" rx="1" fill="#3a6cb0"/>
+<rect x="561.86" y="189.30" width="7.69" height="2.70" rx="1" fill="#3a6cb0"/>
+<rect x="570.15" y="185.26" width="7.69" height="6.74" rx="1" fill="#3a6cb0"/>
+<rect x="578.45" y="185.26" width="7.69" height="6.74" rx="1" fill="#3a6cb0"/>
+<rect x="586.74" y="187.96" width="7.69" height="4.04" rx="1" fill="#3a6cb0"/>
+<rect x="595.03" y="190.50" width="7.69" height="1.50" rx="1" fill="#3a6cb0"/>
+<rect x="619.91" y="187.96" width="7.69" height="4.04" rx="1" fill="#3a6cb0"/>
+<rect x="628.20" y="190.50" width="7.69" height="1.50" rx="1" fill="#3a6cb0"/>
+<rect x="644.79" y="190.50" width="7.69" height="1.50" rx="1" fill="#3a6cb0"/>
+<rect x="653.08" y="190.50" width="7.69" height="1.50" rx="1" fill="#3a6cb0"/>
+<line x1="64" x2="744" y1="192" y2="192" stroke="#6b6660"/>
+<text x="80.6" y="207" font-size="11" text-anchor="middle" fill="#6b6660">0</text>
+<text x="163.5" y="207" font-size="11" text-anchor="middle" fill="#6b6660">500</text>
+<text x="246.4" y="207" font-size="11" text-anchor="middle" fill="#6b6660">1 000</text>
+<text x="329.4" y="207" font-size="11" text-anchor="middle" fill="#6b6660">1 500</text>
+<text x="412.3" y="207" font-size="11" text-anchor="middle" fill="#6b6660">2 000</text>
+<text x="495.2" y="207" font-size="11" text-anchor="middle" fill="#6b6660">2 500</text>
+<text x="578.1" y="207" font-size="11" text-anchor="middle" fill="#6b6660">3 000</text>
+<text x="661.1" y="207" font-size="11" text-anchor="middle" fill="#6b6660">3 500</text>
+<text x="744.0" y="207" font-size="11" text-anchor="middle" fill="#6b6660">4 000</text>
+<rect x="64" y="222" width="10" height="10" rx="2" fill="#bf5530"/>
+<text x="80" y="231" font-size="12.5" fill="#1f1d1a">SRAM-only (память на кристалле): одно значение, 10 016 402 (40,066 мс) = модель, в каждом прогоне</text>
+<text x="56" y="231" font-size="11" text-anchor="end" fill="#6b6660">прогонов</text>
+<line x1="64" x2="744" y1="364.0" y2="364.0" stroke="#e4e0d8"/>
+<text x="56" y="368.0" font-size="11" text-anchor="end" fill="#6b6660">0</text>
+<line x1="64" x2="744" y1="304.0" y2="304.0" stroke="#e4e0d8"/>
+<text x="56" y="308.0" font-size="11" text-anchor="end" fill="#6b6660">1 000</text>
+<line x1="64" x2="744" y1="244.0" y2="244.0" stroke="#e4e0d8"/>
+<text x="56" y="248.0" font-size="11" text-anchor="end" fill="#6b6660">2 000</text>
+<rect x="80.89" y="244.00" width="7.69" height="120.00" rx="1" fill="#bf5530"/>
+<line x1="64" x2="744" y1="364" y2="364" stroke="#6b6660"/>
+<text x="80.6" y="379" font-size="11" text-anchor="middle" fill="#6b6660">0</text>
+<text x="163.5" y="379" font-size="11" text-anchor="middle" fill="#6b6660">500</text>
+<text x="246.4" y="379" font-size="11" text-anchor="middle" fill="#6b6660">1 000</text>
+<text x="329.4" y="379" font-size="11" text-anchor="middle" fill="#6b6660">1 500</text>
+<text x="412.3" y="379" font-size="11" text-anchor="middle" fill="#6b6660">2 000</text>
+<text x="495.2" y="379" font-size="11" text-anchor="middle" fill="#6b6660">2 500</text>
+<text x="578.1" y="379" font-size="11" text-anchor="middle" fill="#6b6660">3 000</text>
+<text x="661.1" y="379" font-size="11" text-anchor="middle" fill="#6b6660">3 500</text>
+<text x="744.0" y="379" font-size="11" text-anchor="middle" fill="#6b6660">4 000</text>
+<text x="744" y="398" font-size="11.5" text-anchor="end" fill="#1f1d1a">тактов сверх самого быстрого прогона серии (250 МГц, 1 такт = 4 нс)</text>
+<text x="64" y="415" font-size="11" fill="#6b6660">измерено на AWS F2 (VU47P), AFI agfi-00861003f9dd3d63a, один битстрим, память выбирается регистром</text>
+</svg>

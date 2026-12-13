@@ -1,0 +1,25 @@
+commit 718908651146919749c3c198dc54a3724b8dc887
+modified files: 23
+ M Makefile
+ M benchmarks/f2_det.py
+ M benchmarks/results/f2_det.md
+ M docs/f2-bringup.md
+ M docs/f2-bringup.ru.md
+ M fpga/aws_f2/build/constraints/small_shell_cl_pnr_user.xdc
+ M fpga/aws_f2/cl_core.f
+ M fpga/aws_f2/pulsar_cl_core.sv
+ M fpga/aws_f2/pulsar_f2_sram.sv
+ M scripts/f2_run.sh
+ M sim/aws_f2/test_cl.py
+ M sim/aws_f2/test_f2_sram.py
+ M sw/pulsar/f2/spec.py
+ M sw/pulsar/f2/xsim.py
+ M sw/pulsar/lab/collect.py
+ M sw/pulsar/lab/static/i18n/lab.js
+ M sw/pulsar/lab/static/index.html
+ M sw/pulsar/perf/f2.py
+ M sw/tests/test_f2.py
+ M sw/tests/test_f2_run.py
+?? docs/decisions/0029-sram-16mib-f2.md
+?? fpga/aws_f2/pulsar_f2_sram_bank.sv
+?? scripts/f2_det16_session.sh
