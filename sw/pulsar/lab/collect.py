@@ -725,16 +725,25 @@ class Collector:
         except (ValueError, KeyError, TypeError):
             return {}
 
-    # -------------------------------------------------------------- determinism on F2 (stage 14)
+    # -------------------------------------------------------------- determinism on F2 (stages 14, 15)
     def f2det(self) -> dict:
-        """benchmarks/results/f2_det.json (benchmarks/f2_det.py): the same network on the same
-        bitstream from the on-chip memory and through the DDR4. Measured on AWS F2 (VU47P);
-        the model's number stands next to it. The histogram of the two MNIST series is
-        binned here (10 cycles a bar, one range for both)."""
-        p = self.root / "benchmarks" / "results" / "f2_det.json"
-        if not p.exists():
-            return {}
-        return self._cached("f2det", p.stat().st_mtime, lambda: self._f2det(p))
+        """benchmarks/results/f2_det.json and f2_det16.json (benchmarks/f2_det.py): the same
+        network on the same bitstream from the on-chip memory and through the DDR4. Measured
+        on AWS F2 (VU47P); the model's number stands next to it. The histogram of the two
+        series of the figure is binned here: one range for both (MNIST), or, when the two
+        memories are far apart (ResNet-18), each from its own fastest run. The stage-14
+        block is the dictionary itself, later sessions are in "others"."""
+        res = self.root / "benchmarks" / "results"
+        out: dict = {}
+        p = res / "f2_det.json"
+        if p.exists():
+            out = dict(self._cached("f2det", p.stat().st_mtime, lambda: self._f2det(p)))
+        p16 = res / "f2_det16.json"
+        if p16.exists():
+            d = self._cached("f2det16", p16.stat().st_mtime, lambda: self._f2det(p16))
+            if d:
+                out["others"] = [d]
+        return out
 
     def _f2det(self, p: Path) -> dict:
         try:
@@ -753,19 +762,27 @@ class Collector:
                              "set": None if sram else [best["min"], best["max"]],
                              "inside": None if sram else best.get("inside_share"),
                              "bound": None if sram else mod["bound"]})
-            out = {"source": d["source"], "session": d["session"], "verdict": d["verdict"], "rows": rows}
-            a, b = d["series"].get("sram_mnist"), d["series"].get("ddr_mnist")
+            fig = d.get("figure") or {"series": ["sram_mnist", "ddr_mnist"], "net": "MNIST",
+                                      "relative": False, "bin": 10}
+            out = {"source": d["source"], "session": d["session"], "verdict": d["verdict"], "rows": rows,
+                   "stage": d.get("stage", 14), "sram_mib": d.get("sram_mib", 1), "net": fig["net"]}
+            a, b = (d["series"].get(k) for k in fig["series"])
             if a and b:
-                step = 10
-                lo = (min(a["measured"]["min"], b["measured"]["min"]) - 6 * step) // 100 * 100
-                hi = lo + -(-(max(a["measured"]["max"], b["measured"]["max"]) + 6 * step - lo) // 100) * 100
+                step, rel = fig["bin"], bool(fig["relative"])
+                if rel:     # each series from its own fastest run
+                    lo = 0
+                    hi = -(-(max(x["measured"]["max"] - x["measured"]["min"] for x in (a, b)) + step) // (10 * step)) * 10 * step
+                else:
+                    lo = (min(a["measured"]["min"], b["measured"]["min"]) - 6 * step) // 100 * 100
+                    hi = lo + -(-(max(a["measured"]["max"], b["measured"]["max"]) + 6 * step - lo) // 100) * 100
 
-                def bins(h):
+                def bins(x):
                     v = [0] * ((hi - lo) // step)
-                    for c, n in h:
-                        v[(c - lo) // step] += n
+                    off = lo + (x["measured"]["min"] if rel else 0)
+                    for c, n in x["hist"]:
+                        v[(c - off) // step] += n
                     return v
-                out["hist"] = {"lo": lo, "hi": hi, "step": step, "sram": bins(a["hist"]), "ddr": bins(b["hist"]),
+                out["hist"] = {"lo": lo, "hi": hi, "step": step, "relative": rel, "sram": bins(a), "ddr": bins(b),
                                "sram_runs": a["measured"]["runs"], "ddr_runs": b["measured"]["runs"],
                                "sram_cycles": a["measured"]["min"], "ddr_distinct": b["measured"]["distinct"],
                                "ddr_min": b["measured"]["min"], "ddr_max": b["measured"]["max"]}

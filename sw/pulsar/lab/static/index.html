@@ -857,17 +857,22 @@ function renderF2hw() {
 }
 
 function renderF2det() {
-  const D = S.f2det || {}, el = $("f2det");
-  if (!el) return;
-  if (!(D.rows || []).length) { el.innerHTML = ""; return; }
+  const A = S.f2det || {}, box = $("f2det");
+  if (!box) return;
+  const blocks = [...(A.others || []), A].filter((d) => (d.rows || []).length);   // the latest session first
+  box.innerHTML = blocks.map((_, i) => `<div id="f2det-b${i}" style="margin-top:${i ? 14 : 0}px"></div>`).join("");
+  blocks.forEach((d, i) => renderF2detBlock(d, $("f2det-b" + i), i));
+}
+function renderF2detBlock(D, el, k) {
+  const ms = (c) => fmt(c / 250e3, 3);
   const meas = chip("ok", "●", t("lab.f2hw.measured")), s = D.session || {}, v = D.verdict || {}, H = D.hist;
   const lay = (r) => r.layout ? " · " + t("lab.f2det.layout_" + r.layout) : "";
-  let h = `<div class="grid"><div class="card" style="grid-column:1/-1"><h3>${t("lab.f2det.title")} ${meas}</h3>
-    <div class="sub" style="margin-bottom:10px">${t("lab.f2det.session", {i: esc(s.instance), z: esc(s.zone), a: esc(s.afi), d: esc(s.date)})}</div>
+  let h = `<div class="grid"><div class="card" style="grid-column:1/-1"><h3>${t("lab.f2det.title")}: ${esc(D.net)} ${meas}</h3>
+    <div class="sub" style="margin-bottom:10px">${t("lab.f2det.session", {i: esc(s.instance), z: esc(s.zone), a: esc(s.afi), d: esc(s.date), m: D.sram_mib})}</div>
     <div class="big" style="font-size:20px">${v.cycle_exact ? t("lab.f2det.yes", {r: fmt(v.sram_runs), n: v.sram_series}) : t("lab.f2det.no")}</div>`;
   if (H) h += `<div class="grid" style="margin-top:12px;grid-template-columns:1fr">
-      <div><div class="legend"><span><i style="background:var(--s2)"></i>${t("lab.f2det.ddr", {r: fmt(H.ddr_runs), d: fmt(H.ddr_distinct), a: fmt(H.ddr_min), b: fmt(H.ddr_max)})}</span></div><div id="f2det-ddr"></div></div>
-      <div><div class="legend"><span><i style="background:var(--s1)"></i>${t("lab.f2det.sram", {r: fmt(H.sram_runs), c: fmt(H.sram_cycles)})}</span></div><div id="f2det-sram"></div></div></div>`;
+      <div><div class="legend"><span><i style="background:var(--s2)"></i>${t("lab.f2det.ddr", {net: esc(D.net), r: fmt(H.ddr_runs), d: fmt(H.ddr_distinct), a: fmt(H.ddr_min), b: fmt(H.ddr_max), ta: ms(H.ddr_min), tb: ms(H.ddr_max)})}</span></div><div id="f2det-ddr${k}"></div></div>
+      <div><div class="legend"><span><i style="background:var(--s1)"></i>${t("lab.f2det.sram", {net: esc(D.net), r: fmt(H.sram_runs), c: fmt(H.sram_cycles), tc: ms(H.sram_cycles)})}</span></div><div id="f2det-sram${k}"></div></div></div>`;
   h += `<div style="overflow-x:auto;margin-top:10px"><table><tr><th>${t("lab.f2det.col_series")}</th><th>${t("lab.f2det.col_mem")}</th><th>${t("lab.f2det.col_w")}</th>
       <th class="num">${t("lab.f2hw.col_runs")}</th><th class="num">${t("lab.f2hw.col_wrong")}</th><th class="num">${t("lab.f2det.col_distinct")}</th>
       <th class="num">${t("lab.f2hw.col_cycles")}</th><th class="num">${t("lab.f2det.col_model")}</th></tr>${
@@ -880,8 +885,8 @@ function renderF2det() {
   if (H) {
     const bars = (a, color, runs) => a.map((n, i) => ({label: fmt(H.lo + i * H.step), value: n, color,
       tip: `${fmt(H.lo + i * H.step)} – ${fmt(H.lo + (i + 1) * H.step - 1)}: <b>${fmt(n)}</b> (${fmt(100 * n / runs, 1)} %)`}));
-    barChart($("f2det-ddr"), bars(H.ddr, "var(--s2)", H.ddr_runs), {h: 150});
-    barChart($("f2det-sram"), bars(H.sram, "var(--s1)", H.sram_runs), {h: 150, xLabel: t("lab.f2det.x")});
+    barChart($("f2det-ddr" + k), bars(H.ddr, "var(--s2)", H.ddr_runs), {h: 150});
+    barChart($("f2det-sram" + k), bars(H.sram, "var(--s1)", H.sram_runs), {h: 150, xLabel: t(H.relative ? "lab.f2det.x_rel" : "lab.f2det.x", {s: H.step})});
   }
 }
 
