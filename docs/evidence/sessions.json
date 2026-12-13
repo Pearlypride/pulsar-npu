@@ -1,0 +1,107 @@
+{
+ "generated": "stage 16, 2026-12-13",
+ "sources": {
+  "launch_terminate": "s1, s2: the project's ledger (build/cloud/ledger, written by scripts/f2_run.sh at launch and at down) and the scripts' own output; s3: evidence/launch.json (EC2) and evidence/termination.json. CloudTrail: not collected (the IAM user had no cloudtrail:LookupEvents; scripts/evidence_cloudtrail.sh collects it once the permission is applied)",
+  "afi": "EC2 describe-fpga-images and describe-fpga-image-attribute loadPermission, read 2026-12-13 (stage 16)"
+ },
+ "afis": {
+  "agfi-0004fac1139abe576": {
+   "afi": "afi-00d7d75895cfdb8b9",
+   "name": "pulsar-26_11_29-232507.Developer_CL",
+   "created_utc": "2026-11-30T00:08:52Z",
+   "available_utc": "2026-11-30T00:25:13Z",
+   "config": "n16",
+   "owner_account": "998493219292",
+   "shell_version": "0x10212415",
+   "pci_vendor_device": "1d0f:f0aa",
+   "public": false,
+   "load_permissions": "owner only"
+  },
+  "agfi-09c0233d5eaca2723": {
+   "afi": "afi-00f8feca0f5b5afc8",
+   "name": "pulsar-2026_12_11-114312.Developer_CL",
+   "created_utc": "2026-12-11T12:27:18Z",
+   "available_utc": "2026-12-11T12:46:50Z",
+   "config": "n16v2",
+   "owner_account": "998493219292",
+   "shell_version": "0x10212415",
+   "pci_vendor_device": "1d0f:f0aa",
+   "public": false,
+   "load_permissions": "owner only"
+  },
+  "agfi-00861003f9dd3d63a": {
+   "afi": "afi-064e1b9cc2ba5aa4d",
+   "name": "pulsar-2026_12_13-105317.Developer_CL",
+   "created_utc": "2026-12-13T11:45:57Z",
+   "available_utc": "2026-12-13T12:05:25Z",
+   "config": "n16v3",
+   "owner_account": "998493219292",
+   "shell_version": "0x10212415",
+   "pci_vendor_device": "1d0f:f0aa",
+   "public": false,
+   "load_permissions": "owner only"
+  }
+ },
+ "sessions": [
+  {
+   "session": "s1",
+   "stage": 13,
+   "afi": "agfi-0004fac1139abe576",
+   "instance_id": "i-0b576f67fd740b8ea",
+   "instance_type": "f2.6xlarge",
+   "availability_zone": "us-east-1a",
+   "ami": "ami-0ade775ce1137d8d3 (FPGA Developer AMI 1.19.3, Rocky 8.10; the default of scripts/f2_run.sh at that commit)",
+   "launch_utc": "2026-12-11T08:30:26Z",
+   "terminate_utc": "2026-12-11T09:50:49Z",
+   "minutes": 80,
+   "usd": 2.65,
+   "first_result_utc": "2026-12-11T08:36:30Z",
+   "clock_mhz": 250.0002,
+   "fpga_describe_local_image": "agfi-0004fac1139abe576 loaded, StatusCode 0, ShVersion 0x10212415, AFIDEVICE 1d0f:f0aa at 0000:34:00.0 (copied from the terminal output of the session; no file was saved on the instance)",
+   "host_commit": "not collected (part of the session ran from uncommitted copies of sw/ on the instance)",
+   "hashes": "benchmarks/results/f2_hw/s1/SHA256SUMS.published (made in stage 16 on the published files)",
+   "summary": "benchmarks/results/f2_hw.md",
+   "make": "make f2-hw (and make f2-bus for the DDR4 command-path fit)"
+  },
+  {
+   "session": "s2",
+   "stage": 14,
+   "afi": "agfi-09c0233d5eaca2723",
+   "instance_id": "i-0fd1f59927bc7e672",
+   "instance_type": "f2.6xlarge",
+   "availability_zone": "us-east-1a",
+   "ami": "ami-0ade775ce1137d8d3 (FPGA Developer AMI 1.19.3, Rocky 8.10; the default of scripts/f2_run.sh)",
+   "launch_utc": "2026-12-11T12:47:46Z",
+   "terminate_utc": "2026-12-11T13:21:11Z",
+   "minutes": 33,
+   "usd": 1.1,
+   "first_result_utc": "2026-12-11T12:52:02Z",
+   "clock_mhz": 249.9989,
+   "fpga_describe_local_image": "agfi-09c0233d5eaca2723 loaded, StatusCode 0, ShVersion 0x10212415, AFIDEVICE 1d0f:f0aa at 0000:34:00.0 (in the stored session log)",
+   "host_commit": "not collected",
+   "hashes": "benchmarks/results/f2_hw/s2/SHA256SUMS.published (made in stage 16 on the published files)",
+   "summary": "benchmarks/results/f2_det.md",
+   "make": "make f2-det"
+  },
+  {
+   "session": "s3",
+   "stage": 15,
+   "afi": "agfi-00861003f9dd3d63a",
+   "instance_id": "i-0063881d31df4381e",
+   "instance_type": "f2.6xlarge",
+   "availability_zone": "us-east-1a",
+   "ami": "ami-0ade775ce1137d8d3 (from the instance's metadata service)",
+   "launch_utc": "2026-12-13T12:06:00Z",
+   "terminate_utc": "2026-12-13T13:11:01Z",
+   "minutes": 65,
+   "usd": 2.15,
+   "first_result_utc": "2026-12-13T12:10:18Z",
+   "clock_mhz": 250.001,
+   "fpga_describe_local_image": "benchmarks/results/f2_hw/s3/evidence/fpga-describe-local-image.{afi-load,pull}.txt (saved on the instance at the AFI load and before the copy)",
+   "host_commit": "7189086 plus 23 modified files (benchmarks/results/f2_hw/s3/evidence/repo.txt); the stage-15 changes were committed after the session as 913074d..949776f",
+   "hashes": "benchmarks/results/f2_hw/s3/SHA256SUMS (made on the instance before the copy)",
+   "summary": "benchmarks/results/f2_det16.md",
+   "make": "make f2-det16"
+  }
+ ]
+}

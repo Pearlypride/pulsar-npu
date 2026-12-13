@@ -1,0 +1,161 @@
+# Evidence package: the AWS F2 sessions
+
+Everything the project claims about real hardware comes from three sessions on an AWS
+`f2.6xlarge` (AMD Virtex UltraScale+ VU47P). This package says, for each session, which
+bitstream ran on which machine and when, where the raw files are, how to check that they
+have not changed, how to compute every published number again from them, and how to repeat a
+session on your own F2. Where something was not recorded, it says so.
+
+Machine-readable: [sessions.json](sessions.json). Russian: [README.ru.md](README.ru.md).
+
+## 1. The sessions
+
+| | s1 | s2 | s3 |
+|---|---|---|---|
+| stage | 13: first run on the card | 14: on-chip memory (1 MiB) vs DDR4 | 15: ResNet-18 from on-chip memory (16 MiB) |
+| AFI (global id) | `agfi-0004fac1139abe576` | `agfi-09c0233d5eaca2723` | `agfi-00861003f9dd3d63a` |
+| AFI id | `afi-00d7d75895cfdb8b9` | `afi-00f8feca0f5b5afc8` | `afi-064e1b9cc2ba5aa4d` |
+| configuration | `n16` | `n16v2` | `n16v3` |
+| AFI created / available (UTC) | 2026-11-30 00:08:52 / 00:25:13 | 2026-12-11 12:27:18 / 12:46:50 | 2026-12-13 11:45:57 / 12:05:25 |
+| AFI owner account | 998493219292 | 998493219292 | 998493219292 |
+| instance | `i-0b576f67fd740b8ea` | `i-0fd1f59927bc7e672` | `i-0063881d31df4381e` |
+| type, zone | f2.6xlarge, us-east-1a | f2.6xlarge, us-east-1a | f2.6xlarge, us-east-1a |
+| AMI | `ami-0ade775ce1137d8d3` ¹ | `ami-0ade775ce1137d8d3` ¹ | `ami-0ade775ce1137d8d3` (metadata service) |
+| launch → terminate (UTC) | 2026-12-11 08:30:26 → 09:50:49 ² | 2026-12-11 12:47:46 → 13:21:11 ² | 2026-12-13 12:06:00 → 13:11:01 |
+| minutes, cost | 80, $2.65 | 33, $1.10 | 65, $2.15 |
+| CL clock, measured against the host clock | 250.0002 MHz | 249.9989 MHz | 250.0010 MHz |
+| `fpga-describe-local-image` | terminal output copied, no file ³ | in the stored session log | two files, saved on the instance |
+| host software commit | not collected | not collected | `7189086` + 23 modified files (`evidence/repo.txt`) |
+| hash list | `SHA256SUMS.published` (stage 16) ⁴ | `SHA256SUMS.published` (stage 16) ⁴ | `SHA256SUMS`, made on the instance |
+| raw files | [f2_hw/s1](../../benchmarks/results/f2_hw/s1/) | [f2_hw/s2](../../benchmarks/results/f2_hw/s2/) | [f2_hw/s3](../../benchmarks/results/f2_hw/s3/) |
+| summary | [f2_hw.md](../../benchmarks/results/f2_hw.md), [f2_bus.md](../../benchmarks/results/f2_bus.md) | [f2_det.md](../../benchmarks/results/f2_det.md) | [f2_det16.md](../../benchmarks/results/f2_det16.md) |
+
+All three AFIs: shell `0x10212415`, PCI `1d0f:f0aa`, not public, load permission: the owner
+account only (EC2 `describe-fpga-images` and `describe-fpga-image-attribute`, read
+2026-12-13). In every session the CL itself answered with its identification register,
+`ID 0x50530110` ("PULSAR AFI: N = 16 …" in the logs).
+
+1. s1, s2: the default image of `scripts/f2_run.sh` at the commit used (it is fixed in the
+   script, nothing else launched these instances); not read from the instance.
+2. s1, s2: the project's ledger (`build/cloud/ledger`, written by `scripts/f2_run.sh` at
+   launch and at `down`) and the script's own output; EC2 has forgotten these instances.
+   **CloudTrail was not read**: the IAM user had no `cloudtrail:LookupEvents`. The policy
+   file now has it (`fpga/aws_f2/iam/pulsar-f2-builder.json`, read-only), and
+   `scripts/evidence_cloudtrail.sh` writes `docs/evidence/cloudtrail/` once it is applied —
+   within CloudTrail's 90 days, i.e. before 2027-03-11 for s1 and s2.
+3. s1: `agfi-0004fac1139abe576 loaded, StatusCode 0, ShVersion 0x10212415; AFIDEVICE 1d0f
+   0xf0aa 0000:34:00.0`, as printed during the session; the session log on the instance
+   starts after the load.
+4. s1, s2 had no evidence collection. Their published files were checked in stage 16 against
+   the copies pulled from the instances: 32 of 35 are the pulled file with the instance's host
+   name removed; 3 long series of s1 (`bench_selftest_100k`, `prefix_mnist`,
+   `prefix_selftest`) keep only the counters named in their `packed` field
+   (`benchmarks/f2_hw.py pack`). `SHA256SUMS.published` was then made on the published files.
+   It proves that they do not change from here on, not that they are what the card produced.
+   For s3 the list was made on the instance before the copy and the files are stored byte for
+   byte.
+
+## 2. What was not collected
+
+- s1, s2: the instance's own metadata (id, AMI as the instance saw it), the host-software
+  commit, `fpga-describe-local-image` as a file, hashes made on the instance.
+- s1, s2, s3: CloudTrail records of launch and termination (see note 2).
+- All sessions: the ONNX models that ran are not in the repository (`make models` builds
+  them; `benchmarks/models/`). The cycle counts are compared with the cycle model of the
+  program compiled in the session itself, so a rebuilt model tests the same claim.
+- All sessions: power. There is no power reading of the FPGA on F2 that we used; no energy
+  number in this project is measured on the card.
+
+## 3. Check it yourself
+
+### 3.1 The files have not changed (seconds, no AWS)
+
+```bash
+make evidence-check
+```
+
+It unpacks every session into a temporary directory and compares it with its hash list.
+Expected: `s1 … 20 files match`, `s2 … 15 files match`, `s3 … 17 files match` (the s3 list is
+the one made on the instance). By hand for s3:
+
+```bash
+cd benchmarks/results/f2_hw/s3 && mkdir -p /tmp/s3/logs && cp -r evidence /tmp/s3/
+for f in *.json.gz; do gunzip -c "$f" > "/tmp/s3/${f%.gz}"; done
+gunzip -c session.log.gz > /tmp/s3/logs/session.log; gunzip -c steps.sh.gz > /tmp/s3/logs/steps.sh
+cd /tmp/s3 && sha256sum -c "$OLDPWD/SHA256SUMS"
+```
+
+### 3.2 Every published number again from the raw files (no AWS, no FPGA)
+
+```bash
+make venv                       # Python 3.12 environment of the repository
+make evidence-recompute CLOUD=0 # f2-hw, f2-bus, f2-det, f2-det16 from benchmarks/results/f2_hw/
+git diff --stat -- benchmarks/results docs/img
+```
+
+The four reports recompute the cycle model for every program and every DDR4 stall phase; on
+a 32-core machine this takes tens of minutes (the project runs it on a cloud worker). The
+summaries (`f2_hw.md`, `f2_bus.md`, `f2_det.md`, `f2_det16.md`, their `.json` and the figures)
+must come out identical: an empty `git diff`. Checked in stage 16 on a 32-core cloud worker
+(46 minutes): all four `.md` summaries and the figures came out byte for byte the same.
+
+### 3.3 Repeat a session on your own F2
+
+AFIs are private and regional (us-east-1). The owner has to add your AWS account to the load
+permission of one AFI. **This has not been done**; the command, for the owner:
+
+```bash
+aws ec2 modify-fpga-image-attribute --region us-east-1 --fpga-image-id afi-064e1b9cc2ba5aa4d \
+    --operation-type add --user-ids <YOUR_ACCOUNT_ID>
+```
+
+Then, in your account (an `f2.6xlarge` costs about $2 per hour on demand; the F instance quota
+must allow 24 vCPU):
+
+1. Launch an `f2.6xlarge` in us-east-1 from the FPGA Developer AMI (we used
+   `ami-0ade775ce1137d8d3`, 1.19.3, Rocky 8.10).
+2. On it: the AWS FPGA tools (`git clone -b f2 https://github.com/aws/aws-fpga`,
+   `git checkout v2.4.0`, `source sdk_setup.sh`), this repository, Python 3.12:
+
+   ```bash
+   python3.12 -m venv .venv && .venv/bin/pip install 'numpy>=1.26' 'onnx>=1.16' && .venv/bin/pip install --no-deps -e .
+   make models            # MNIST-CNN and ResNet-18 INT8 (needs torch; or copy them from a machine that has it)
+   ```
+
+3. Load and identify the AFI:
+
+   ```bash
+   sudo .venv/bin/pulsar-f2 --config n16v3 afi-load agfi-00861003f9dd3d63a
+   sudo fpga-describe-local-image -S 0 -H          # expect: loaded, 0x10212415, 1d0f:f0aa
+   ```
+
+4. Run the stage-15 series (`scripts/f2_det16_session.sh` lists them all):
+
+   ```bash
+   F="sudo env PATH=$PATH .venv/bin/pulsar-f2 --config n16v3"
+   $F --mem sram --wfmt AF4 bench resnet18 --runs 2000 --inputs 4 --probes --out sram_resnet18_af4.json
+   $F --wfmt AF4 bench resnet18 --runs 2000 --inputs 4 --probes --out ddr_resnet18_af4.json
+   $F --mem sram bench mnist --runs 5000 --probes --out sram_mnist.json
+   ```
+
+   In the on-chip mode (`--mem sram`) `pulsar-f2` exits with an error unless every run takes
+   exactly the cycle count of the model, which it prints before the runs. Our number for
+   ResNet-18 AF4 is 10,016,402; yours should be the same if your ResNet-18 compiles to the
+   same program (expected: the cycle model does not read weight values; not checked with a
+   rebuilt model).
+5. Terminate the instance.
+
+The same works for the older AFIs with `--config n16` (`agfi-0004fac1139abe576`, DDR4 only)
+and `--config n16v2` (`agfi-09c0233d5eaca2723`, 1 MiB on-chip memory).
+
+## 4. What is in this package and what is not
+
+Checked in stage 16 (`grep` over every file of the package and the raw files): no access keys,
+secret keys, session tokens, passwords, private keys, e-mail addresses or public IP
+addresses. What it does contain, on purpose:
+
+- the AWS account id that owns the AFIs (998493219292): it is needed to say whose AFI ran, and
+  anyone given access to an AFI sees it anyway; AWS does not treat an account id as a secret;
+- instance ids, AMI ids, AFI ids, the private host name of the s3 instance inside the raw files
+  (`ip-172-31-…`, a VPC-internal name; removing it would break the hashes) and the user name of
+  the AMI (`rocky`) in command lines of the logs.
