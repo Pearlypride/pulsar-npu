@@ -24,9 +24,10 @@ from collections import deque
 from dataclasses import dataclass, field
 
 from ..config import PulsarConfig
-from ..isa.encoding import Op
+from ..isa.encoding import Op, Sub, decode
 from .axi_mem import AxiMasterSignals, DetAxiMem, MemTiming
 from .litedram import LiteDramAxi, LiteDramState
+from .tfm import vec_cycles
 
 COUNTERS = ["cycles", "array_rows", "array_wait_data", "array_wait_drain", "array_starve",
             "dma_busy", "dma_wait_sync", "insns", "prologue", "array_wait_data_steady"]
@@ -71,11 +72,15 @@ class Probe:
 def simulate(words: list[int], cfg: PulsarConfig,
              timing,
              prog_addr: int = 0, max_cycles: int = 100_000_000,
-             probe: Probe | None = None) -> SimResult:
+             probe: Probe | None = None, tfm: dict | None = None) -> SimResult:
     """Run a program (list of 128-bit instruction words, at ``prog_addr``). ``timing``:
     a MemTiming (pulsar.perf.axi_mem), the initial state of the LiteDRAM controller
     of the phase-B board (pulsar.perf.litedram), or a memory model with outputs() /
-    edge() / copy() such as pulsar.perf.f2.F2Path (models are copied, not changed)."""
+    edge() / copy() such as pulsar.perf.f2.F2Path (models are copied, not changed).
+    ``tfm`` (builds with the transformer unit): the host registers "token" and "pos" and
+    the shape "d", "heads", "hd", "ctx" a CFG of an earlier run left (a CFG in this
+    program updates the dictionary)."""
+    tfm = tfm if tfm is not None else {}
     n, bb = cfg.n, cfg.beat_bytes
     beats_per_insn = max(1, 128 // cfg.axi_w)  # AXI beats per instruction (port <= 128 bit)
     ipb = max(1, cfg.axi_w // 128)            # instructions per beat (wider port)
@@ -116,6 +121,7 @@ def simulate(words: list[int], cfg: PulsarConfig,
     max_out = cfg.dma_outstanding
     # compute
     front, prm_next, prm_k, beat_w, act_i = "IDLE", "IDLE", 0, 0, 0
+    vec_left = 0
     slot = None
     as_busy, as_act, as_x, as_y, as_mx, as_my = False, False, 0, 0, 0, 0
     inflight = act_inflight = 0
@@ -152,7 +158,7 @@ def simulate(words: list[int], cfg: PulsarConfig,
         h_op = head[0] & 0xF if head else 0
         h_q = _f(head[0], 4, 1) if head else 0
         to_dma = h_op in (Op.LOAD, Op.STORE) or (h_op == Op.SYNC and not h_q)
-        to_cmp = h_op in (Op.GEMM, Op.CONV, Op.ACT, Op.POOL) or (h_op == Op.SYNC and h_q)
+        to_cmp = h_op in (Op.GEMM, Op.CONV, Op.ACT, Op.POOL, Op.VEC) or (h_op == Op.SYNC and h_q)
         known = to_dma or to_cmp or h_op in (Op.NOP, Op.END)
         if head_ok and not known:
             raise RuntimeError(f"unknown opcode at instruction {head[1]}")
@@ -168,6 +174,7 @@ def simulate(words: list[int], cfg: PulsarConfig,
         d_xfer = dop in (Op.LOAD, Op.STORE)
         d_sync = dop == Op.SYNC
         d_wait, d_sig, d_chan = _f(dw, 5, 1), _f(dw, 6, 1), _f(dw, 8, 2)
+        d_idx = _f(dw, 120, 2) if d_xfer else 0
         c2d_nz = c2d[d_chan] > 0
         dma_busy = ds != "IDLE"
         sync_go = dq == "IDLE" and dq_valid and d_sync and (not d_wait or c2d_nz)
@@ -205,6 +212,8 @@ def simulate(words: list[int], cfg: PulsarConfig,
         cw = cmpq[0][0] if q_valid else 0
         op = cw & 0xF
         is_mm = op in (Op.GEMM, Op.CONV)
+        is_vec = cfg.tfm and op == Op.VEC
+        vec_done = front == "VEC_RUN" and vec_left == 1
         f_act = _f(cw, 5, 1)
         is_cb = bool(wdec) and is_mm and bool(_f(cw, 124, 1))   # codebook tile: w_fmt >= 4
         f_wait, f_sig, f_chan = _f(cw, 5, 1), _f(cw, 6, 1), _f(cw, 8, 2)
@@ -228,7 +237,8 @@ def simulate(words: list[int], cfg: PulsarConfig,
         take = slot is not None and (slot["bdone"] or land) and (not as_busy or as_last)
         c_pop = ((front == "IDLE" and q_valid and op == Op.SYNC and not f_wait and not f_sig)
                  or (front == "IDLE" and q_valid and op not in (Op.SYNC, Op.ACT, Op.POOL)
-                     and not is_mm)
+                     and not is_mm and not is_vec)
+                 or vec_done
                  or (front == "SYNC_WAIT" and nz and not f_sig)
                  or (front == "SYNC_DRAIN" and drained)
                  or burst_start
@@ -240,7 +250,7 @@ def simulate(words: list[int], cfg: PulsarConfig,
         p_row = as_busy
         p_wdata = front == "SYNC_WAIT" and not nz
         p_wdrain = ((front == "SYNC_DRAIN" and not drained)
-                    or front in ("ACT_WAIT", "DRAIN", "PRM", "CB0", "CB1"))
+                    or front in ("ACT_WAIT", "DRAIN", "PRM", "CB0", "CB1", "VEC_DRAIN", "VEC_RUN"))
         p_starve = front == "IDLE" and not q_valid
         arr = arr_pipe[0]
         wb0 = arr if arr is not None else (True if act_inj else pl_pipe[0])
@@ -351,9 +361,13 @@ def simulate(words: list[int], cfg: PulsarConfig,
         if dq == "IDLE":
             if dq_valid:
                 if d_xfer:
-                    dq = "ISSUE"
+                    dq = "IDX0" if d_idx else "ISSUE"
                 elif d_sync and d_wait and not c2d_nz:
                     dq = "WAIT"
+        elif dq == "IDX0":
+            dq = "IDX1"
+        elif dq == "IDX1":
+            dq = "ISSUE"
         elif dq == "ISSUE":
             if ds == "IDLE":
                 dq = "RUN"
@@ -383,6 +397,9 @@ def simulate(words: list[int], cfg: PulsarConfig,
                 d_buf = _f(dma_head, 4, 3)
                 d_seg_addr, d_segleft = _f(dma_head, 24, 32), _f(dma_head, 56, 16)
                 d_segrows, d_stride = _f(dma_head, 72, 16), _f(dma_head, 88, 32)
+                if _f(dma_head, 120, 2):       # indexed by a host register (ADR-0030)
+                    index = (0, tfm["token"] >> 4, tfm["token"] >> 2, tfm["pos"])[_f(dma_head, 120, 2)]
+                    d_seg_addr = (d_seg_addr + index * d_stride) & 0xFFFFFFFF
                 d_rd_left = d_segleft * d_segrows
                 ag, ds = "SEG", "RUN"
         elif d_done:
@@ -414,6 +431,8 @@ def simulate(words: list[int], cfg: PulsarConfig,
                     nf = "DRAIN"
                 elif is_mm:
                     nf = "ACT_WAIT" if f_act else ("CB0" if is_cb else "BURST_WAIT")
+                elif is_vec:
+                    nf = "VEC_DRAIN"
         elif front == "SYNC_WAIT":
             if nz:
                 nf = "SYNC_DRAIN" if f_sig else "IDLE"
@@ -432,6 +451,17 @@ def simulate(words: list[int], cfg: PulsarConfig,
             if prm_k == 3:
                 nf = prm_next
             prm_k = (prm_k + 1) & 3
+        elif front == "VEC_DRAIN":
+            if drained:
+                v = decode(cw)
+                if Sub(v.sub) == Sub.CFG:
+                    tfm.update(d=v.n, heads=v.src, hd=v.dst, ctx=v.p)
+                vec_left = vec_cycles(v, tfm["d"], tfm["heads"], tfm["hd"], tfm["ctx"], n)
+                nf = "VEC_RUN"
+        elif front == "VEC_RUN":
+            if vec_done:
+                nf = "IDLE"
+            vec_left -= 1
         elif front == "CB0":
             nf = "CB1"
         elif front == "CB1":

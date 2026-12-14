@@ -21,11 +21,13 @@ package pulsar_isa_pkg;
   localparam logic [3:0] OpSync = 4'd6;
   localparam logic [3:0] OpEnd = 4'd7;
   localparam logic [3:0] OpPool = 4'd8;
+  localparam logic [3:0] OpVec = 4'd9;  // transformer unit (ADR-0030)
 
   localparam logic [2:0] BufW = 3'd0;
   localparam logic [2:0] BufA = 3'd1;
   localparam logic [2:0] BufP = 3'd2;
   localparam logic [2:0] BufL = 3'd3;
+  localparam logic [2:0] BufV = 3'd4;  // parameter memory of the transformer unit
 
   // LOAD / STORE
   localparam int unsigned FBufLsb = 4;  // 3 bits
@@ -34,6 +36,8 @@ package pulsar_isa_pkg;
   localparam int unsigned FSegCntLsb = 56;  // 16
   localparam int unsigned FSegRowsLsb = 72;  // 16
   localparam int unsigned FStrideLsb = 88;  // 32
+  // 2: address index of a LOAD: 0 none, 1 TOKEN >> 4, 2 TOKEN >> 2, 3 POS
+  localparam int unsigned FIdxLsb = 120;
 
   // GEMM / CONV / ACT
   localparam int unsigned FAccBit = 4;

@@ -32,6 +32,8 @@ class PulsarConfig:
                              # group (decoder v2, ADR-0027, RTL W_AFF); needs w_pack
     w_zp: bool = False       # zero point per lane and tile group (RTL W_ZP); needs w_aff
     tfm: bool = False        # transformer unit: VEC instructions, LOAD V, indexed LOAD
+    kv_rows: int = 65536     # its key / value memory: rows of N bytes (blocks * context * 2 * d / N)
+    kv_lat: int = 3          # read latency of that memory, cycles
                              # (stage 18, ADR-0030, RTL TFM)
 
     def __post_init__(self) -> None:
@@ -71,7 +73,7 @@ class PulsarConfig:
                 **({} if self.act_lut else {"ACT_LUT": 0}),
                 **({"W_PACK": 1} if self.w_pack else {}),
                 **({"W_AFF": 1} if self.w_aff else {}), **({"W_ZP": 1} if self.w_zp else {}),
-                **({"TFM": 1} if self.tfm else {})}
+                **({"TFM": 1, "KV_ROWS": self.kv_rows, "KV_LAT": self.kv_lat} if self.tfm else {})}
 
     @property
     def wdec_latency(self) -> int:

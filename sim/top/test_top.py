@@ -59,6 +59,7 @@ from pulsar.perf.axi_mem import AxiMasterSignals, DetAxiMem, MemTiming
 from pulsar.perf.cyclesim import simulate
 
 CSR_CTRL, CSR_STATUS, CSR_PROG, CSR_ID = 0x00, 0x04, 0x08, 0x0C
+CSR_TOKEN, CSR_POS, CSR_NEXT = 0x40, 0x44, 0x48
 COUNTERS = ["cycles", "array_rows", "array_wait_data", "array_wait_drain", "array_starve",
             "dma_busy", "dma_wait_sync", "insns", "prologue", "array_wait_data_steady"]
 
@@ -73,7 +74,9 @@ def cfg_from_env() -> PulsarConfig:
                         rq_lanes=(0 if simlib.param("RQ_LANES", 0) in (0, simlib.param("N", 16))
                                   else simlib.param("RQ_LANES", 0)),
                         w_pack=bool(simlib.param("W_PACK", 0)),
-                        w_aff=bool(simlib.param("W_AFF", 0)), w_zp=bool(simlib.param("W_ZP", 0)))
+                        w_aff=bool(simlib.param("W_AFF", 0)), w_zp=bool(simlib.param("W_ZP", 0)),
+                        tfm=bool(simlib.param("TFM", 0)), kv_rows=simlib.param("KV_ROWS", 65536),
+                        kv_lat=simlib.param("KV_LAT", 3))
 
 
 class TopTB:
@@ -86,6 +89,7 @@ class TopTB:
         self.rng = np.random.default_rng(simlib.seed_from_env())
         self.timing = MemTiming()
         self.mem = None
+        self.tfm = {"token": 0, "pos": 0}      # host registers and shape of the transformer unit
 
     async def start(self, dram_size: int, timing: MemTiming | None = None):
         d = self.dut
@@ -185,7 +189,7 @@ class TopTB:
         t = self.timing
         if t.t_refi:
             t = replace(t, refresh_phase=(t.refresh_phase + self.trace["start"]) % t.t_refi)
-        predicted = simulate(words, self.cfg, t, prog_addr)
+        predicted = simulate(words, self.cfg, t, prog_addr, tfm=self.tfm)
         # Determinism: the compiler-side model predicted every counter and every queue pop.
         assert perf == predicted.counters, f"measured {perf} != predicted {predicted.counters}"
         assert self.trace["dma"] == [t for t, _ in predicted.dma_pops], "DMA-queue trace differs"
@@ -869,6 +873,50 @@ async def resnet_gptq_layers(dut):
         json.dump(results, f, indent=2)
 
 
+@cocotb.test()
+async def llm_tokens(dut):
+    """Stage 18 (ADR-0030): a small random language model compiled to PULSAR programs,
+    generated token by token on the RTL. Every token equals the integer reference, every
+    counter and queue trace equals the cycle model, and the cycles of a token are one
+    number whatever the position and the token."""
+    tb = TopTB(dut)
+    if not tb.cfg.tfm:
+        return
+    from pulsar.llm import build as LB
+    from pulsar.llm import model as LM
+    from pulsar.llm.compile import compile_llm
+    mc = LM.Config(d=32, layers=2, heads=2, kv_heads=2, ffn=48, vocab=64, rope_theta=100.0, max_seq=16)
+    model = LM.random_model(mc, seed=3)
+    rng = np.random.default_rng(4)
+    wins = [rng.integers(0, mc.vocab, 16) for _ in range(12)]
+    cal = LB.Calib(model, wins, rows=8)
+    await tb.start(1 << 20)
+    for fmt, timing in (("AF4", MemTiming()), ("INT8", MemTiming(rd_latency=16, rd_gap=1, wr_gap=1, b_latency=4))):
+        q = LB.quantize(model, cal, wins, fmt, method="round" if fmt == "INT8" else "gptq", aff_group=1)
+        img = compile_llm(q, tb.cfg, 1 << 20)
+        tb.set_timing(timing)
+        await tb.run_raw(img.data, img.words("init"), img.init_addr)
+        prompt = [1, 7, 3]
+        want = q.generate(prompt, mc.max_seq - len(prompt))
+        got, cycles = list(prompt), []
+        for pos in range(mc.max_seq):
+            tb.tfm.update(token=got[pos], pos=pos)
+            await tb.axil.write_dword(CSR_TOKEN, got[pos])
+            await tb.axil.write_dword(CSR_POS, pos)
+            perf, dram, _, _ = await tb.run_raw(img.data, img.words("token"), img.token_addr)
+            assert np.array_equal(dram, img.data), "a token run changed the memory"
+            nxt = await tb.axil.read_dword(CSR_NEXT)
+            if pos + 1 < mc.max_seq:
+                if pos + 1 >= len(got):
+                    got.append(nxt)
+                assert nxt == want[pos + 1] or pos + 1 < len(prompt), f"{fmt} position {pos}: {nxt}"
+            cycles.append(perf["cycles"])
+        assert got == want, f"{fmt}: {got} != {want}"
+        assert len(set(cycles)) == 1, f"cycles per token differ: {cycles}"
+        dut._log.info("llm %s: %d tokens equal the reference, %d cycles per token at every position "
+                      "(%d instructions)", fmt, len(got), cycles[0], len(img.token))
+
+
 def tb_cfg_n() -> int:
     return simlib.param("N", 16)
 
@@ -910,6 +958,12 @@ EXTRA = {"N16-out1": (PulsarConfig(dma_outstanding=1), ["gemv_bandwidth", "netwo
 def test_top(name):
     cfg, cases = (TOP_CONFIGS[name], None) if name in TOP_CONFIGS else EXTRA[name]
     simlib.run("pulsar_top", "test_top", cfg.rtl_params(), block="top", testcase=cases)
+
+
+def test_top_llm():
+    """N = 16 with the weight decoder and the transformer unit: a language model token by token."""
+    cfg = PulsarConfig(w_pack=True, w_aff=True, w_zp=True, tfm=True, kv_rows=128)
+    simlib.run("pulsar_top", "test_top", cfg.rtl_params(), block="top-llm", testcase="llm_tokens")
 
 
 def test_bench_waves():

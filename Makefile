@@ -115,6 +115,7 @@ else
 	$(VERILATOR) --lint-only -Wall -F $(SYNTH_FILELIST) --top-module pulsar_top -GW_PACK=1
 	$(VERILATOR) --lint-only -Wall -F $(SYNTH_FILELIST) --top-module pulsar_top -GW_PACK=1 -GW_AFF=1
 	$(VERILATOR) --lint-only -Wall -F $(SYNTH_FILELIST) --top-module pulsar_top -GW_PACK=1 -GW_AFF=1 -GW_ZP=1
+	$(VERILATOR) --lint-only -Wall -F $(SYNTH_FILELIST) --top-module pulsar_top -GW_PACK=1 -GW_AFF=1 -GW_ZP=1 -GTFM=1
 	$(VERILATOR) --lint-only -Wall -F $(BOARD_DIR)/board_sim.f --top-module pulsar_qmtech_top
 	@[ -f $(BUILD_DIR)/litedram/sim/pulsar_litedram_sim.v ] || \
 	  $(PYTHON) $(ROOT)/fpga/litedram/gen_litedram.py --target sim \

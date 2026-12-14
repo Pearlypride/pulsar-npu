@@ -156,6 +156,8 @@ class TfmUnit:
         if i.src + d > len(m.acc) or d != self.d:
             raise TfmError("EMB range")
         t = m.acc[i.src:i.src + d, self.token & (self.n - 1)]
+        if int(np.abs(t).max()) >= 1 << 15:
+            raise TfmError("table value outside 16 bit")
         mrow = int(self._words(i.p, 4)[self.token & 3])
         w = self._words(i.p + 4, d)
         self.x[:d] = sat(rshift(t * mrow * _m(w), _sh(w)), 16)
@@ -180,6 +182,8 @@ class TfmUnit:
     def _norm(self, m, i: Vec) -> None:
         d = self.d
         w = self._words(i.p, d)
+        if int(_e(w).max()) > 15:
+            raise TfmError("residual exponent above 15")
         xe = self.x[:d] << _e(w)
         top = int(np.abs(xe).max())
         msb = top.bit_length() - 1                       # -1 for an all-zero vector
@@ -217,6 +221,8 @@ class TfmUnit:
         mix = np.zeros((self.heads, hd), np.int64)
         for h in range(self.heads):
             z = rshift((k[:, h, :] @ q[h]) * mz, shz)                       # [ctx]
+            if int(np.abs(z).max()) >= 1 << 31:
+                raise TfmError("score outside 32 bit")
             dd = np.minimum(z[allowed].max() - z, 18 << EXP_F)
             e = np.where(allowed, EXP2[dd & ((1 << EXP_F) - 1)] >> (dd >> EXP_F), 0)
             rec = (1 << 40) // int(e.sum())

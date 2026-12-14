@@ -128,6 +128,7 @@ module pulsar_fetch #(
                   (is_sync && !sync_cmp);
   assign to_cmp = op == pulsar_isa_pkg::OpGemm || op == pulsar_isa_pkg::OpConv ||
                   op == pulsar_isa_pkg::OpAct || op == pulsar_isa_pkg::OpPool ||
+                  op == pulsar_isa_pkg::OpVec ||
                   (is_sync && sync_cmp);
   assign known = to_dma || to_cmp || op == pulsar_isa_pkg::OpNop || op == pulsar_isa_pkg::OpEnd;
   assign head_ok = run_q && !end_q && !pf_empty;

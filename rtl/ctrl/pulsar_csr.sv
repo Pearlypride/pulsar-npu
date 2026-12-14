@@ -12,6 +12,9 @@
 //                     3 ARRAY_WAIT_DRAIN 4 ARRAY_STARVE 5 DMA_BUSY
 //                     6 DMA_WAIT_SYNC 7 INSNS          8 PROLOGUE
 //                     9 ARRAY_WAIT_DATA_STEADY
+//   0x40 TOKEN      R/W: 16 bit, index register of LOAD and the transformer unit (ADR-0030)
+//   0x44 POS        R/W: 16 bit, position of the token
+//   0x48 NEXT       R: 16 bit, the token the last run chose
 //
 // ARRAY_WAIT_* count cycles in which no activation row enters the array and the
 // compute queue is blocked: on a DMA->compute token (data not loaded yet), on a
@@ -48,6 +51,9 @@ module pulsar_csr #(
     // Core.
     output logic            start_o,
     output logic [    31:0] prog_addr_o,
+    output logic [    15:0] token_o,
+    output logic [    15:0] pos_o,
+    input  logic [    15:0] next_i,
     input  logic            busy_i,
     input  logic            done_i,
     input  logic            error_i,
@@ -59,6 +65,7 @@ module pulsar_csr #(
 
   logic irq_en_q, done_q, error_q, bvalid_q, rvalid_q;
   logic [31:0] prog_q, rdata_q;
+  logic [15:0] token_q, pos_q;
   logic [31:0] cnt_q[NCNT];
   logic wr, rd, start;
 
@@ -74,6 +81,8 @@ module pulsar_csr #(
       bvalid_q <= 1'b0;
       rvalid_q <= 1'b0;
       prog_q   <= '0;
+      token_q  <= '0;
+      pos_q    <= '0;
     end else begin
       if (wr) begin
         bvalid_q <= 1'b1;
@@ -84,6 +93,8 @@ module pulsar_csr #(
             if (s_wdata_i[2]) error_q <= 1'b0;
           end
           6'h02:   prog_q <= s_wdata_i;
+          6'h10:   token_q <= s_wdata_i[15:0];
+          6'h11:   pos_q <= s_wdata_i[15:0];
           default: ;
         endcase
       end else if (s_bready_i) begin
@@ -111,6 +122,9 @@ module pulsar_csr #(
         6'h01: rdata_q <= {29'd0, error_q, done_q, busy_i};
         6'h02: rdata_q <= prog_q;
         6'h03: rdata_q <= {16'h5053, Version, 8'(N)};
+        6'h10: rdata_q <= {16'd0, token_q};
+        6'h11: rdata_q <= {16'd0, pos_q};
+        6'h12: rdata_q <= {16'd0, next_i};
         default: begin
           rdata_q <= '0;
           for (int unsigned i = 0; i < NCNT; i++) begin
@@ -137,6 +151,8 @@ module pulsar_csr #(
   assign s_rresp_o = 2'b00;
   assign s_rvalid_o = rvalid_q;
   assign start_o = start;
+  assign token_o = token_q;
+  assign pos_o = pos_q;
   assign prog_addr_o = prog_q;
   assign irq_o = irq_en_q && done_q;
 

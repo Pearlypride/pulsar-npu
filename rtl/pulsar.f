@@ -8,6 +8,7 @@
 common/pulsar_isa_pkg.sv
 common/pulsar_delay.sv
 common/pulsar_sram_1r1w.sv
+common/pulsar_sram_pipe.sv
 common/pulsar_chain_break.sv
 common/pulsar_fifo.sv
 pe/pulsar_pe.sv
@@ -20,6 +21,7 @@ wdec/pulsar_wdec.sv
 dma/pulsar_dma.sv
 dma/pulsar_axi_rd_arb.sv
 dma/pulsar_dma_queue.sv
+tfm/pulsar_tfm.sv
 ctrl/pulsar_sem.sv
 ctrl/pulsar_fetch.sv
 ctrl/pulsar_compute.sv

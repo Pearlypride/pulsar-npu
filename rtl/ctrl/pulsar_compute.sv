@@ -48,6 +48,7 @@ module pulsar_compute #(
     parameter bit W_PACK = 1'b0,  // packed weight formats + decoder (ADR-0024); needs N >= 4
     parameter bit W_AFF = 1'b0,  // decoder v2: affine formats, w_fmt 7 (ADR-0027); needs W_PACK
     parameter bit W_ZP = 1'b0,  // decoder v2: zero point per lane; needs W_AFF
+    parameter bit TFM = 1'b0,  // transformer unit attached: VEC instructions (ADR-0030)
     localparam int unsigned WbAw = $clog2(WBUF_ROWS),
     localparam int unsigned AbAw = $clog2(ABUF_ROWS),
     localparam int unsigned AccAw = $clog2(ACC_ROWS),
@@ -87,6 +88,14 @@ module pulsar_compute #(
     input logic [LutAw-1:0] lut_row_i,
     input logic [AXI_DATA_W-1:0] lut_data_i,
     // Status / performance.
+    // Transformer unit: VEC drains the pipeline, starts the unit and waits for it; the
+    // unit reads ACC meanwhile.
+    output logic vec_start_o,
+    input logic vec_done_i,
+    input logic vec_acc_re_i,
+    input logic [AccAw-1:0] vec_acc_raddr_i,
+    output logic [N*32-1:0] acc_rdata_o,
+
     output logic idle_o,
     output logic perf_row_o,  // an activation row entered the array
     output logic perf_wait_data_o,  // blocked on a DMA->compute token
@@ -104,12 +113,13 @@ module pulsar_compute #(
   logic [15:0] f_w, f_abase, f_sx, f_sy, f_accaddr;
   logic [11:0] f_mx, f_my, f_paddr;
   logic [2:0] f_kx, f_ky;  // POOL kernel size - 1; GEMM / CONV: w_fmt, w_shift
-  logic is_mm, is_pool, is_cb;
+  logic is_mm, is_pool, is_cb, is_vec;
   /* verilator lint_on UNUSEDSIGNAL */
 
   assign op = q_insn_i[3:0];
   assign is_mm = op == pulsar_isa_pkg::OpGemm || op == pulsar_isa_pkg::OpConv;
   assign is_pool = op == pulsar_isa_pkg::OpPool;
+  assign is_vec = TFM && op == pulsar_isa_pkg::OpVec;
   assign is_cb = W_PACK && is_mm && f_kx[2];  // codebook formats: w_fmt >= 4
   assign f_kx = q_insn_i[pulsar_isa_pkg::FKxLsb+:3];
   assign f_ky = q_insn_i[pulsar_isa_pkg::FKyLsb+:3];
@@ -140,7 +150,9 @@ module pulsar_compute #(
     F_ACT_RUN,
     F_POOL_RUN,
     F_CB0,
-    F_CB1
+    F_CB1,
+    F_VEC_DRAIN,
+    F_VEC_RUN
   } front_e;
 
   front_e front_q, prm_next_q;
@@ -206,6 +218,8 @@ module pulsar_compute #(
               front_q <= F_DRAIN;
             end else if (is_mm) begin
               front_q <= f_act ? F_ACT_WAIT : is_cb ? F_CB0 : F_BURST_WAIT;
+            end else if (is_vec) begin
+              front_q <= F_VEC_DRAIN;
             end
           end
         end
@@ -252,6 +266,8 @@ module pulsar_compute #(
         F_POOL_RUN: if (pl_last_all) front_q <= F_IDLE;
         F_CB0: front_q <= F_CB1;
         F_CB1: front_q <= F_BURST_WAIT;
+        F_VEC_DRAIN: if (drained) front_q <= F_VEC_RUN;
+        F_VEC_RUN: if (vec_done_i) front_q <= F_IDLE;
         default: front_q <= F_IDLE;
       endcase
     end
@@ -306,7 +322,9 @@ module pulsar_compute #(
   assign is_act = op == pulsar_isa_pkg::OpAct;
 
   assign q_pop_o = (front_q == F_IDLE && q_valid_i && is_sync && !f_wait && !f_sig) ||
-                   (front_q == F_IDLE && q_valid_i && !is_sync && !is_act && !is_mm && !is_pool) ||
+                   (front_q == F_IDLE && q_valid_i && !is_sync && !is_act && !is_mm && !is_pool &&
+                    !is_vec) ||
+                   (front_q == F_VEC_RUN && vec_done_i) ||
                    (front_q == F_SYNC_WAIT && d2c_nz_i[f_chan] && !f_sig) ||
                    (front_q == F_SYNC_DRAIN && drained) ||
                    burst_start ||
@@ -615,8 +633,8 @@ module pulsar_compute #(
       .waddr_i(wb1_addr),
       .wdata_i(wb1_sum),
       .wmask_i(1'b1),
-      .re_i   (wb0_valid && wb0_tag[AccAw]),
-      .raddr_i(wb0_tag[AccAw-1:0]),
+      .re_i   ((wb0_valid && wb0_tag[AccAw]) || (front_q == F_VEC_RUN && vec_acc_re_i)),
+      .raddr_i((front_q == F_VEC_RUN) ? vec_acc_raddr_i : wb0_tag[AccAw-1:0]),
       .rdata_o(acc_rdata)
   );
 
@@ -756,12 +774,16 @@ module pulsar_compute #(
   end
 
   // ------------------------------------------------------------------ status
+  assign vec_start_o = front_q == F_VEC_DRAIN && drained;
+  assign acc_rdata_o = acc_rdata;
+
   assign idle_o = front_q == F_IDLE && !q_valid_i && drained;
   assign perf_row_o = as_iss;
   assign perf_wait_data_o = front_q == F_SYNC_WAIT && !d2c_nz_i[f_chan];
   assign perf_wait_drain_o = (front_q == F_SYNC_DRAIN && !drained) || front_q == F_ACT_WAIT ||
                              front_q == F_DRAIN || front_q == F_PRM ||
-                             front_q == F_CB0 || front_q == F_CB1;
+                             front_q == F_CB0 || front_q == F_CB1 ||
+                             front_q == F_VEC_DRAIN || front_q == F_VEC_RUN;
   assign perf_starve_o = front_q == F_IDLE && !q_valid_i;
 
   logic unused_ok;

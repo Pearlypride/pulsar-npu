@@ -23,6 +23,11 @@ the DMA loads step k + 1 while the array computes step k:
 The embedding is the tied output table read through the array: the 16 x 16 tiles of the
 token's output block, multiplied by one-hot activation rows, leave the decoded weights in
 ACC; EMB picks the token's lane.
+
+Timing does not depend on the token or the position: a LOAD whose address is indexed by a
+host register always starts on a multiple of its burst (512 bytes for tiles and side rows,
+64 for the one-row table of multipliers, 128 for the rotary table) and never crosses a
+4 KiB boundary inside a burst, so the DMA issues the same bursts for every index.
 """
 from __future__ import annotations
 
@@ -40,6 +45,7 @@ from .intref import QModel
 from .model import rope_angles
 
 CH_W, CH_F = 2, 1            # d2c "step loaded", c2d "step computed"
+BLOCK = 512                  # indexed blocks start on a multiple of the longest burst (32 beats)
 P_SIDE0 = 3                  # the decoder reads PBUF row p_addr + 3
 
 
@@ -101,14 +107,17 @@ class _Steps:
         if any(self.used[bufs[k]] + rows > self.cap[bufs[k]] for k, rows in need.items()):
             self.flush()
 
-    def load(self, buf: Buf, addr: int, rows: int, idx: int = 0, stride: int = 0) -> int:
-        """LOAD ``rows`` scratchpad rows; returns the first row."""
+    def load(self, buf: Buf, addr: int, rows: int, idx: int = 0, stride: int = 0, segs: int = 1) -> int:
+        """LOAD ``rows`` scratchpad rows (``segs`` equal segments ``stride`` bytes apart, or one
+        segment at addr + index * stride); returns the first row."""
         assert self.used[buf] + rows <= self.cap[buf]
         row = self.base(buf) + self.used[buf]
         self.used[buf] += rows
         beats = self.cfg.p_row_beats if buf == Buf.P else 1
         last = self.loads[-1] if self.loads else None
-        if (last is not None and not idx and not last.idx and last.buf == buf
+        if segs > 1:
+            self.loads.append(Load(buf, row, addr, seg_count=segs, seg_rows=rows // segs, dram_stride=stride))
+        elif (last is not None and not idx and not last.idx and last.buf == buf and last.seg_count == 1
                 and last.spad_addr + last.seg_rows == row
                 and last.dram_addr + last.seg_rows * beats * self.cfg.beat_bytes == addr):
             last.seg_rows += rows
@@ -130,33 +139,46 @@ class _Steps:
         self._new()
 
 
-def _layer_data(mem: _Mem, cfg: PulsarConfig, L) -> dict:
+def _blocks(mem: _Mem, blocks: list, align: int) -> tuple:
+    """Equal byte blocks one after another, each starting on a multiple of ``align``
+    (0: packed). Returns (address, stride)."""
+    size = len(blocks[0])
+    stride = -(-size // align) * align if align else size
+    buf = np.zeros((len(blocks), stride), np.uint8)
+    buf[:, :size] = np.stack(blocks)
+    return mem.put(buf.reshape(-1), align), stride
+
+
+def _layer_data(mem: _Mem, cfg: PulsarConfig, L, align: int = 0) -> dict:
     """Weights of one linear layer in the image: tiles in (output block, input block)
-    order; affine layers also their side rows, ceil(kt / 4) PBUF rows per output block."""
+    order; affine layers also their side rows, ceil(kt / 4) PBUF rows per output block.
+    ``align``: every output block starts on a multiple of it (the indexed table)."""
     n = cfg.n
     co, ci = L.w8.shape
     assert co % n == 0 and ci % n == 0, "layer sizes must be multiples of N"
     pt, kt = co // n, ci // n
     if L.fmt == "INT8":
         t = L.w8.astype(np.int64).reshape(pt, n, kt, n).transpose(0, 2, 3, 1)              # [pb, kb, in, out]
-        w = mem.put(np.concatenate([wfmt.pack_tile(t[pb, kb], Fmt.INT8) for pb in range(pt)
-                                    for kb in range(kt)]).astype(np.uint8))
-        return {"fmt": Fmt.INT8, "pt": pt, "kt": kt, "w": w, "trows": n, "srows": 0}
+        w, ws = _blocks(mem, [np.concatenate([wfmt.pack_tile(t[pb, kb], Fmt.INT8) for kb in range(kt)])
+                              .astype(np.int8).view(np.uint8).reshape(-1) for pb in range(pt)], align)
+        return {"fmt": Fmt.INT8, "pt": pt, "kt": kt, "w": w, "trows": n, "srows": 0, "wstride": ws,
+                "packed": not align}
     assert L.fmt == "AF4" and L.info.get("group") == 1 and cfg.w_aff, "INT8 or AF4 with G = 1"
     fmt = Fmt.AF4
     codes = L.info["codes"].astype(np.int64).reshape(pt, n, kt, n).transpose(0, 2, 3, 1)   # [pb, kb, in, out]
     side = wfmt.affine.side_bytes(L.info["m"], L.info["z"]).reshape(pt, n, kt)             # [pb, lane, kb]
     trows = wfmt.tile_rows(n, fmt)
-    w = mem.put(np.concatenate([wfmt.pack_tile(codes[pb, kb], fmt) for pb in range(pt)
-                                for kb in range(kt)]).astype(np.uint8))
+    w, ws = _blocks(mem, [np.concatenate([wfmt.pack_tile(codes[pb, kb], fmt) for kb in range(kt)])
+                          .astype(np.uint8).reshape(-1) for pb in range(pt)], align)
     srows = -(-kt // AFF_GROUPS_PER_ROW)
-    sr = np.stack([side_row(side[pb, :, r * AFF_GROUPS_PER_ROW:(r + 1) * AFF_GROUPS_PER_ROW].T, n)
-                   for pb in range(pt) for r in range(srows)])
-    s = mem.put(sr.astype("<u4").view(np.uint8))
+    s, ss = _blocks(mem, [np.stack([side_row(side[pb, :, r * AFF_GROUPS_PER_ROW:(r + 1) * AFF_GROUPS_PER_ROW].T, n)
+                                    for r in range(srows)]).astype("<u4").view(np.uint8).reshape(-1)
+                          for pb in range(pt)], align)
     # what the decoder makes of it must be the reference's weights
     chk = wfmt.decode_tile(wfmt.pack_tile(codes[0, 0], fmt), n, fmt, 0, None, side[0, :, 0], cfg.w_zp)
     assert np.array_equal(chk, L.w8[:n, :n].T.astype(np.int64)), "decoder and reference disagree"
-    return {"fmt": fmt, "pt": pt, "kt": kt, "w": w, "trows": trows, "s": s, "srows": srows}
+    return {"fmt": fmt, "pt": pt, "kt": kt, "w": w, "trows": trows, "s": s, "srows": srows,
+            "wstride": ws, "sstride": ss, "packed": not align}
 
 
 def compile_llm(q: QModel, cfg: PulsarConfig, mem_bytes: int, context: int | None = None) -> LlmImage:
@@ -167,6 +189,9 @@ def compile_llm(q: QModel, cfg: PulsarConfig, mem_bytes: int, context: int | Non
     assert all(b[k] == 8 for k in ("n", "qk", "v", "p", "a", "g", "u", "sg", "m")) and b["res"] == 16, \
         "the transformer unit has INT8 activations and an INT16 residual stream"
     assert c.kv_heads == c.heads and q.emb_table is None and ctx % n == 0
+    assert c.layers * ctx * 2 * c.d // n <= cfg.kv_rows, "the key / value memory is too small"
+    assert c.head_dim % n == 0 and c.head_dim <= 4 * n and ctx <= 256 and max(c.d, c.ffn) <= 1024
+    assert int(np.max(q.res_e)) <= 15
     d, f, hd, h2 = c.d, c.ffn, c.head_dim, c.head_dim // 2
     mem = _Mem(mem_bytes, bb)
     wpr = n * 8 // 32                                        # parameter words per row
@@ -182,18 +207,24 @@ def compile_llm(q: QModel, cfg: PulsarConfig, mem_bytes: int, context: int | Non
     # ------------------------------------------------------------------ the image
     prog_room = mem.put(np.zeros(0, np.uint8))               # programs first, filled in at the end
     ident = None
-    lay = {name: _layer_data(mem, cfg, L) for name, L in q.lin.items()}
+    lay = {name: _layer_data(mem, cfg, L, BLOCK if name == "head" else 0) for name, L in q.lin.items()}
     head = lay["head"]
     assert head["kt"] * n <= cfg.acc_rows and (head["kt"] + 1) * n <= cfg.abuf_rows
     m_row, m_dim, sh_e = q.emb
     assert int(m_row.max()) < 1 << 31 and int(m_row.min()) >= 0
     mrow_addr, _ = vwords(m_row)                             # 4 tokens per row
+    # the same once more for the lookup of one row: every row on its own 64-byte beat
+    mrow_rows = -(-len(m_row) // wpr)
+    mrow_ix, mrow_stride = _blocks(mem, list(np.pad(np.asarray(m_row, np.uint32), (0, mrow_rows * wpr - len(m_row)))
+                                             .astype("<u4").view(np.uint8).reshape(mrow_rows, -1)), 64)
     mdim = vwords(word(m_dim, sh_e))
     ang = rope_angles(c, ctx)
     cs = (np.rint(np.cos(ang) * (1 << ROPE_Q)).astype(np.int64) & 0xFFFF) \
         | ((np.rint(np.sin(ang) * (1 << ROPE_Q)).astype(np.int64) & 0xFFFF) << 16)
     rope_rows = -(-h2 // wpr)
-    rope_addr = mem.put(np.pad(cs, ((0, 0), (0, rope_rows * wpr - h2))).astype("<u4").view(np.uint8))
+    rope_addr, rope_stride = _blocks(mem, list(np.pad(cs, ((0, 0), (0, rope_rows * wpr - h2))).astype("<u4")
+                                               .view(np.uint8).reshape(ctx, -1)), 128)
+    assert rope_rows * bb <= 128 and head["kt"] * head["trows"] * bb <= 4096
 
     def norm_words(key) -> tuple:
         m, k = q.norm[key]
@@ -229,10 +260,10 @@ def compile_llm(q: QModel, cfg: PulsarConfig, mem_bytes: int, context: int | Non
     def blocks(L, pb0: int, count: int, a_base: int, acc0: int, m: int = 1, idx: int = 0) -> None:
         """LOADs and GEMMs of output blocks pb0 .. pb0 + count - 1 (one step)."""
         kt, tr, sr = L["kt"], L["trows"], L["srows"]
-        tb = tr * bb
-        w0 = st.load(Buf.W, L["w"] + (0 if idx else pb0 * kt * tb), count * kt * tr, idx, kt * tb)
-        p0 = st.load(Buf.P, L["s"] + (0 if idx else pb0 * sr * cfg.p_row_beats * bb), count * sr, idx,
-                     sr * cfg.p_row_beats * bb) if sr else 0
+        segs = 1 if (idx or L["packed"]) else count          # padded blocks: one segment each
+        w0 = st.load(Buf.W, L["w"] + (0 if idx else pb0 * L["wstride"]), count * kt * tr, idx, L["wstride"], segs)
+        p0 = st.load(Buf.P, L["s"] + (0 if idx else pb0 * L["sstride"]), count * sr, idx, L["sstride"],
+                     segs) if sr else 0
         for j in range(count):
             for kb in range(kt):
                 fm, fs = tile_fields(L, kb)
@@ -264,7 +295,7 @@ def compile_llm(q: QModel, cfg: PulsarConfig, mem_bytes: int, context: int | Non
     # embedding: the token's output block of the table through the array, one-hot rows
     st.room(w=head["kt"] * head["trows"], p=head["srows"], v=1 + mdim[1])
     blocks(head, 0, 1, a_id, 0, m=n, idx=1)
-    p_emb = st.load(Buf.V, mrow_addr, 1, idx=2, stride=bb) * wpr
+    p_emb = st.load(Buf.V, mrow_ix, 1, idx=2, stride=mrow_stride) * wpr
     st.load(Buf.V, mdim[0], mdim[1])
     st.comp.append(Vec(Sub.EMB, n=d, src=0, p=p_emb))
     for i in range(c.layers):
@@ -273,7 +304,7 @@ def compile_llm(q: QModel, cfg: PulsarConfig, mem_bytes: int, context: int | Non
         for k, after in (("q", ROPE_Q_DST), ("k", ROPE_K_DST)):
             linear(f"{i}.{k}", a_h)
             vec(Sub.RQ, pr[k], extra_rows=rope_rows, n=d, src=0, aux=RQ_TA)
-            p_r = st.load(Buf.V, rope_addr, rope_rows, idx=3, stride=rope_rows * bb) * wpr
+            p_r = st.load(Buf.V, rope_addr, rope_rows, idx=3, stride=rope_stride) * wpr
             st.comp.append(Vec(Sub.ROPE, n=d, p=p_r, aux=after, aux2=i))
         linear(f"{i}.v", a_h)
         vec(Sub.RQ, pr["v"], n=d, src=0, aux=RQ_V, aux2=i)
@@ -310,7 +341,9 @@ def compile_llm(q: QModel, cfg: PulsarConfig, mem_bytes: int, context: int | Non
     return LlmImage(cfg, mem.data, init_addr, token_addr, init, token, ctx, {
         "bytes": int(mem.top), "weights_and_parameters_bytes": int(weights_end),
         "program_bytes": 16 * (len(init) + len(token)), "instructions": len(token), "steps": st.k,
-        "tiles": tiles, "kv_bytes": c.layers * ctx * 2 * d})
+        "tiles": tiles, "kv_bytes": c.layers * ctx * 2 * d,
+        "shape": {"d": d, "heads": c.heads, "hd": hd, "ctx": ctx, "layers": c.layers, "ffn": f,
+                  "vocab": c.vocab}})
 
 
 def run_tokens(machine, img: LlmImage, prompt, count: int) -> list:

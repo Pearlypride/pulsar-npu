@@ -29,7 +29,10 @@ module pulsar_top #(
     parameter bit ACT_LUT = 1'b1,  // 0: no activation table (FUNC_LUT unsupported, ADR-0015)
     parameter bit W_PACK = 1'b0,  // 1: packed weight formats + weight decoder (ADR-0024)
     parameter bit W_AFF = 1'b0,  // 1: decoder v2, affine formats with a multiplier (ADR-0027)
-    parameter bit W_ZP = 1'b0  // 1: decoder v2 zero points (needs W_AFF)
+    parameter bit W_ZP = 1'b0,  // 1: decoder v2 zero points (needs W_AFF)
+    parameter bit TFM = 1'b0,  // 1: transformer unit, VEC instructions (ADR-0030); N = 16
+    parameter int unsigned KV_ROWS = 65536,  // its key / value memory, rows of N bytes
+    parameter int unsigned KV_LAT = 3  // read latency of that memory
 ) (
     input  logic                    clk_i,
     input  logic                    rst_i,
@@ -102,6 +105,7 @@ module pulsar_top #(
   assign busy_o = busy;
   logic [31:0] prog_addr;
   logic [NCNT-1:0] cnt_inc;
+  logic [15:0] csr_token, csr_pos, tfm_next;
 
   pulsar_csr #(
       .N   (N),
@@ -128,6 +132,9 @@ module pulsar_top #(
       .s_rready_i (s_axil_rready),
       .start_o    (start),
       .prog_addr_o(prog_addr),
+      .token_o    (csr_token),
+      .pos_o      (csr_pos),
+      .next_i     (tfm_next),
       .busy_i     (busy),
       .done_i     (done),
       .error_i    (error),
@@ -250,6 +257,8 @@ module pulsar_top #(
       .dma_segcnt_o (dma_segcnt),
       .dma_segrows_o(dma_segrows),
       .dma_stride_o (dma_stride),
+      .token_i      (csr_token),
+      .pos_i        (csr_pos),
       .c2d_nz_i     (c2d_nz),
       .c2d_dec_o    (c2d_dec),
       .d2c_inc_o    (d2c_inc),
@@ -377,14 +386,23 @@ module pulsar_top #(
       .rdata_o(wb_rdata)
   );
 
+  // ABUF is written by LOAD A and by the transformer unit (a program never does both at
+  // the same time: the unit runs between the LOADs of the activation rows).
+  logic tfm_ab_we, ab_we;
+  logic [AbAw-1:0] tfm_ab_waddr, ab_waddr;
+  logic [N*8-1:0] tfm_ab_wdata, ab_wdata;
+  assign ab_we = tfm_ab_we || (sp_we && sp_buf == pulsar_isa_pkg::BufA);
+  assign ab_waddr = tfm_ab_we ? tfm_ab_waddr : sp_row[AbAw-1:0];
+  assign ab_wdata = tfm_ab_we ? tfm_ab_wdata : sp_data[N*8-1:0];
+
   pulsar_sram_1r1w #(
       .WIDTH(N * 8),
       .DEPTH(ABUF_ROWS)
   ) u_abuf (
       .clk_i,
-      .we_i   (sp_we && sp_buf == pulsar_isa_pkg::BufA),
-      .waddr_i(sp_row[AbAw-1:0]),
-      .wdata_i(sp_data[N*8-1:0]),
+      .we_i   (ab_we),
+      .waddr_i(ab_waddr),
+      .wdata_i(ab_wdata),
       .wmask_i(1'b1),
       .re_i   (ab_re),
       .raddr_i(ab_raddr),
@@ -426,6 +444,9 @@ module pulsar_top #(
 
   // ------------------------------------------------------------------ compute
   logic cmp_idle, p_row, p_wdata, p_wdrain, p_starve;
+  logic vec_start, vec_done, vec_acc_re;
+  logic [AccAw-1:0] vec_acc_raddr;
+  logic [ N*32-1:0] acc_rdata;
 
   pulsar_compute #(
       .N         (N),
@@ -440,7 +461,8 @@ module pulsar_top #(
       .ACT_LUT   (ACT_LUT),
       .W_PACK    (W_PACK),
       .W_AFF     (W_AFF),
-      .W_ZP      (W_ZP)
+      .W_ZP      (W_ZP),
+      .TFM       (TFM)
   ) u_compute (
       .clk_i,
       .rst_i,
@@ -467,12 +489,60 @@ module pulsar_top #(
       .lut_we_i         (sp_we && sp_buf == pulsar_isa_pkg::BufL),
       .lut_row_i        (sp_row[LutAw-1:0]),
       .lut_data_i       (sp_data),
+      .vec_start_o      (vec_start),
+      .vec_done_i       (vec_done),
+      .vec_acc_re_i     (vec_acc_re),
+      .vec_acc_raddr_i  (vec_acc_raddr),
+      .acc_rdata_o      (acc_rdata),
       .idle_o           (cmp_idle),
       .perf_row_o       (p_row),
       .perf_wait_data_o (p_wdata),
       .perf_wait_drain_o(p_wdrain),
       .perf_starve_o    (p_starve)
   );
+
+  // ------------------------------------------------------------------ transformer unit
+  if (TFM) begin : g_tfm
+    pulsar_tfm #(
+        .N         (N),
+        .AXI_DATA_W(AXI_DATA_W),
+        .ACC_ROWS  (ACC_ROWS),
+        .ABUF_ROWS (ABUF_ROWS),
+        .KV_ROWS   (KV_ROWS),
+        .KV_LAT    (KV_LAT)
+    ) u_tfm (
+        .clk_i,
+        .rst_i,
+        .start_i    (vec_start),
+        .insn_i     (cmpq_head),
+        .done_o     (vec_done),
+        .token_i    (csr_token),
+        .pos_i      (csr_pos),
+        .next_o     (tfm_next),
+        .acc_re_o   (vec_acc_re),
+        .acc_raddr_o(vec_acc_raddr),
+        .acc_rdata_i(acc_rdata),
+        .ab_we_o    (tfm_ab_we),
+        .ab_waddr_o (tfm_ab_waddr),
+        .ab_wdata_o (tfm_ab_wdata),
+        .vp_we_i    (sp_we && sp_buf == pulsar_isa_pkg::BufV),
+        .vp_row_i   (sp_row[9:0]),
+        .vp_data_i  (sp_data[N*8-1:0]),
+        .lut_we_i   (sp_we && sp_buf == pulsar_isa_pkg::BufL),
+        .lut_row_i  (sp_row[LutAw-1:0]),
+        .lut_data_i (sp_data)
+    );
+  end else begin : g_no_tfm
+    assign vec_done = 1'b0;
+    assign vec_acc_re = 1'b0;
+    assign vec_acc_raddr = '0;
+    assign tfm_next = '0;
+    assign tfm_ab_we = 1'b0;
+    assign tfm_ab_waddr = '0;
+    assign tfm_ab_wdata = '0;
+    logic unused_tfm;
+    assign unused_tfm = &{1'b0, vec_start, acc_rdata, csr_pos, csr_token, KV_ROWS[0], KV_LAT[0]};
+  end
 
   assign all_idle = dmaq_empty && dq_idle && !dma_busy && cmpq_empty && cmp_idle;
 
