@@ -119,6 +119,37 @@ token for the other queue). A compute-queue `signal` is issued only after every
 earlier compute instruction has written its results (pipeline drained); a DMA-queue
 `signal` after every earlier transfer has completed (write responses included).
 
+**VEC** `sub, n, src, dst, p, aux, aux2` (stage 18, builds with `TFM = 1`; ADR-0030) —
+one operation of the transformer unit (`rtl/tfm/pulsar_tfm.sv`, bit-exact model
+`pulsar.golden.tfm`). Fields: [7:4] `sub`, [23:8] `n`, [39:24] `src`, [55:40] `dst`,
+[71:56] `p`, [87:72] `aux`, [103:88] `aux2`. It goes to the compute queue, waits until the
+array pipeline has drained, runs and is popped when the unit reports done.
+
+| `sub` | operation | cycles (N = 16) |
+|---|---|---|
+| 0 EMB | embedding row from ACC into the INT16 residual | 6 + pass(d) + 1 |
+| 1 RQ | requantize `n` values (multiplier, exponent, shift from the parameter memory), optional residual add | 6 + pass(n) + 1 |
+| 2 NORM | RMSNorm of the residual: sum of squares, integer square root, division, scale | 6 + 3·pass(d) + 32 + 50 + 1 |
+| 3 ROPE | rotary positions (sine and cosine words of the position, Q14); writes the query or the key row of the KV memory | 6 + 2·pass(d) + 1 |
+| 4 ATTN | per head: scores against the keys of every position of the context, exponent table, 1 / sum, mix of the values | 6 + heads·(2·pass(ctx·hd/16) + 2·pass(ctx) + 50 + pass(hd)) + 1 |
+| 5 MLP | gated product of two rows through the SiLU table | 6 + pass(n) + 1 |
+| 6 ARGMAX | running maximum over `n` logits, result in register NEXT | 6 + pass(n) + 1 |
+| 7 CFG | shape registers d, heads, head width, context | 1 |
+
+pass(len) = 1 + len + 24. Every length comes from the instruction and the shape registers,
+never from data: attention always walks the whole context and masks the positions after
+POS, so a token takes the same number of cycles at every position
+(`pulsar.perf.tfm.vec_cycles`; the RTL equals it in simulation). Buffer `V` (code 4) of
+LOAD is the unit's parameter memory (four 32-bit words per 128-bit row: multiplier [15:0],
+exponent [19:16], shift [28:22]).
+
+**Indexed LOAD.** Bits [121:120] `idx` of LOAD: 0 none, 1 `TOKEN >> 4`, 2 `TOKEN >> 2`,
+3 `POS`; the DRAM address becomes `dram_addr + index · dram_stride`. It always costs two
+more cycles in the DMA queue, whatever the index. Registers (CSR): 0x40 TOKEN, 0x44 POS
+(written by the host before START), 0x48 NEXT (read after DONE). The compiler places
+every indexed block on a boundary of its burst, so the bus sees the same beats for every
+token and position.
+
 **END** — see the execution model. **NOP** — ignored.
 
 ## Post-processing parameters (PBUF)
