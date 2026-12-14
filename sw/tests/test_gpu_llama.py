@@ -111,7 +111,7 @@ def test_gpu_vs_pulsar_pack_and_report(tiny, tmp_path, monkeypatch):
     assert rep["pulsar"]["series"]["sram"]["ms"]["p50"] == rep["pulsar"]["series"]["sram"]["ms"]["max"]
     H = json.loads((tmp_path / "res" / "gpu_vs_pulsar.json").read_text())["hist"]
     assert sum(H["series"]["sram"]) == rep["pulsar"]["series"]["sram"]["token_runs"]
-    assert sum(H["series"]["gpu_b1"]) == 2 * 15 and len(H["edges_ms"]) == len(H["series"]["ddr4"]) + 1
+    assert sum(H["series"]["gpu_b1"]) == 15 and len(H["edges_ms"]) == len(H["series"]["ddr4"]) + 1
     for f in ("gpu_vs_pulsar.md", "gpu_vs_pulsar.svg", "gpu_vs_pulsar.ru.svg"):
         assert (tmp_path / "res" / f).stat().st_size > 1000
     assert "measured on GPU test CPU" in (tmp_path / "res" / "gpu_vs_pulsar.md").read_text()

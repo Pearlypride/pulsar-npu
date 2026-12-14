@@ -1,0 +1,6 @@
+{
+    "ami_id": "ami-012ba162b9cd2729c",
+    "name": "Deep Learning OSS Nvidia Driver AMI GPU PyTorch 2.7 (Ubuntu 22.04) 20260427",
+    "owner_alias": "amazon",
+    "creation_date": "2026-04-28T15:00:35.000Z"
+}

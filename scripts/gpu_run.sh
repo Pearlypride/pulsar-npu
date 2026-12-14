@@ -131,7 +131,8 @@ EVIDENCE
   { echo "commit $(git -C "$ROOT" rev-parse HEAD 2> /dev/null)"
     echo "modified files: $(git -C "$ROOT" status --porcelain 2> /dev/null | wc -l)"
     git -C "$ROOT" status --porcelain 2> /dev/null; } > "$e/repo.txt"
-  rsync -a -e "ssh ${SSH_OPTS[*]}" "$e/" "$LOGIN@$(ip):$REMOTE/build/gpu/hw/$s/evidence/" 2> /dev/null ||
+  # only the files made here: the instance's own files (instance.jsonl, nvidia-smi.*) stay as it wrote them
+  (cd "$e" && rsync -a -e "ssh ${SSH_OPTS[*]}" launch.json ami.json repo.txt "$LOGIN@$(ip):$REMOTE/build/gpu/hw/$s/evidence/") 2> /dev/null ||
     say "evidence: copy to the instance failed"
   say "evidence ($label) in build/gpu/hw/$s/evidence"
 }

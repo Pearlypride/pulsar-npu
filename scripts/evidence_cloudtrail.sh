@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 The PULSAR Authors
 #
-# READ-ONLY: the launch and termination of the F2 session instances as CloudTrail recorded
+# READ-ONLY: the launch and termination of the F2 and GPU session instances as CloudTrail recorded
 # them (docs/evidence/). Needs cloudtrail:LookupEvents (fpga/aws_f2/iam/pulsar-f2-builder.json,
 # stage 16); CloudTrail's event history keeps 90 days.
 #
@@ -16,7 +16,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 export AWS_PROFILE=${AWS_PROFILE:-pulsar} AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION:-us-east-1}
 OUT="$ROOT/docs/evidence/cloudtrail"
 mkdir -p "$OUT"
-for i in i-0b576f67fd740b8ea i-0fd1f59927bc7e672 i-0063881d31df4381e i-0216f1a9d6ba71a14; do
+for i in i-0b576f67fd740b8ea i-0fd1f59927bc7e672 i-0063881d31df4381e i-0216f1a9d6ba71a14 i-049f3fc234170c004; do
   aws cloudtrail lookup-events --lookup-attributes "AttributeKey=ResourceName,AttributeValue=$i" \
       --output json |
     python3 -c '

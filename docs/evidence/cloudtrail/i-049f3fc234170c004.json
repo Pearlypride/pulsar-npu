@@ -1,0 +1,22 @@
+[
+ {
+  "event": "RunInstances",
+  "time_utc": "2026-12-14T18:55:37Z",
+  "event_id": "b830d2af-6348-43f7-acbc-4c47c2da1d26",
+  "region": "us-east-1",
+  "error": null,
+  "instance_id": "i-049f3fc234170c004",
+  "instance_type": "g5.xlarge",
+  "image_id": "ami-012ba162b9cd2729c",
+  "availability_zone": "us-east-1a"
+ },
+ {
+  "event": "TerminateInstances",
+  "time_utc": "2026-12-14T19:42:29Z",
+  "event_id": "56092a4b-b8f9-45b2-bd1d-377711273172",
+  "region": "us-east-1",
+  "error": null,
+  "instance_id": "i-049f3fc234170c004",
+  "state": "running -> shutting-down"
+ }
+]
