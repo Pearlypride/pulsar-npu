@@ -6,7 +6,9 @@
 // (?present=print) through the DevTools protocol. The Lab must be running (make lab).
 //
 //   node scripts/lab_pdf.mjs [--url http://127.0.0.1:8770] [--out build] [--theme light|dark] [--langs ru,en]
+//        [--deck investor]
 //   -> build/pulsar_presentation_ru.pdf, build/pulsar_presentation_en.pdf
+//      (--deck investor: the investor deck, build/pulsar_investor_ru.pdf, build/pulsar_investor_en.pdf)
 import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,6 +17,7 @@ import { join } from "node:path";
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const base = arg("--url", "http://127.0.0.1:8770"), out = arg("--out", "build");
 const theme = arg("--theme", "light"), langs = arg("--langs", "ru,en").split(",");
+const deck = arg("--deck", ""), deckQ = deck ? `&deck=${deck}` : "", stem = deck ? `pulsar_${deck}` : "pulsar_presentation";
 const chromeBin = process.env.CHROME || "google-chrome";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -46,7 +49,7 @@ mkdirSync(out, { recursive: true });
 
 let failed = false;
 for (const lang of langs) {
-  await send("Page.navigate", { url: `${base}/?present=print&auto=1&lang=${lang}` });
+  await send("Page.navigate", { url: `${base}/?present=print&auto=1&lang=${lang}${deckQ}` });
   let ready = false;
   for (let i = 0; i < 240 && !ready; i++) {        // up to 2 min: 3D snapshots, silicon tile
     await sleep(500);
@@ -57,7 +60,7 @@ for (const lang of langs) {
   const pdf = await send("Page.printToPDF", { printBackground: true, preferCSSPageSize: true,
     paperWidth: 1600 / 96, paperHeight: 900 / 96, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0 });
   if (!pdf.result?.data) { console.error(`${lang}: printToPDF failed`, pdf.error || ""); failed = true; continue; }
-  const file = join(out, `pulsar_presentation_${lang}.pdf`);
+  const file = join(out, `${stem}_${lang}.pdf`);
   writeFileSync(file, Buffer.from(pdf.result.data, "base64"));
   console.log(`${file}`);
 }

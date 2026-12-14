@@ -27,6 +27,8 @@ from urllib.parse import parse_qs, urlparse
 from .collect import Collector
 
 STATIC = Path(__file__).parent / "static"
+IMG_TYPES = {".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+             ".webp": "image/webp"}
 _GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 SECTIONS = ("machine", "jobs", "pipelines", "logs", "builds", "tests", "model_vs_rtl", "ci",
             "metrics", "actions", "timeline", "evolution", "openlane", "cloud", "live", "showcase")
@@ -168,6 +170,13 @@ def make_handler(hub: Hub):
                     return self._send(404, b"not found", "text/plain")
                 ctype = {".js": "text/javascript", ".css": "text/css", ".json": "application/json",
                          ".html": "text/html; charset=utf-8"}.get(f.suffix, "application/octet-stream")
+                return self._send(200, f.read_bytes(), ctype)
+            if u.path.startswith("/docs/img/"):     # the report's figures, for the investor deck
+                base = (hub.c.root / "docs" / "img").resolve()
+                f = (base / u.path[len("/docs/img/"):]).resolve()
+                ctype = IMG_TYPES.get(f.suffix.lower())
+                if not f.is_relative_to(base) or not f.is_file() or not ctype:
+                    return self._send(404, b"not found", "text/plain")
                 return self._send(200, f.read_bytes(), ctype)
             if u.path == "/api/state":
                 return self._send(200, hub.full().encode(), "application/json")

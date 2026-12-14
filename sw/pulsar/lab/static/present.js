@@ -29,7 +29,7 @@ function platform(label) {
 
 // ---------------------------------------------------------------- slides
 // kind: undefined (HTML slide) | "stage" (caption over the live 3D chip) | "silicon"
-const SLIDES = [
+const PITCH = [
   {id: "title", dur: 9000, html: () => `
     <div class="sl-center">
       <svg class="sl-logo" viewBox="0 0 32 32" fill="none"><rect x="3" y="3" width="26" height="26" rx="7" stroke="currentColor" stroke-width="2"/>
@@ -181,6 +181,17 @@ const SLIDES = [
       <p class="sl-url" ${rv(6)}>github.com/Pearlypride/pulsar-npu · Apache-2.0</p></div>`;
   }},
 ];
+
+// The deck: the 24-slide pitch, or another deck chosen by ?deck= (stage 17: ?deck=investor,
+// /static/investor.js). A deck module exports slides, an optional prepare() run before the
+// first slide, its PDF title key and its styles; the runtime below is shared.
+const DECK = /[?&]deck=(\w+)/.exec(location.search)?.[1] === "investor" ? "investor" : "";
+let SLIDES = PITCH, DECK_EXTRA = {title: "present.ui.pdf_title", style: ""};
+if (DECK) {
+  const m = await import(`/static/${DECK}.js`);
+  SLIDES = m.SLIDES; DECK_EXTRA = {title: m.PDF_TITLE, style: m.STYLE, prepare: m.prepare};
+}
+const deckQ = DECK ? `&deck=${DECK}` : "";
 
 // Latency histograms (normalised to each platform's median), when the Lab provides them.
 function hist() {
@@ -357,7 +368,7 @@ function menu() {
     const m = document.createElement("div");
     m.className = "deck-menu";
     m.innerHTML = `<div class="deck-menu-c" role="dialog" aria-label="${esc(t("present.ui.menu"))}"><h3>${esc(t("present.ui.menu"))}</h3>
-      ${[["manual", "present.ui.manual"], ["auto", "present.ui.auto"], ["notes", "present.ui.notes_win"], ["print", "present.ui.pdf"]].map(([k, key]) =>
+      ${[["manual", "present.ui.manual"], ["auto", "present.ui.auto"], ["notes", "present.ui.notes_win"], ["print", "present.ui.pdf"], ...(DECK ? [] : [["investor", "present.ui.investor"]])].map(([k, key]) =>
         `<button class="btn ${k === "manual" ? "primary" : ""}" data-k="${k}">${esc(t(key))}<span>${esc(t(key + "_d"))}</span></button>`).join("")}
       <button class="btn deck-menu-x" data-k="">${esc(t("present.ui.cancel"))}</button></div>`;
     document.body.appendChild(m);
@@ -379,8 +390,10 @@ export async function startPresentation(mode) {
     }
     if (!mode) return;
     const l = getLang() === "en" ? "&lang=en" : "";
-    if (mode === "notes") { window.open(`${location.pathname}?present=notes${l}`, "pulsar-notes", "width=980,height=680"); return; }
-    if (mode === "print") { window.open(`${location.pathname}?present=print${l}`, "_blank"); return; }
+    if (mode === "notes") { window.open(`${location.pathname}?present=notes${l}${deckQ}`, "pulsar-notes", "width=980,height=680"); return; }
+    if (mode === "print") { window.open(`${location.pathname}?present=print${l}${deckQ}`, "_blank"); return; }
+    if (mode === "investor") { window.open(`${location.pathname}?present=manual&deck=investor${l}`, "_blank"); return; }
+    await DECK_EXTRA.prepare?.();
     injectStyle();
     document.querySelector('#top-tabs button[data-tab="chip"]').click();
     window.__mountChip?.();
@@ -460,6 +473,7 @@ async function printDeck() {
   injectStyle();
   for (let k = 0; k < 150 && !S().showcase; k++) await sleep(100);     // sections arrive over the WebSocket
   await sleep(800);
+  await DECK_EXTRA.prepare?.();
   // stage slides become pictures: the 3D chip copied in the frame it was drawn in (WebGL keeps
   // the drawing buffer until the frame is composited), the silicon as its whole-die tile
   const shots = {};
@@ -468,14 +482,14 @@ async function printDeck() {
   for (let k = 0; k < 60 && !window.__chip; k++) await sleep(100);
   const api = window.__chip, cv = $("c-3d");
   const grab = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => { try { r(cv.toDataURL("image/png")); } catch (e) { r(null); } })));
-  if (api && cv) {
+  if (api && cv && SLIDES.some((s) => s.kind === "stage")) {
     api.setMode("stream"); api.stream("kv260", "mnist", 4000); await sleep(7000); shots.demo_stream = await grab();
     api.stopStream(); api.setMode("evo"); await sleep(4000); shots.demo_evo = await grab();
   }
   const runs = await fetch("/api/silicon/runs").then((r) => r.json()).catch(() => ({runs: []}));
   const done = (runs.runs || []).filter((r) => r.done);
   const top = done.find((r) => r.design === "top4") || done[0];
-  if (top) {
+  if (top && SLIDES.some((s) => s.kind === "silicon")) {
     const g = await fetch(`/api/silicon/geom?run=${encodeURIComponent(top.path)}`).then((r) => r.json()).catch(() => null);
     if (g?.ready) {
       const th = document.documentElement.dataset.theme === "dark" || (!document.documentElement.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
@@ -487,7 +501,7 @@ async function printDeck() {
       <p>${esc(t(`present.${s.id}.p`))}</p><div class="sl-foot">${s.id === "demo_evo" ? "" : kindTag(s.id === "demo_silicon" ? "signoff" : "simulated")} ${esc(t(`present.${s.id}.foot`))}</div></div>
       <div class="sl-shot">${shots[s.id] ? `<img src="${shots[s.id]}" alt="">` : ""}</div></div>`;
     return `<section class="pg"><div class="pg-in deck-slide sl-${s.id} sl-k-html">${body}</div>
-      <div class="pg-f"><span>PULSAR · ${esc(t("present.ui.pdf_title"))}</span><span>${i + 1} / ${SLIDES.length}</span></div></section>`;
+      <div class="pg-f"><span>PULSAR · ${esc(t(DECK_EXTRA.title))}</span><span>${i + 1} / ${SLIDES.length}</span></div></section>`;
   }).join("");
   window.__chip?.stopStream?.();
   document.body.classList.add("deck-print");
@@ -496,7 +510,7 @@ async function printDeck() {
   document.querySelectorAll(".pg .pj-b").forEach((g) => g.classList.toggle("on", g.dataset.id === "array"));
   await Promise.all([...document.images].map((im) => (im.complete ? 0 : new Promise((r) => { im.onload = im.onerror = r; }))));
   await sleep(500);
-  document.title = `PULSAR · ${t("present.ui.pdf_title")}`;
+  document.title = `PULSAR · ${t(DECK_EXTRA.title)}`;
   window.__printReady = true;
   if (!/[?&]auto=1/.test(location.search)) setTimeout(() => window.print(), 300);
 }
@@ -506,7 +520,7 @@ let styled = false;
 function injectStyle() {
   if (styled) return; styled = true;
   const st = document.createElement("style"); st.id = "deck-style";
-  st.textContent = PROJECT_STYLE + DECK_STYLE;
+  st.textContent = PROJECT_STYLE + DECK_STYLE + DECK_EXTRA.style;
   document.head.appendChild(st);
 }
 const DECK_STYLE = `

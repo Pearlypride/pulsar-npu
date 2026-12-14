@@ -82,7 +82,7 @@ BOARD_DIR := $(ROOT)/fpga/qmtech_xc7a100t
 
 
 .PHONY: f2-hw f2-hw-local f2-bus f2-bus-local f2-det f2-det-local f2-det16 f2-det16-local evidence-check evidence-recompute evidence-recompute-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
-.PHONY: lab lab-vendor lab-pdf help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
+.PHONY: lab lab-vendor lab-pdf lab-pdf-investor lab-shot help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
         test test-sw test-rtl test-rtl-local test-random-init test-random-init-local test-random-init-ci \
         reset-audit synth synth-wfmt synth-wfmt-local ci ci-local clean distclean
 
@@ -209,6 +209,10 @@ lab-vendor: ## Download Three.js (MIT) and the Lab's fonts (OFL), pinned, so the
 
 lab-pdf: ## The PULSAR presentation as PDF, RU and EN (needs a running `make lab`; build/pulsar_presentation_*.pdf)
 	node $(ROOT)/scripts/lab_pdf.mjs --out $(ROOT)/build
+lab-pdf-investor: ## Stage 17: the investor deck as PDF, RU and EN (needs a running `make lab`; build/pulsar_investor_*.pdf)
+	node $(ROOT)/scripts/lab_pdf.mjs --deck investor --out $(ROOT)/build
+lab-shot: ## Stage 17: picture of the Lab's ResNet-18 determinism block for the investor deck (needs `make lab`)
+	node $(ROOT)/scripts/lab_shot.mjs --out $(ROOT)/docs/img/lab_f2hw
 
 lab: ## Lab tab: live view of builds, tests, CI, metrics, Claude Code actions (http://127.0.0.1:8770)
 	$(PYTHON) -m pulsar.lab.server --root $(ROOT)
