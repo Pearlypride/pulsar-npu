@@ -1,0 +1,47 @@
+{
+ "ok": true,
+ "partial": false,
+ "token_runs_checked": 255,
+ "checks": [
+  {
+   "name": "format",
+   "ok": true,
+   "detail": "pulsar-receipt-v1"
+  },
+  {
+   "name": "image",
+   "ok": true,
+   "detail": "bundle 726c321990bb00c7\u2026, receipt 726c321990bb00c7\u2026"
+  },
+  {
+   "name": "programs",
+   "ok": true,
+   "detail": "init / token program addresses and lengths"
+  },
+  {
+   "name": "lengths",
+   "ok": true,
+   "detail": "255 token runs: 255 cycle counts, 255 logit hashes"
+  },
+  {
+   "name": "logit chain",
+   "ok": true,
+   "detail": "logits_sha256 = SHA-256 of the step hashes"
+  },
+  {
+   "name": "tokens",
+   "ok": true,
+   "detail": "255 token runs on the golden machine"
+  },
+  {
+   "name": "logits",
+   "ok": true,
+   "detail": "255 steps, SHA-256 of the integer logits"
+  },
+  {
+   "name": "cycles",
+   "ok": true,
+   "detail": "cycle model 1,741,573 at position 0 and 1,741,573 at position 254; every token run equals it"
+  }
+ ]
+}

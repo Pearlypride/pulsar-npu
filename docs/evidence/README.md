@@ -108,6 +108,16 @@ The s4 summary (`f2_llm.md`, `make f2-llm`) only counts the measured numbers; th
 model's number it compares with was computed before the session by `make bench-llm-f2` and
 is stored in the raw files (field `predicted`) and in `llm_f2_stories15M.json`.
 
+**Receipts of s4 (stage 19).** `docs/evidence/receipts/s4-prompt0.json` … `s4-prompt7.json`:
+one receipt per prompt of s4 (first pass, on-chip memory) with the card's tokens and cycles
+and the logit hashes of the golden machine on the same image (format and limits:
+[../receipts.md](../receipts.md)). `verify-<k>.json` is the full check made when they were
+written (all 255 token runs). Check one yourself, no FPGA:
+
+```bash
+pulsar verify docs/evidence/receipts/s4-prompt0.json --bundle benchmarks/results/llm_f2_bundle/stories15M --tokens 8
+```
+
 ### 3.3 Repeat a session on your own F2
 
 AFIs are private and regional (us-east-1). The owner has to add your AWS account to the load

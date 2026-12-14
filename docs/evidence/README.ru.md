@@ -108,6 +108,16 @@ git diff --stat -- benchmarks/results docs/img
 модели тактов, с которым она сравнивает, посчитано до сессии командой `make bench-llm-f2` и
 лежит в сырых файлах (поле `predicted`) и в `llm_f2_stories15M.json`.
 
+**Чеки s4 (этап 19).** `docs/evidence/receipts/s4-prompt0.json` … `s4-prompt7.json`: по
+чеку на каждый промпт s4 (первый проход, память на кристалле) с токенами и тактами карты и
+хэшами логитов золотой машины на том же образе (формат и границы:
+[../receipts.ru.md](../receipts.ru.md)). `verify-<k>.json` — полная проверка, сделанная при
+их записи (все 255 запусков токена). Проверить самому, без FPGA:
+
+```bash
+pulsar verify docs/evidence/receipts/s4-prompt0.json --bundle benchmarks/results/llm_f2_bundle/stories15M --tokens 8
+```
+
 ### 3.3 Повторить сессию на своей F2
 
 AFI приватные и региональные (us-east-1). Владелец должен добавить ваш аккаунт AWS в права
