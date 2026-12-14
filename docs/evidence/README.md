@@ -61,6 +61,31 @@ account only (EC2 `describe-fpga-images` and `describe-fpga-image-attribute`, re
    For s3 and s4 the list was made on the instance before the copy and the files are stored byte for
    byte.
 
+### 1.1 The GPU session of stage 19 (g1)
+
+Not an F2 session: the GPU side of the comparison "PULSAR against a GPU"
+([ADR-0031](../decisions/0031-pulsar-vs-gpu.md), report
+[gpu_vs_pulsar.md](../../benchmarks/results/gpu_vs_pulsar.md)).
+
+| | g1 |
+|---|---|
+| instance | `i-049f3fc234170c004`, g5.xlarge (NVIDIA A10G, 23 028 MiB, driver 580.126.09, VBIOS 94.02.75.00.01), us-east-1a, on demand $1.006/h |
+| why not g6.xlarge (L4) | InsufficientInstanceCapacity in us-east-1a, b, c, d, f at launch; g5 is the fallback named in the stage plan |
+| AMI | `ami-012ba162b9cd2729c`, "Deep Learning OSS Nvidia Driver AMI GPU PyTorch 2.7 (Ubuntu 22.04) 20260427", owner amazon (EC2 `describe-images`; the instance's metadata service gives the same id) |
+| software | torch 2.7.0+cu128, CUDA 12.8, cuDNN 9.10.2, bitsandbytes 0.51.0, Python 3.12.10, TF32 off (`env.json`) |
+| launch → terminate (UTC) | 2026-12-14 18:55:37 → 19:42:29 (CloudTrail [i-049f3fc234170c004.json](cloudtrail/i-049f3fc234170c004.json)); the script's record: 18:55:37 → 19:42:30 |
+| minutes, cost | 47, $0.79 (instance); $0.80 with disk and IPv4 |
+| host software commit | `b12408f`, no modified files (`evidence/repo.txt`) |
+| model | stories15M.bin downloaded on the instance, SHA-256 checked against stage 18 (`cd590644…`) before the run |
+| hash list | `SHA256SUMS.instance`, made on the instance before the copy (14 files) and checked here; `SHA256SUMS` of the stored files (JSON gzipped) |
+| raw files | [gpu_hw/g1](../../benchmarks/results/gpu_hw/g1/) |
+
+Metadata of the instance (`evidence/instance.jsonl`, `nvidia-smi.*.txt`) was collected at
+setup (18:57:50) and at a first copy at 19:21:56. The second copy's line was overwritten by
+the first one's because the script copied the local folder back to the instance; fixed in
+`scripts/gpu_run.sh` after the session. The raw results are not affected: the instance's own
+`SHA256SUMS` was made at the final copy and matches.
+
 ## 2. What was not collected
 
 - s1, s2: the instance's own metadata (id, AMI as the instance saw it), the host-software

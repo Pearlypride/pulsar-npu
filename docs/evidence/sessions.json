@@ -156,5 +156,31 @@
    "summary": "benchmarks/results/f2_llm.md",
    "make": "make f2-llm"
   }
+ ],
+ "gpu_sessions": [
+  {
+   "session": "g1",
+   "stage": 19,
+   "instance_id": "i-049f3fc234170c004",
+   "instance_type": "g5.xlarge",
+   "gpu": "NVIDIA A10G",
+   "driver": "580.126.09",
+   "availability_zone": "us-east-1a",
+   "ami": "ami-012ba162b9cd2729c (Deep Learning OSS Nvidia Driver AMI GPU PyTorch 2.7 (Ubuntu 22.04) 20260427)",
+   "launch_utc": "2026-12-14T18:55:37Z",
+   "terminate_utc": "2026-12-14T19:42:29Z",
+   "cloudtrail": {
+    "file": "docs/evidence/cloudtrail/i-049f3fc234170c004.json",
+    "run_instances_event_id": "b830d2af-6348-43f7-acbc-4c47c2da1d26",
+    "terminate_instances_event_id": "56092a4b-b8f9-45b2-bd1d-377711273172"
+   },
+   "minutes": 47,
+   "usd": 0.79,
+   "usd_per_hour": 1.006,
+   "host_commit": "b12408f, no modified files (benchmarks/results/gpu_hw/g1/evidence/repo.txt)",
+   "hashes": "benchmarks/results/gpu_hw/g1/SHA256SUMS.instance (made on the instance before the copy), SHA256SUMS (stored files)",
+   "summary": "benchmarks/results/gpu_vs_pulsar.md",
+   "make": "benchmarks/gpu_vs_pulsar.py report --session g1"
+  }
  ]
 }

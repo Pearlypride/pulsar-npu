@@ -1,6 +1,6 @@
 # ADR-0031: PULSAR against a GPU — one answer under any load, the spread of token time, a receipt for an answer (stage 19)
 
-- Status: Accepted (a plan; amended with measured numbers as the steps finish)
+- Status: Accepted; carried out (GPU session g1 2026-12-14, results below)
 - Date: 2026-12-14
 - Stage: 19
 
@@ -27,7 +27,11 @@ same), **not speed**: the GPU is faster per token, and every document of this st
   r6i / c7a / c7i / m7a / f2 types only; `g6.xlarge` and `g5.xlarge` get
   `UnauthorizedOperation` (dry run, 2026-12-14). The change (policy v6: the two types added to
   `LaunchOnlyTaggedAllowedTypes`) is prepared in `fpga/aws_f2/iam/pulsar-f2-builder.json`;
-  the owner applies it.
+  the owner applies it. **Applied by the owner** (v6); dry runs of both types then passed.
+- **What ran (session g1, 2026-12-14):** `g6.xlarge` got InsufficientInstanceCapacity in all
+  five zones, so the fallback `g5.xlarge` (NVIDIA A10G, 24 GB) on demand at $1.006 per hour:
+  47 minutes, $0.79 ($0.80 with disk and IPv4). torch 2.7.0+cu128, bitsandbytes 0.51.0
+  (installed without work, so int8 ran). Evidence: `docs/evidence/README.md`, section 1.1.
 
 ## Decision 2: the same model on the GPU
 
@@ -134,6 +138,59 @@ customer who cannot accept 1.b.v or the Acceptable Use Policy):
 | B. Keep the model, drop the text: ship token ids only, the vocabulary downloaded by the user from llama2.c | 0.5 day | 0 | the repository holds no Llama Materials, but the Lab can no longer show text without a download |
 | C. Llama 3 or another tokenizer | — | — | not better: same kind of licence |
 
+## Results (measured on GPU NVIDIA A10G, session g1; PULSAR measured on AWS F2, session s4)
+
+Report: `benchmarks/results/gpu_vs_pulsar.md` (generated from the raw files in
+`benchmarks/results/gpu_hw/g1/`). Per mode 128 runs of 255 steps: 24 at batch 1, 24 each at
+batch 4, 16 and 64, 16 each at batch 1 and 16 under a background load.
+
+| | runs | tokens = batch 1 | logits = batch 1 (bit for bit) | first other logits | earliest other token |
+|---|---:|---:|---:|---:|---:|
+| GPU fp32, batch 1 repeated (with and without load) | 32 | 32 | **32** | — | — |
+| GPU fp32, batch 4 / 16 / 64 (also under load) | 88 | 88 | **0** | step 0 | — |
+| GPU bf16, batch 1 repeated | 32 | 32 | **32** | — | — |
+| GPU bf16, batch 4 / 16 / 64 | 88 | 22 | **0** | step 0 | position 16 |
+| GPU int8 (bitsandbytes), batch 1 repeated | 32 | 32 | **32** | — | — |
+| GPU int8, batch 4 / 16 / 64 | 88 | 0 | **0** | step 1 | position 14 |
+| PULSAR n16t, on-chip memory | 8 prompts × 13 passes | all | golden machine (simulation) | — | — |
+
+- **The GPU is deterministic at batch 1** in all three modes: every repeat, also while another
+  process loaded the GPU, gave the same logits bit for bit. This is written as found.
+- **The batch changes the answer.** At batch 4, 16 or 64 the logits of a prompt are never the
+  same as at batch 1 (from the first step for fp32 and bf16). In fp32 the differences are
+  ≤ 3.6·10⁻⁵ and no token changed; in bf16 they reach 0.31 while the tokens still agree, and
+  66 of 88 texts change; in int8 every text changes.
+- **What it depends on:** fp32 and bf16 — only the batch size: within one batch size every
+  run of a prompt gave the same logits, whatever the neighbours, the row and the load (4 batch
+  sizes, 4 different results per prompt). int8 (`Linear8bitLt`, outlier threshold 6.0) —
+  also the neighbours: two runs of the same prompt at the same batch size never agreed.
+- **The background load changed the time, not the numbers** (checked at batch 1 and 16;
+  for int8 at batch 1, where the neighbours do not interfere).
+- **Time per token**, all steps (steady = without step 0 and the group's first run):
+
+| | p50, ms | p99, ms | p99.9, ms | max, ms |
+|---|---:|---:|---:|---:|
+| PULSAR, on-chip memory (20,400 tokens) | 6.966 | 6.966 | 6.966 | 6.966 |
+| PULSAR, DDR4 (20,400 tokens) | 7.403 | 7.408 | 7.410 | 7.416 |
+| GPU fp32, batch 1 (4,080) | 4.903 | 5.080 | 5.515 | 6.070 |
+| GPU fp32, batch 1 under load (4,080) | 5.554 | 5.992 | 7.852 | 8.223 |
+| GPU fp32, batch 16 under load (4,080) | 5.706 | 6.236 | 40.640 | 40.731 (steady 8.136) |
+| GPU int8, batch 1 (4,080) | 20.653 | 22.679 | 23.219 | 25.394 |
+| GPU int8, batch 1 under load (4,080) | 140.987 | 162.493 | 166.408 | 167.295 |
+
+- **Speed, said plainly:** the A10G in fp32 at batch 1 is faster per token than PULSAR
+  (4.903 against 6.966 ms p50, 1.42×) from a plain Python loop, and it serves 64 sequences in
+  about the same step time. PULSAR's advantage measured here is that its time has no spread
+  at all and its answer has no dependence on anything but the input.
+- Not explained, written as measured: at batch 16 under load the first step of every run took
+  38–43 ms; and under load 1,003 of 4,080 fp32 batch-1 steps were faster than any step without
+  load (down to 3.145 ms; the GPU clock was not recorded — a higher clock while busy is a
+  hypothesis). The first run of each mode includes initialisation (fp32: 3,064 ms first step)
+  and is left out of the tables, as the reference.
+- **Limits:** one GPU model (A10G, not the planned L4), one driver, PyTorch eager without CUDA
+  graphs; a serving stack may batch differently. Fixed-batch-size serving would make fp32 /
+  bf16 repeatable on this GPU; it would not make them equal to batch 1.
+
 ## Consequences
 
 - A GPU section in the Lab (RU / EN), `benchmarks/results/gpu_vs_pulsar.md`, the GPU session in
@@ -149,7 +206,13 @@ customer who cannot accept 1.b.v or the Acceptable Use Policy):
 ставится без доработок. Каждый из 8 промптов s4 идёт в батчах 1, 4, 16, 64 со случайными
 соседями и под фоновой нагрузкой; сравниваем токены и SHA-256 логитов на каждом шаге с
 прогоном батча 1. У PULSAR карта отдаёт только токен; логиты — из золотой машины (симуляция).
-Время токена: GPU — CUDA events, p50/p99/p99.9/max; PULSAR — такты s4. Чек к ответу
+Время токена: GPU — CUDA events, p50/p99/p99.9/max; PULSAR — такты s4.
+**Итог (сессия g1, A10G вместо L4 — у g6 не было мощностей):** при батче 1 GPU детерминирован
+во всех трёх режимах, и под фоновой нагрузкой тоже — пишем как есть. При батче 4/16/64 логиты
+всегда другие, чем при батче 1: в fp32 токены не меняются, в bf16 меняются 66 из 88 текстов, в
+int8 — все. В fp32/bf16 ответ зависит от размера батча, в int8 — ещё и от соседей; фоновая
+нагрузка меняет только время. GPU быстрее: 4,90 мс на токен против 6,97 мс у PULSAR, но его
+p99.9 под нагрузкой до 40 мс (fp32) и 166 мс (int8), а у PULSAR p50 = max = 6,966 мс. Чек к ответу
 доказывает, что ответ и такты — это то, что считает данный образ; что его выдала конкретная
 карта, чек не доказывает (на карте нет подписи). Словарь токенизатора — материал Llama 2: распространять
 можно с копией соглашения и NOTICE (добавлены); варианты без Llama описаны, не сделаны.
