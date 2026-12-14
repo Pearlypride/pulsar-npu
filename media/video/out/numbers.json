@@ -1,0 +1,164 @@
+{
+ "instance": {
+  "value": "i-01f587b91058eeee3",
+  "source": "docs/evidence/s5/demo_sram.json",
+  "sha256": "ba63a5c23aeeedfe4b8650eeb76d18dde4f2e262e607ab99911adfa3d64510de",
+  "how": "meta.instance_id (the instance's metadata service)"
+ },
+ "afi": {
+  "value": "agfi-05420aa03c5406733",
+  "source": "docs/evidence/s5/demo_sram.json",
+  "sha256": "ba63a5c23aeeedfe4b8650eeb76d18dde4f2e262e607ab99911adfa3d64510de",
+  "how": "meta.afi"
+ },
+ "clock_mhz": {
+  "value": 250.0,
+  "source": "sw/pulsar/f2/spec.py",
+  "sha256": null,
+  "how": "nominal CL clock of n16t (measured in s4: 249.9982)"
+ },
+ "sram_cycles": {
+  "value": 1741573,
+  "source": "docs/evidence/s5/demo_sram.json",
+  "sha256": "ba63a5c23aeeedfe4b8650eeb76d18dde4f2e262e607ab99911adfa3d64510de",
+  "how": "rows[*].cycles, every token run of the 4 prompts (one value)"
+ },
+ "sram_runs": {
+  "value": 1020,
+  "source": "docs/evidence/s5/demo_sram.json",
+  "sha256": "ba63a5c23aeeedfe4b8650eeb76d18dde4f2e262e607ab99911adfa3d64510de",
+  "how": "token runs of the 4 prompts"
+ },
+ "sram_ms": {
+  "value": 6.966292,
+  "source": "docs/evidence/s5/demo_sram.json",
+  "sha256": "ba63a5c23aeeedfe4b8650eeb76d18dde4f2e262e607ab99911adfa3d64510de",
+  "how": "cycles / 250 MHz"
+ },
+ "real_tokens_per_s": {
+  "value": 142.2353257907472,
+  "source": "docs/evidence/s5/demo_sram.json",
+  "sha256": "ba63a5c23aeeedfe4b8650eeb76d18dde4f2e262e607ab99911adfa3d64510de",
+  "how": "prompt 0: token runs / host time of the last one (host loop, PCIe included)"
+ },
+ "ddr_min": {
+  "value": 1849643,
+  "source": "docs/evidence/s5/demo_ddr.json",
+  "sha256": "33d81304cc9efd1437d275e98e59bec61ff137b96e9811f6a1d25bebffb21009",
+  "how": "rows[0].cycles min"
+ },
+ "ddr_max": {
+  "value": 1852462,
+  "source": "docs/evidence/s5/demo_ddr.json",
+  "sha256": "33d81304cc9efd1437d275e98e59bec61ff137b96e9811f6a1d25bebffb21009",
+  "how": "rows[0].cycles max"
+ },
+ "ddr_distinct": {
+  "value": 244,
+  "source": "docs/evidence/s5/demo_ddr.json",
+  "sha256": "33d81304cc9efd1437d275e98e59bec61ff137b96e9811f6a1d25bebffb21009",
+  "how": "distinct values among the 255 token runs"
+ },
+ "ddr_runs": {
+  "value": 255,
+  "source": "docs/evidence/s5/demo_ddr.json",
+  "sha256": "33d81304cc9efd1437d275e98e59bec61ff137b96e9811f6a1d25bebffb21009",
+  "how": "token runs"
+ },
+ "strip_cycles": {
+  "value": 1500,
+  "source": "docs/evidence/s5/demo_ddr.json",
+  "sha256": "33d81304cc9efd1437d275e98e59bec61ff137b96e9811f6a1d25bebffb21009",
+  "how": "scale of the strip under the counter: the largest DDR4 deviation from its median, rounded up to 500"
+ },
+ "ddr_same_tokens": {
+  "value": 256,
+  "source": "docs/evidence/s5/demo_sram.json + docs/evidence/s5/demo_ddr.json",
+  "sha256": null,
+  "how": "tokens equal between the DDR4 and the on-chip run of prompt 0"
+ },
+ "ddr_total_tokens": {
+  "value": 256,
+  "source": "docs/evidence/s5/demo_sram.json",
+  "sha256": "ba63a5c23aeeedfe4b8650eeb76d18dde4f2e262e607ab99911adfa3d64510de",
+  "how": "prompt + generated tokens of prompt 0"
+ },
+ "s4_passes": {
+  "value": 192,
+  "source": "benchmarks/results/f2_hw/s4/sram_llm.json.gz; benchmarks/results/f2_hw/s4/sram_llm_repeat.json.gz; benchmarks/results/f2_hw/s4/sram_llm_again.json.gz; benchmarks/results/f2_hw/s4/ddr_llm.json.gz; benchmarks/results/f2_hw/s4/ddr_llm_repeat.json.gz",
+  "sha256": null,
+  "how": "rows (one prompt to the full context) of all llm files of s4"
+ },
+ "s4_changed": {
+  "value": 0,
+  "source": "same",
+  "sha256": null,
+  "how": "rows with any token other than the integer reference"
+ },
+ "s4_sram_tokens": {
+  "value": 26520,
+  "source": "benchmarks/results/f2_hw/s4/sram_llm*.json.gz",
+  "sha256": null,
+  "how": "token runs from the on-chip memory"
+ },
+ "s4_sram_distinct": {
+  "value": 1,
+  "source": "same",
+  "sha256": null,
+  "how": "distinct cycle counts"
+ },
+ "gpu": {
+  "value": "NVIDIA A10G",
+  "source": "benchmarks/results/gpu_hw/g1/env.json.gz",
+  "sha256": null,
+  "how": "torch.cuda.get_device_name"
+ },
+ "gpu_batched_runs": {
+  "value": 88,
+  "source": "benchmarks/results/gpu_hw/g1/bf16.json.gz",
+  "sha256": "302bb97582a662536876a3c4c89adbe107b14bed6adccf8c92860d17bfe62984",
+  "how": "bf16 runs at batch 4 / 16 / 64 (also under load)"
+ },
+ "gpu_batched_changed": {
+  "value": 66,
+  "source": "benchmarks/results/gpu_hw/g1/bf16.json.gz",
+  "sha256": "302bb97582a662536876a3c4c89adbe107b14bed6adccf8c92860d17bfe62984",
+  "how": "of those, runs whose token sequence differs from batch 1 of the same prompt"
+ },
+ "gpu_hist_tokens": {
+  "value": 4080,
+  "source": "benchmarks/results/gpu_hw/g1/bf16.json.gz",
+  "sha256": "302bb97582a662536876a3c4c89adbe107b14bed6adccf8c92860d17bfe62984",
+  "how": "bf16, batch 1, another process loading the GPU: decode steps"
+ },
+ "gpu_hist_min": {
+  "value": 3.679231882095337,
+  "source": "benchmarks/results/gpu_hw/g1/bf16.json.gz",
+  "sha256": "302bb97582a662536876a3c4c89adbe107b14bed6adccf8c92860d17bfe62984",
+  "how": "fastest step, ms (CUDA events)"
+ },
+ "gpu_hist_max": {
+  "value": 10.253312110900879,
+  "source": "benchmarks/results/gpu_hw/g1/bf16.json.gz",
+  "sha256": "302bb97582a662536876a3c4c89adbe107b14bed6adccf8c92860d17bfe62984",
+  "how": "slowest step, ms (CUDA events)"
+ },
+ "verify_ok_cast": {
+  "value": "s5-verify-ok.cast",
+  "source": "docs/evidence/receipts/s5-verify-ok.cast",
+  "sha256": "2fa3b88756b85339fc3d2e54d73bed35bd82ae956ba130561d67a1bf3fb4decf",
+  "how": "asciinema recording of pulsar verify (cloud worker, make receipts-s5)"
+ },
+ "verify_rejected_cast": {
+  "value": "s5-verify-rejected.cast",
+  "source": "docs/evidence/receipts/s5-verify-rejected.cast",
+  "sha256": "8d570e47f01f83d4a1d6e11fe46c85093636d845e9cbdc467b8b50feb078b104",
+  "how": "asciinema recording of pulsar verify (cloud worker, make receipts-s5)"
+ },
+ "verify_runs": {
+  "value": 255,
+  "source": "docs/evidence/receipts/verify-s5-0.json",
+  "sha256": "bc426bc5eeff4714d2f218c2dac4dd335737dd16ea282360979fcb1043787b29",
+  "how": "token runs checked on the golden machine"
+ }
+}

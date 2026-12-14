@@ -1,0 +1,514 @@
+{
+ "fps": 30,
+ "seconds": 44.2,
+ "cues": [
+  {
+   "t": 0.0,
+   "event": "title"
+  },
+  {
+   "t": 3.5,
+   "event": "scene: on-chip memory, typing"
+  },
+  {
+   "t": 4.107,
+   "event": "first token (real speed)"
+  },
+  {
+   "t": 5.893,
+   "event": "255 tokens done (real speed)"
+  },
+  {
+   "t": 6.7,
+   "event": "scene: slowed down 20x"
+  },
+  {
+   "t": 7.405,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 7.546,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 7.687,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 7.828,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 7.969,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 8.11,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 8.251,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 8.393,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 8.534,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 8.675,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 8.816,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 8.957,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 9.098,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 9.239,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 9.38,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 9.521,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 9.662,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 9.803,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 9.945,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 10.086,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 10.227,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 10.368,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 10.508,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 10.649,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 10.79,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 10.931,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 11.072,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 11.213,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 11.354,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 11.495,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 11.636,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 11.778,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 11.918,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 12.059,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 12.201,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 12.342,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 12.483,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 12.624,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 12.765,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 12.906,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 13.047,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 13.188,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 13.329,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 13.47,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 13.611,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 13.752,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 13.893,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 14.034,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 14.175,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 14.316,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 14.458,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 14.599,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 14.74,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 14.881,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 15.022,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 15.163,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 15.304,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 15.445,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 15.586,
+   "event": "token tick (on-chip, 1,741,573 cycles)"
+  },
+  {
+   "t": 15.7,
+   "event": "scene: DDR4"
+  },
+  {
+   "t": 16.45,
+   "event": "token tick (DDR4, 1852088 cycles)"
+  },
+  {
+   "t": 16.6,
+   "event": "token tick (DDR4, 1851635 cycles)"
+  },
+  {
+   "t": 16.75,
+   "event": "token tick (DDR4, 1851458 cycles)"
+  },
+  {
+   "t": 16.9,
+   "event": "token tick (DDR4, 1850894 cycles)"
+  },
+  {
+   "t": 17.05,
+   "event": "token tick (DDR4, 1852096 cycles)"
+  },
+  {
+   "t": 17.201,
+   "event": "token tick (DDR4, 1851789 cycles)"
+  },
+  {
+   "t": 17.351,
+   "event": "token tick (DDR4, 1851404 cycles)"
+  },
+  {
+   "t": 17.501,
+   "event": "token tick (DDR4, 1850252 cycles)"
+  },
+  {
+   "t": 17.651,
+   "event": "token tick (DDR4, 1851657 cycles)"
+  },
+  {
+   "t": 17.801,
+   "event": "token tick (DDR4, 1851769 cycles)"
+  },
+  {
+   "t": 17.951,
+   "event": "token tick (DDR4, 1850649 cycles)"
+  },
+  {
+   "t": 18.101,
+   "event": "token tick (DDR4, 1850287 cycles)"
+  },
+  {
+   "t": 18.251,
+   "event": "token tick (DDR4, 1851526 cycles)"
+  },
+  {
+   "t": 18.401,
+   "event": "token tick (DDR4, 1850599 cycles)"
+  },
+  {
+   "t": 18.551,
+   "event": "token tick (DDR4, 1851450 cycles)"
+  },
+  {
+   "t": 18.701,
+   "event": "token tick (DDR4, 1851734 cycles)"
+  },
+  {
+   "t": 18.851,
+   "event": "token tick (DDR4, 1851811 cycles)"
+  },
+  {
+   "t": 19.001,
+   "event": "token tick (DDR4, 1851472 cycles)"
+  },
+  {
+   "t": 19.151,
+   "event": "token tick (DDR4, 1850975 cycles)"
+  },
+  {
+   "t": 19.301,
+   "event": "token tick (DDR4, 1851705 cycles)"
+  },
+  {
+   "t": 19.451,
+   "event": "token tick (DDR4, 1851829 cycles)"
+  },
+  {
+   "t": 19.601,
+   "event": "token tick (DDR4, 1851803 cycles)"
+  },
+  {
+   "t": 19.751,
+   "event": "token tick (DDR4, 1851237 cycles)"
+  },
+  {
+   "t": 19.901,
+   "event": "token tick (DDR4, 1850029 cycles)"
+  },
+  {
+   "t": 20.051,
+   "event": "token tick (DDR4, 1850271 cycles)"
+  },
+  {
+   "t": 20.201,
+   "event": "token tick (DDR4, 1851226 cycles)"
+  },
+  {
+   "t": 20.351,
+   "event": "token tick (DDR4, 1850445 cycles)"
+  },
+  {
+   "t": 20.501,
+   "event": "token tick (DDR4, 1850597 cycles)"
+  },
+  {
+   "t": 20.651,
+   "event": "token tick (DDR4, 1850704 cycles)"
+  },
+  {
+   "t": 20.801,
+   "event": "token tick (DDR4, 1851152 cycles)"
+  },
+  {
+   "t": 20.951,
+   "event": "token tick (DDR4, 1851307 cycles)"
+  },
+  {
+   "t": 21.099,
+   "event": "token tick (DDR4, 1851288 cycles)"
+  },
+  {
+   "t": 21.249,
+   "event": "token tick (DDR4, 1851186 cycles)"
+  },
+  {
+   "t": 21.399,
+   "event": "token tick (DDR4, 1850669 cycles)"
+  },
+  {
+   "t": 21.55,
+   "event": "token tick (DDR4, 1849884 cycles)"
+  },
+  {
+   "t": 21.7,
+   "event": "token tick (DDR4, 1850596 cycles)"
+  },
+  {
+   "t": 21.849,
+   "event": "token tick (DDR4, 1850293 cycles)"
+  },
+  {
+   "t": 22.0,
+   "event": "token tick (DDR4, 1851329 cycles)"
+  },
+  {
+   "t": 22.15,
+   "event": "token tick (DDR4, 1849673 cycles)"
+  },
+  {
+   "t": 22.3,
+   "event": "token tick (DDR4, 1851172 cycles)"
+  },
+  {
+   "t": 22.45,
+   "event": "token tick (DDR4, 1851846 cycles)"
+  },
+  {
+   "t": 22.6,
+   "event": "token tick (DDR4, 1851679 cycles)"
+  },
+  {
+   "t": 22.75,
+   "event": "token tick (DDR4, 1852057 cycles)"
+  },
+  {
+   "t": 22.9,
+   "event": "token tick (DDR4, 1851780 cycles)"
+  },
+  {
+   "t": 23.05,
+   "event": "token tick (DDR4, 1851098 cycles)"
+  },
+  {
+   "t": 23.2,
+   "event": "token tick (DDR4, 1851320 cycles)"
+  },
+  {
+   "t": 23.35,
+   "event": "token tick (DDR4, 1850095 cycles)"
+  },
+  {
+   "t": 23.5,
+   "event": "token tick (DDR4, 1850337 cycles)"
+  },
+  {
+   "t": 23.65,
+   "event": "token tick (DDR4, 1851140 cycles)"
+  },
+  {
+   "t": 23.8,
+   "event": "token tick (DDR4, 1850046 cycles)"
+  },
+  {
+   "t": 23.95,
+   "event": "token tick (DDR4, 1850968 cycles)"
+  },
+  {
+   "t": 24.1,
+   "event": "token tick (DDR4, 1850423 cycles)"
+  },
+  {
+   "t": 24.25,
+   "event": "token tick (DDR4, 1851541 cycles)"
+  },
+  {
+   "t": 24.4,
+   "event": "token tick (DDR4, 1850788 cycles)"
+  },
+  {
+   "t": 24.55,
+   "event": "token tick (DDR4, 1851092 cycles)"
+  },
+  {
+   "t": 24.7,
+   "event": "scene: GPU comparison"
+  },
+  {
+   "t": 26.2,
+   "event": "line: GPU answer changed"
+  },
+  {
+   "t": 32.2,
+   "event": "scene: receipt"
+  },
+  {
+   "t": 35.192,
+   "event": "OK"
+  },
+  {
+   "t": 35.631,
+   "event": "REJECTED"
+  },
+  {
+   "t": 39.2,
+   "event": "final"
+  },
+  {
+   "t": 44.2,
+   "event": "end"
+  }
+ ]
+}
