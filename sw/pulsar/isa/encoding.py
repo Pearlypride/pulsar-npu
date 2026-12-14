@@ -40,6 +40,20 @@ Bit layout (bit 0 = LSB of the little-endian 16-byte word):
            [6]     signal         send one token to the other queue
            [9:8]   chan           semaphore channel (4 per direction)
   END      no fields; completes after both queues drain
+  LOAD (stage 18, ADR-0030, hardware built with TFM)
+           [6:4]   buf = 4 (V): rows of the transformer unit's parameter memory
+                   (4 words of 32 bit per row)
+           [121:120] idx   0: the address is dram_addr; else dram_addr + index * dram_stride
+                   with one segment: 1: TOKEN >> 4, 2: TOKEN >> 2, 3: POS (CSRs)
+  VEC      an operation of the transformer unit (compute queue; drains the array first)
+           [7:4]   sub     0 EMB, 1 RQ, 2 NORM, 3 ROPE, 4 ATTN, 5 MLP, 6 ARGMAX, 7 CFG
+           [23:8]  n       elements
+           [39:24] src     first ACC row (EMB, RQ, ARGMAX)
+           [55:40] dst     first ABUF row (NORM, ATTN, MLP, RQ to ABUF)
+           [71:56] p       first word of the parameter memory
+           [87:72] aux     RQ: destination; NORM: -; ROPE: destination; ARGMAX: bit 0 first
+           [103:88] aux2   block (KV memory); ARGMAX: token of element 0
+           (pulsar.golden.tfm has the operations to the bit)
 
 GEMM is CONV with a_stride_x = 1 and m_y = 1 (the decoder forces them).
 ACT reads M = m_x*m_y ACC rows from acc_addr and writes OBUF rows at acc_addr.
@@ -62,6 +76,7 @@ class Op(IntEnum):
     SYNC = 6
     END = 7
     POOL = 8
+    VEC = 9
 
 
 class Buf(IntEnum):
@@ -69,6 +84,7 @@ class Buf(IntEnum):
     A = 1
     P = 2
     L = 3
+    V = 4
 
 
 class Queue(IntEnum):
@@ -78,7 +94,10 @@ class Queue(IntEnum):
 
 # field name -> (lsb, width), per instruction format
 _DMA_FIELDS = {"buf": (4, 3), "spad_addr": (8, 16), "dram_addr": (24, 32),
-               "seg_count": (56, 16), "seg_rows": (72, 16), "dram_stride": (88, 32)}
+               "seg_count": (56, 16), "seg_rows": (72, 16), "dram_stride": (88, 32),
+               "idx": (120, 2)}
+_VEC_FIELDS = {"sub": (4, 4), "n": (8, 16), "src": (24, 16), "dst": (40, 16), "p": (56, 16),
+               "aux": (72, 16), "aux2": (88, 16)}
 _CMP_FIELDS = {"acc": (4, 1), "act": (5, 1), "w_addr": (6, 16), "a_base": (22, 16),
                "a_stride_x": (38, 16), "a_stride_y": (54, 16), "m_x": (70, 12),
                "m_y": (82, 12), "acc_addr": (94, 16), "p_addr": (110, 12),
@@ -112,6 +131,7 @@ class Load:
     seg_count: int = 1
     seg_rows: int = 1
     dram_stride: int = 0
+    idx: int = 0        # 0 none, 1 TOKEN >> 4, 2 TOKEN >> 2, 3 POS (times dram_stride)
     op = Op.LOAD
 
 
@@ -184,6 +204,31 @@ class Pool:
     op = Op.POOL
 
 
+class Sub(IntEnum):
+    """Operations of the transformer unit (VEC)."""
+    EMB = 0
+    RQ = 1
+    NORM = 2
+    ROPE = 3
+    ATTN = 4
+    MLP = 5
+    ARGMAX = 6
+    CFG = 7
+
+
+@dataclass
+class Vec:
+    """An operation of the transformer unit (stage 18, ADR-0030)."""
+    sub: int
+    n: int = 0
+    src: int = 0
+    dst: int = 0
+    p: int = 0
+    aux: int = 0
+    aux2: int = 0
+    op = Op.VEC
+
+
 @dataclass
 class Sync:
     queue: Queue
@@ -203,13 +248,15 @@ class Nop:
     op = Op.NOP
 
 
-Instruction = Load | Store | Conv | Gemm | Act | Pool | Sync | End | Nop
+Instruction = Load | Store | Conv | Gemm | Act | Pool | Vec | Sync | End | Nop
 
 
 def encode(i: Instruction) -> int:
     v = {f.name: getattr(i, f.name) for f in fields(i)}
     if i.op in (Op.LOAD, Op.STORE):
         return _pack(i.op, _DMA_FIELDS, v)
+    if i.op == Op.VEC:
+        return _pack(i.op, _VEC_FIELDS, v)
     if i.op == Op.CONV:
         return _pack(i.op, _CMP_FIELDS, v)
     if i.op == Op.GEMM:
@@ -239,7 +286,9 @@ def decode(word: int) -> Instruction:
         f = _unpack(word, _DMA_FIELDS)
         if op == Op.LOAD:
             return Load(buf=Buf(f["buf"]), **{k: f[k] for k in f if k != "buf"})
-        return Store(**{k: f[k] for k in f if k != "buf"})
+        return Store(**{k: f[k] for k in f if k not in ("buf", "idx")})
+    if op == Op.VEC:
+        return Vec(**_unpack(word, _VEC_FIELDS))
     if op == Op.CONV:
         f = _unpack(word, _CMP_FIELDS)
         return Conv(**{**f, "acc": bool(f["acc"]), "act": bool(f["act"])})

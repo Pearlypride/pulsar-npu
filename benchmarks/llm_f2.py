@@ -46,11 +46,17 @@ import llm_eval as E  # noqa: E402
 from pulsar.llm import build as B  # noqa: E402
 from pulsar.llm import intref as I  # noqa: E402
 from pulsar.llm import model as M  # noqa: E402
+from pulsar.config import PulsarConfig  # noqa: E402
+from pulsar.golden.machine import Machine  # noqa: E402
+from pulsar.llm.compile import compile_llm, run_tokens  # noqa: E402
 
 MODELS = {"stories15M": "stories15M.bin", "stories42M": "stories42M.bin"}
 PROMPTS = ("Once upon a time", "One day, a little girl named Lily found",
            "Tom and his dog went to the park. They saw", "The sun was shining and the birds")
 NEW_TOKENS = 96
+MACHINE_TOKENS = 32           # tokens per prompt generated on the golden machine as well
+HW = PulsarConfig(w_pack=True, w_aff=True, w_zp=True, tfm=True)
+MEM_BYTES = 16 << 20          # the on-chip memory of the F2 build (ADR-0029)
 BOS = 1
 G = {"method": "gptq", "bits": E.MLP16}
 
@@ -103,6 +109,14 @@ def gen_float(m, prompt, count):
     return out
 
 
+def _machine_job(k):
+    img, ids = _M["img"], _M["ids"][k]
+    return run_tokens(Machine(HW, img.data), img, ids, MACHINE_TOKENS)
+
+
+_M: dict = {}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="stories15M", choices=list(MODELS))
@@ -117,7 +131,7 @@ def main() -> None:
     window = m.cfg.max_seq
     E.WINDOW = window
     tag = a.model + ("-quick" if a.quick else "")
-    cache = ROOT / "build" / "llm" / (tag + "-f2")
+    cache = ROOT / "build" / "llm" / (tag + "-f2-v2")
     cache.mkdir(parents=True, exist_ok=True)
     f = cache / "tokens.npy"
     if f.exists():
@@ -176,6 +190,21 @@ def main() -> None:
               flush=True)
     q.warm(False)
     (cache / "chosen.pkl").write_bytes(pickle.dumps(q))
+    # the same model as PULSAR programs on the golden machine (pulsar.llm.compile): the memory
+    # it needs, and the first tokens of every text generated token by token with the KV memory
+    img = compile_llm(q, HW, MEM_BYTES)
+    np.save(cache / "image.npy", img.data[:img.info["bytes"]])
+    (cache / "image.json").write_text(json.dumps({"init_addr": img.init_addr, "token_addr": img.token_addr,
+                                                  "context": img.context, **img.info}))
+    _M.update(img=img, ids=[t["prompt_tokens"] for t in texts])
+    with E._pool(min(a.jobs, len(texts))) as pool:
+        mt = list(pool.map(_machine_job, range(len(texts))))
+    for t, g in zip(texts, mt):
+        t["machine_tokens"] = g
+        t["machine_equals_reference"] = g == t["integer_tokens"][:len(g)]
+    print(f"image: {json.dumps(img.info)}\ngolden machine = reference on the first {MACHINE_TOKENS} tokens: "
+          f"{[t['machine_equals_reference'] for t in texts]}", flush=True)
+    assert all(t["machine_equals_reference"] for t in texts)
     c = m.cfg
     res = {"kind": "software: integer reference, nothing on RTL or on a card",
            "model": a.model, "source": f"karpathy/tinyllamas {MODELS[a.model]} (MIT)",
@@ -186,7 +215,8 @@ def main() -> None:
            "quick": a.quick, "window": window, "tokens": int(len(toks)),
            "calibration_windows": len(cal_w), "held_out_windows": len(held),
            "test_windows": len(test_w), "test_tokens_scored": sum(len(w) - 1 for w in test_w),
-           "chosen": chosen, "rows": rows, "new_tokens": NEW_TOKENS, "texts": texts,
+           "chosen": chosen, "rows": rows, "image": {**img.info, "memory_bytes": MEM_BYTES},
+           "machine_tokens": MACHINE_TOKENS, "new_tokens": NEW_TOKENS, "texts": texts,
            "seconds": time.time() - t0}
     (E.OUT / f"llm_f2_{tag}.json").write_text(json.dumps(res, indent=1, ensure_ascii=False) + "\n")
     print(f"done in {time.time() - t0:.0f} s")

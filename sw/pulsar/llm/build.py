@@ -136,7 +136,10 @@ def _quant_linear(wf: np.ndarray, fmt: str, n: int, hess: Hessian | None, method
             w8 = A.w8_of(codes, grp, m, z)
         assert w8.min() >= -128 and w8.max() <= 127
         return np.asarray(w8).astype(np.int8), np.asarray(s, np.float64), \
-            {"group": aff_group, "zp": zp, "side_bits": 8 / (aff_group * n)}
+            {"group": aff_group, "zp": zp, "side_bits": 8 / (aff_group * n),
+             # what the hardware stores (pulsar.llm.compile): codes [out, in], (m, z) [out, groups]
+             "codes": np.asarray(codes).astype(np.uint8), "m": np.asarray(m).astype(np.uint8),
+             "z": np.asarray(z).astype(np.uint8)}
     if fmt == "INT8" and method != "gptq":
         s = np.maximum(np.abs(wf).max(axis=1), 1e-30) / 127.0
         return np.rint(wf / s[:, None]).astype(np.int8), s, {}

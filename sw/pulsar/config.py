@@ -31,6 +31,8 @@ class PulsarConfig:
     w_aff: bool = False      # affine formats AF4 / AF3: 4-bit multiplier per lane and tile
                              # group (decoder v2, ADR-0027, RTL W_AFF); needs w_pack
     w_zp: bool = False       # zero point per lane and tile group (RTL W_ZP); needs w_aff
+    tfm: bool = False        # transformer unit: VEC instructions, LOAD V, indexed LOAD
+                             # (stage 18, ADR-0030, RTL TFM)
 
     def __post_init__(self) -> None:
         if self.axi_w & (self.axi_w - 1) or self.axi_w < self.n * IN_W:
@@ -68,7 +70,8 @@ class PulsarConfig:
                 "RQ_LANES": self.rq_lanes or self.n,
                 **({} if self.act_lut else {"ACT_LUT": 0}),
                 **({"W_PACK": 1} if self.w_pack else {}),
-                **({"W_AFF": 1} if self.w_aff else {}), **({"W_ZP": 1} if self.w_zp else {})}
+                **({"W_AFF": 1} if self.w_aff else {}), **({"W_ZP": 1} if self.w_zp else {}),
+                **({"TFM": 1} if self.tfm else {})}
 
     @property
     def wdec_latency(self) -> int:

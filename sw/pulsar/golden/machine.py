@@ -15,10 +15,11 @@ import numpy as np
 
 from ..config import PulsarConfig
 from ..isa.encoding import (Act, Buf, Conv, End, Gemm, Instruction, Load, Nop, Pool, Store, Sync,
-                            as_conv)
+                            Vec, as_conv)
 from .array import tile_matmul, wrap_array
 from .. import wfmt
 from .postproc import requant
+from .tfm import TfmUnit
 
 
 
@@ -41,6 +42,8 @@ class Machine:
         self.lut = np.zeros(256, np.int64)
         self.acc = np.zeros((cfg.acc_rows, n), np.int64)
         self.obuf = np.zeros((cfg.acc_rows, n), np.int64)
+        # Transformer unit (stage 18, ADR-0030); its state survives from run to run.
+        self.tfm = TfmUnit(n) if cfg.tfm else None
         # Activity counters for the energy estimate (pulsar.perf.energy): scratchpad row
         # accesses by kind, DRAM bytes moved.
         self.stats = {"macs": 0, "rows": 0, "insns": 0, "w_reads": 0, "a_reads": 0,
@@ -57,10 +60,14 @@ class Machine:
         bb = self.cfg.beat_bytes
         self._check(i.dram_addr % bb == 0 and i.dram_stride % bb == 0, "DMA address not beat-aligned")
         self._check(i.seg_count >= 1 and i.seg_rows >= 1, "empty DMA")
+        base, stride = i.dram_addr, i.dram_stride
+        if getattr(i, "idx", 0):                   # indexed LOAD (stage 18): one segment
+            self._check(self.tfm is not None and i.seg_count == 1, "indexed LOAD")
+            base, stride = (base + self.tfm.index(i.idx) * stride) & 0xFFFFFFFF, 0
         for s in range(i.seg_count):
             for r in range(i.seg_rows):
                 yield (i.spad_addr + s * i.seg_rows + r,
-                       i.dram_addr + s * i.dram_stride + r * row_beats * bb)
+                       base + s * stride + r * row_beats * bb)
 
     def _bytes(self, addr: int, count: int) -> np.ndarray:
         self._check(0 <= addr and addr + count <= len(self.dram), f"DRAM access {addr:#x} out of range")
@@ -86,6 +93,11 @@ class Machine:
                 self._check(row < cfg.lut_rows, f"LOAD L row {row} out of range")
                 bb = cfg.beat_bytes
                 self.lut[row * bb:(row + 1) * bb] = self._bytes(addr, bb).astype(np.int8)
+        elif i.buf == Buf.V and self.tfm is not None:
+            wpr = n * 8 // 32
+            for row, addr in self._dma_rows(i, 1):
+                self._check((row + 1) * wpr <= len(self.tfm.vp), f"LOAD V row {row} out of range")
+                self.tfm.vp[row * wpr:(row + 1) * wpr] = self._bytes(addr, n).view("<u4")
         else:
             raise MachineError(f"bad buffer {i.buf}")
 
@@ -198,6 +210,9 @@ class Machine:
                 self.act(i)
             elif isinstance(i, Pool):
                 self.pool(i)
+            elif isinstance(i, Vec):
+                self._check(self.tfm is not None, "VEC on a configuration without the transformer unit")
+                self.tfm.run(self, i)
             elif isinstance(i, (Sync, Nop)):
                 pass
             elif isinstance(i, End):
