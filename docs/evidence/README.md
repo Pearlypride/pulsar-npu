@@ -86,6 +86,27 @@ the first one's because the script copied the local folder back to the instance;
 `scripts/gpu_run.sh` after the session. The raw results are not affected: the instance's own
 `SHA256SUMS` was made at the final copy and matches.
 
+### 1.2 The session of stage 20 (s5): the recording for the video
+
+The same AFI and model image as s4, recorded for the video
+([media/video](../../media/video/README.md)): four prompts from the on-chip memory, the first
+through the DDR4, then on-chip again, each with the host time, text and all counters of every
+token run and as a real terminal (asciinema). Raw files, hash list made on the instance, its
+log and the AFI/instance evidence: [s5/](s5/README.md).
+
+| | s5 |
+|---|---|
+| AFI | `agfi-05420aa03c5406733` (`afi-0ebcc3d7f54e308b9`), configuration `n16t` |
+| instance | `i-01f587b91058eeee3`, f2.6xlarge, us-east-1a, `ami-0ade775ce1137d8d3` (metadata service and CloudTrail) |
+| launch → terminate (UTC) | 2026-12-14 20:37:25 → 20:43:04 (CloudTrail: [i-01f587b91058eeee3.json](cloudtrail/i-01f587b91058eeee3.json); `evidence/termination.json` agrees to the second) |
+| minutes, cost | 5.6, $0.19 |
+| CL clock against the host clock | 250.020 MHz (one 1 s probe in `demo_sram.json`) |
+| host software commit | `f101f4d`, no modified files (`s5/evidence/repo.txt`) |
+| model image | SHA-256 `726c321990bb00c7…` — the same image as s4 (`sha256sum` on the instance, `s5/logs/session.log`) |
+| result | 6 prompt runs × 255 token runs, every token equal to the integer reference; on-chip memory 1 275 token runs, all 1 741 573 cycles; DDR4 255 token runs, 1 849 643 – 1 852 462 cycles, 244 distinct |
+| hash list | `s5/SHA256SUMS` made on the instance; `s5/SHA256SUMS.after-termination` for the file written after the termination |
+| receipt | [receipts/s5-prompt0.json](receipts/s5-prompt0.json), checked in full ([verify-s5-0.json](receipts/verify-s5-0.json)) |
+
 ## 2. What was not collected
 
 - s1, s2: the instance's own metadata (id, AMI as the instance saw it), the host-software

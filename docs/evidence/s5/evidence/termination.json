@@ -1,0 +1,10 @@
+{
+ "instance_id": "i-01f587b91058eeee3",
+ "instance_type": "f2.6xlarge",
+ "state": "terminated",
+ "boot_utc": "2026-12-14T20:37:26Z",
+ "terminated_utc": "2026-12-14T20:43:04Z",
+ "minutes": 5.6,
+ "usd_per_hour": 1.98,
+ "usd": 0.19
+}

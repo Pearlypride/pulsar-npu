@@ -1,0 +1,8 @@
+{
+    "instance_id": "i-01f587b91058eeee3",
+    "instance_type": "f2.6xlarge",
+    "availability_zone": "us-east-1a",
+    "ami_id": "ami-0ade775ce1137d8d3",
+    "launch_time": "2026-12-14T20:37:25+00:00",
+    "state": "running"
+}

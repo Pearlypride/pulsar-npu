@@ -155,6 +155,32 @@
    "hashes": "benchmarks/results/f2_hw/s4/SHA256SUMS (made on the instance before the copy)",
    "summary": "benchmarks/results/f2_llm.md",
    "make": "make f2-llm"
+  },
+  {
+   "session": "s5",
+   "stage": 20,
+   "afi": "agfi-05420aa03c5406733",
+   "instance_id": "i-01f587b91058eeee3",
+   "instance_type": "f2.6xlarge",
+   "availability_zone": "us-east-1a",
+   "ami": "ami-0ade775ce1137d8d3 (from the instance's metadata service)",
+   "launch_utc": "2026-12-14T20:37:25Z",
+   "terminate_utc": "2026-12-14T20:43:04Z",
+   "cloudtrail": {
+    "file": "docs/evidence/cloudtrail/i-01f587b91058eeee3.json",
+    "run_instances_event_id": "a73b18d9-00cd-4007-93a8-856af4d76003",
+    "terminate_instances_event_id": "3ee33c35-bf55-47bb-94aa-ec103ad2582a"
+   },
+   "minutes": 5.6,
+   "usd": 0.19,
+   "first_result_utc": "2026-12-14T20:41:29Z",
+   "clock_mhz": 250.0201,
+   "fpga_describe_local_image": "docs/evidence/s5/evidence/fpga-describe-local-image.{afi-load,pull}.txt",
+   "host_commit": "f101f4d, no modified files (docs/evidence/s5/evidence/repo.txt)",
+   "model_image_sha256": "726c321990bb00c7 (first 16 digits; whole hash in docs/evidence/s5/logs/session.log)",
+   "hashes": "docs/evidence/s5/SHA256SUMS (made on the instance before the copy)",
+   "summary": "docs/evidence/s5/README.md; the video media/video",
+   "make": "scripts/f2_demo_session.sh; make video"
   }
  ],
  "gpu_sessions": [

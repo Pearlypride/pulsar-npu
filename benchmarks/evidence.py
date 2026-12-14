@@ -82,6 +82,13 @@ def check() -> int:
         if not (s / "SHA256SUMS").exists() and not (s / "SHA256SUMS.published").exists():
             print(f"{s.name}: no hash list")
             rc = 1
+    # stage 20: session s5 is stored unpacked, byte for byte, in docs/evidence/s5
+    s5 = ROOT / "docs" / "evidence" / "s5"
+    for lst, what in ((s5 / "SHA256SUMS", "made on the instance"),
+                      (s5 / "SHA256SUMS.after-termination", "made here after the termination")):
+        ok, bad = check_list(lst, s5)
+        print(f"s5: {lst.name} ({what}): {ok} files match" + (f", {len(bad)} do not: {'; '.join(bad)}" if bad else ""))
+        rc |= bool(bad) or ok == 0
     return rc
 
 
