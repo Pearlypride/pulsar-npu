@@ -174,6 +174,17 @@ The Lab is laid out to be shown and recorded, on the same data:
   window), and PDF (`?present=print`, or `make lab-pdf` for both languages into `build/`).
   Plans, market context and illustrations are labelled as such; the comparison slides carry
   their sources in the speaker notes.
+- **Investor deck** (stage 17, `static/investor.js`, menu item «Для инвесторов» / "Investor
+  deck", or `?present=manual&deck=investor`): 13 slides on the same runtime — the problem, the
+  ResNet-18 and MNIST results measured on AWS F2, the stack, compression, the evidence
+  (sessions, hashes, AWS console screenshots), the Lab, an honest comparison, limitations,
+  roadmap, team and ask. Unlike the pitch, its figures are written in
+  `static/i18n/investor.js`, each slide's notes name the source file, and
+  `sw/tests/test_lab_investor.py` recomputes them from `benchmarks/results` and
+  `docs/evidence`. Figures come from `docs/img/` (the Lab serves that folder read-only at
+  `/docs/img/`): the determinism histograms, the Lab picture `lab_f2hw.{ru,en}.png`
+  (`make lab-shot`) and the AWS console screenshots of `docs/img/aws/` (a captioned frame until
+  the file exists). PDF: `make lab-pdf-investor` → `build/pulsar_investor_{ru,en}.pdf`.
 
 ## Weight formats (stages 9 and 10)
 
