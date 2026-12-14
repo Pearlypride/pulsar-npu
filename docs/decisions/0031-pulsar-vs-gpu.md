@@ -91,6 +91,10 @@ same), **not speed**: the GPU is faster per token, and every document of this st
   logit hashes; the cycle model on the image must give the receipt's cycles. It reports
   match / no match and the first place that differs. Full check of 255 tokens ≈ 10 minutes
   on one core (measured locally: 2.35 s per token); `--tokens K` checks a prefix and says so.
+- The cycle check: on the on-chip memory the cycle model is token- and position-independent
+  (stage 18), so `verify` runs it at the first and the last position checked and requires
+  both and every cycle count of the receipt to be that number. Through the DDR4 the cycles of
+  a run are not one number; there `verify` says the cycles were not checked.
 - **What a receipt proves:** that the claimed answer is what this exact image computes, and
   that the claimed time is the cycle model's for this image. **What it does not prove:** that
   a particular card produced it — nothing on the card signs anything (no key, no
@@ -99,10 +103,36 @@ same), **not speed**: the GPU is faster per token, and every document of this st
 
 ## Decision 6: the tokenizer licence
 
-The tokenizer file of llama2.c is Meta's Llama 2 sentencepiece model. Its licence terms are
-read from the primary sources; if redistribution with a notice is allowed, a NOTICE is added;
-if not, the options (an own tokenizer and retraining) are written down with an estimate and
-not done.
+**Findings (read 2026-12-14 from the primary sources).**
+
+- `tokenizer.model` of karpathy/llama2.c (the file stage 18 used) has SHA-256 `9e556afd…d347`.
+  That is the hash of `tokenizer.model` of the Llama 2 7B weights (the Meta repository on
+  Hugging Face hides it from readers without access; the public copy NousResearch/Llama-2-7b-hf
+  shows the same hash). The llama2.c README calls it "the default Llama 2 tokenizer". The MIT
+  licence of llama2.c covers Karpathy's code, not Meta's file.
+- So the vocabulary is **Llama Materials** under the LLAMA 2 Community License (meta-llama/llama,
+  `LICENSE`). Section 1.a grants use, reproduction, distribution and derivative works;
+  1.b.i asks for a copy of the agreement with any distribution; 1.b.iii asks for a "Notice"
+  text file with a fixed attribution line; 1.b.iv binds the use to Meta's Acceptable Use
+  Policy; 1.b.v forbids using the materials or their output to improve another large
+  language model; section 2 needs a separate licence above 700 million monthly users.
+- What this repository distributes: the 32,000 pieces as `vocab` in
+  `benchmarks/results/llm_f2_bundle/stories15M/bundle.json` (for turning ids into text). Not
+  the `.model` file itself. The stories15M weights are MIT (karpathy/tinyllamas); TinyStories
+  is CDLA-Sharing-1.0.
+
+**Decision.** Redistribution with a notice is allowed: `NOTICE` in the root (with the
+required attribution line) and `third_party/llama2/LICENSE` (a verbatim copy of the
+agreement). Nothing is retrained.
+
+**Kept as options, not done** (only if the Llama terms ever become a problem — for example a
+customer who cannot accept 1.b.v or the Acceptable Use Policy):
+
+| Option | Work (estimate) | Cost (estimate) | Effect |
+|---|---|---|---|
+| A. Own sentencepiece tokenizer (e.g. 4096 pieces, as llama2.c `train_vocab`) on TinyStories + retrain a 15M model with llama2.c `train.py` | 2–3 days of work; training a 15M model is hours on one GPU | a few tens of $ of a g6.xlarge (estimate, not priced) | no Meta material at all; a smaller vocabulary also shrinks the embedding table (32000 × 288 → 4096 × 288) and the arg-max |
+| B. Keep the model, drop the text: ship token ids only, the vocabulary downloaded by the user from llama2.c | 0.5 day | 0 | the repository holds no Llama Materials, but the Lab can no longer show text without a download |
+| C. Llama 3 or another tokenizer | — | — | not better: same kind of licence |
 
 ## Consequences
 
@@ -121,4 +151,5 @@ not done.
 прогоном батча 1. У PULSAR карта отдаёт только токен; логиты — из золотой машины (симуляция).
 Время токена: GPU — CUDA events, p50/p99/p99.9/max; PULSAR — такты s4. Чек к ответу
 доказывает, что ответ и такты — это то, что считает данный образ; что его выдала конкретная
-карта, чек не доказывает (на карте нет подписи).
+карта, чек не доказывает (на карте нет подписи). Словарь токенизатора — материал Llama 2: распространять
+можно с копией соглашения и NOTICE (добавлены); варианты без Llama описаны, не сделаны.

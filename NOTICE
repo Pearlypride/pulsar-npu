@@ -1,0 +1,28 @@
+PULSAR
+Copyright 2026 The PULSAR Authors
+Licensed under the Apache License, Version 2.0 (LICENSE).
+
+This repository also contains material that is not under the Apache License:
+
+1. Llama 2 tokenizer vocabulary
+
+   Llama 2 is licensed under the LLAMA 2 Community License, Copyright (c) Meta Platforms, Inc. All Rights Reserved.
+
+   The 32,000 sentencepiece pieces of the Llama 2 tokenizer (tokenizer.model of
+   karpathy/llama2.c, SHA-256 9e556afd44213b6bd1be2b850ebbbd98f5481437a8021afaf58ee7fb1818d347)
+   are stored as the "vocab" list of benchmarks/results/llm_f2_bundle/stories15M/bundle.json
+   and are used to turn token ids into text. They are Llama Materials under that license; a
+   copy of the license is in third_party/llama2/LICENSE. Use of the Llama Materials must
+   follow Meta's Acceptable Use Policy (https://ai.meta.com/llama/use-policy).
+   Token ids alone (prompts, outputs, receipts) are numbers, not vocabulary.
+
+2. stories15M weights (karpathy/tinyllamas, MIT License, Copyright (c) 2023 Andrej Karpathy)
+
+   The compiled image benchmarks/results/llm_f2_bundle/stories15M/image.bin is a quantized
+   form of stories15M.bin. The weights are not stored in their original form; they are
+   downloaded from https://huggingface.co/karpathy/tinyllamas when needed.
+
+3. TinyStories (roneneldan/TinyStories, CDLA-Sharing-1.0)
+
+   Opening words of stories, as token ids, in benchmarks/results/gpu_inputs.json (the pool of
+   neighbour prompts of the stage-19 GPU test).
