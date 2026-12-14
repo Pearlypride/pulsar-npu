@@ -22,6 +22,9 @@ const height = +arg("--height", "2000");
 const SHOTS = [
   {name: "lab_f2hw", sel: "#f2det-b0 .card", table: true},
   {name: "lab_f2det_mnist", sel: "#f2det-b1 .card", table: true},
+  // stage 20 (docs/img/llm): the language model on the F2 and PULSAR against the GPU
+  {name: "lab_f2llm", sel: "#f2llm"},
+  {name: "lab_gpuvs", sel: "#gpuvs .card"},
   // the stream is the cycle model (no RTL, no card): MNIST on N = 16 for a few seconds
   {name: "lab_chip3d", sel: "#c-stage", hash: "#chip", ready: "!!window.__chip && !!document.getElementById('c-3d')",
    start: "window.__chip.setMode('stream'); window.__chip.stream('kv260', 'mnist', 4000); true", settle: 7000},
