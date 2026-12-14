@@ -219,6 +219,20 @@ class QModel:
         """Real logits = accumulator x the scale of its table row (float, for measuring)."""
         return self.logits_acc(tokens, rows) * self.lin["head"].scale[None, :]
 
+    def next_token(self, tokens: np.ndarray) -> int:
+        """Greedy decoding as the hardware does it: the accumulators of the output table for
+        the last position, each times the aligned multiplier of its table row (the same
+        integers the embedding uses), first largest wins."""
+        acc = self.logits_acc(tokens, rows=[len(tokens) - 1])[0]
+        return int(np.argmax(acc * self.emb[0]))
+
+    def generate(self, prompt, count: int) -> list:
+        """prompt tokens + ``count`` greedy tokens."""
+        out = [int(t) for t in prompt]
+        for _ in range(count):
+            out.append(self.next_token(np.array(out, np.int64)))
+        return out
+
     def warm(self, on: bool = True) -> None:
         """Create (or drop) the float copies of the weights BLAS multiplies with, so that
         forked worker processes share them."""

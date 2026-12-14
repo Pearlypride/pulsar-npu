@@ -64,7 +64,7 @@ the same cycle count, equal to the model; the same network through the DDR4 next
 ## Alternatives
 
 - **Block RAM instead of UltraRAM**: 1 MiB is 228 RAMB36 against 32 URAM288; the device
-  has 1,280 URAM blocks that the design does not use otherwise.
+  has 960 URAM blocks (not 1,280 as first written; corrected in ADR-0030) that the design does not use otherwise.
 - **A second AFI without the DDR4 path**: simpler RTL, but the comparison would be between
   two placements, and the host would need another way to load the memory.
 - **Making the DDR4 deterministic** (tie the refresh to START, remove the clock crossing):

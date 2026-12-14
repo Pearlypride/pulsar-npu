@@ -157,3 +157,46 @@ def test_affine_formats_on_the_integer_reference(setup, group, zp):
     assert err(q) < err(r)
     q3 = B.quantize(m, cal, wins, "AF3", method="gptq", aff_group=group, zp=zp)
     assert err(q) < err(q3)
+
+
+def test_llama2c_checkpoint_loader(tmp_path):
+    """A llama2.c file read back: the float pass equals a direct pass with llama2.c's own
+    rotation of adjacent pairs (the loader permutes q / k rows to this module's layout)."""
+    from pulsar.llm import model as M
+    rng = np.random.default_rng(3)
+    d, f, layers, heads, vocab, seq = 16, 24, 2, 2, 40, 12
+    hd = d // heads
+    t = {k: rng.normal(0, 0.3, s).astype(np.float32) for k, s in (
+        ("emb", (vocab, d)), ("n1", (layers, d)), ("q", (layers, d, d)), ("k", (layers, d, d)),
+        ("v", (layers, d, d)), ("o", (layers, d, d)), ("n2", (layers, d)), ("w1", (layers, f, d)),
+        ("w2", (layers, d, f)), ("w3", (layers, f, d)), ("nf", (d,)))}
+    path = tmp_path / "m.bin"
+    path.write_bytes(np.array([d, f, layers, heads, heads, vocab, seq], "<i4").tobytes()
+                     + b"".join(t[k].tobytes() for k in t) + bytes(seq * hd * 4))
+    m = M.load_llama2c(path)
+    assert m.cfg.max_seq == seq and m.n_weights() == sum(v.size for v in t.values())
+    toks = rng.integers(0, vocab, 9)
+    n = len(toks)
+    w = {k: v.astype(np.float64) for k, v in t.items()}
+    rms = lambda x, g: x / np.sqrt((x * x).mean(-1, keepdims=True) + 1e-5) * g   # noqa: E731
+    ang = np.arange(n)[:, None] / 10000.0 ** (np.arange(0, hd, 2) / hd)
+    rot = np.exp(1j * ang)[:, None, :]
+
+    def rope(x):                                     # adjacent pairs as complex numbers
+        z = (x.reshape(n, heads, hd // 2, 2) @ np.array([1, 1j])) * rot
+        return np.stack([z.real, z.imag], -1).reshape(n, heads, hd)
+
+    x = w["emb"][toks]
+    for i in range(layers):
+        h = rms(x, w["n1"][i])
+        q, k = rope(h @ w["q"][i].T), rope(h @ w["k"][i].T)
+        v = (h @ w["v"][i].T).reshape(n, heads, hd)
+        s = np.einsum("thd,uhd->htu", q, k) / np.sqrt(hd) + np.triu(np.full((n, n), -np.inf), 1)
+        p = np.exp(s - s.max(-1, keepdims=True))
+        p /= p.sum(-1, keepdims=True)
+        x = x + np.einsum("htu,uhd->thd", p, v).reshape(n, d) @ w["o"][i].T
+        h = rms(x, w["n2"][i])
+        g = h @ w["w1"][i].T
+        x = x + (g / (1 + np.exp(-g)) * (h @ w["w3"][i].T)) @ w["w2"][i].T
+    want = rms(x, w["nf"]) @ w["emb"].T
+    np.testing.assert_allclose(M.forward(m, toks), want, rtol=1e-9, atol=1e-9)

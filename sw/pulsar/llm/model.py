@@ -33,6 +33,7 @@ class Config:
     vocab: int
     rope_theta: float = 10000.0
     eps: float = 1e-5
+    max_seq: int = 0       # context length the model was trained with (0: not recorded)
 
     @property
     def head_dim(self) -> int:
@@ -69,6 +70,54 @@ def load_hf(folder: str | Path) -> Model:
         for k, name in _HF.items():
             w[f"{i}.{k}"] = g(p + name + ".weight")
     return Model(cfg, w)
+
+
+def load_llama2c(path: str | Path) -> Model:
+    """A llama2.c checkpoint (``stories15M.bin`` ...): 7 int32 (dim, hidden_dim, n_layers,
+    n_heads, n_kv_heads, vocab_size, max_seq_len), then float32 tensors in a fixed order.
+    A negative vocab_size would mean an output table of its own (not supported here).
+
+    llama2.c rotates adjacent pairs (2i, 2i + 1) of a head; this module rotates element i
+    with element i + head_dim / 2. The rows of q and k are permuted inside every head (even
+    elements first), which changes no score: q . k is a sum over the same pairs."""
+    raw = np.memmap(Path(path), np.uint8, "r")
+    d, f, layers, heads, kv, vocab, seq = (int(v) for v in raw[:28].view("<i4"))
+    assert vocab > 0 and kv == heads, "tied table, as many key / value heads as heads"
+    cfg = Config(d=d, layers=layers, heads=heads, kv_heads=kv, ffn=f, vocab=vocab, max_seq=seq)
+    pos = [28]
+
+    def take(*shape):
+        n = int(np.prod(shape)) * 4
+        a = raw[pos[0]:pos[0] + n].view("<f4").astype(np.float64).reshape(shape)
+        pos[0] += n
+        return a
+
+    w = {"emb": take(vocab, d)}
+    n1 = take(layers, d)
+    lin = {k: take(layers, *s) for k, s in (("q", (d, d)), ("k", (d, d)), ("v", (d, d)), ("o", (d, d)))}
+    n2 = take(layers, d)
+    lin["gate"], lin["down"], lin["up"] = take(layers, f, d), take(layers, d, f), take(layers, f, d)
+    w["norm"] = take(d)
+    hd = d // heads
+    perm = np.concatenate([h * hd + np.r_[np.arange(0, hd, 2), np.arange(1, hd, 2)] for h in range(heads)])
+    for i in range(layers):
+        w[f"{i}.norm1"], w[f"{i}.norm2"] = n1[i], n2[i]
+        for k in LINEARS:
+            w[f"{i}.{k}"] = lin[k][i][perm] if k in ("q", "k") else lin[k][i]
+    assert len(raw) - pos[0] in (0, seq * hd * 4), "tail: nothing or the legacy rotation tables"
+    return Model(cfg, w)
+
+
+def load_llama2c_vocab(path: str | Path, vocab: int) -> list:
+    """llama2.c ``tokenizer.bin``: int32 longest token, then per token float32 score,
+    int32 length, bytes. Returns the token byte strings."""
+    raw = Path(path).read_bytes()
+    pos, out = 4, []
+    for _ in range(vocab):
+        n = int.from_bytes(raw[pos + 4:pos + 8], "little")
+        out.append(raw[pos + 8:pos + 8 + n])
+        pos += 8 + n
+    return out
 
 
 def _safetensors(path: Path):

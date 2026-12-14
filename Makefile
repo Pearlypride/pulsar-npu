@@ -81,7 +81,7 @@ SV_SRCS := $(sort $(shell find $(ROOT)/rtl $(ROOT)/fpga -type f \( -name '*.sv' 
 BOARD_DIR := $(ROOT)/fpga/qmtech_xc7a100t
 
 
-.PHONY: f2-hw f2-hw-local f2-bus f2-bus-local f2-det f2-det-local f2-det16 f2-det16-local evidence-check evidence-recompute evidence-recompute-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
+.PHONY: f2-hw f2-hw-local f2-bus f2-bus-local f2-det f2-det-local f2-det16 f2-det16-local evidence-check evidence-recompute evidence-recompute-local bench-llm-f2 bench-llm-f2-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
 .PHONY: lab lab-vendor lab-pdf lab-pdf-investor lab-shot help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
         test test-sw test-rtl test-rtl-local test-random-init test-random-init-local test-random-init-ci \
         reset-audit synth synth-wfmt synth-wfmt-local ci ci-local clean distclean
@@ -271,6 +271,12 @@ bench-llm-v2-local:
 	$(PYTHON) -m pip install -q tokenizers huggingface_hub pyarrow
 	$(PYTHON) $(ROOT)/benchmarks/llm_v2.py $(LLM_ARGS)
 	$(PYTHON) $(ROOT)/benchmarks/llm_v2.py --model SmolLM2-360M --subset $(LLM_ARGS)
+
+bench-llm-f2: ## Stage 18: the language model for the chip of F2 (stories15M), integer reference in software (cloud worker)
+	$(call cloud_heavy,bench-llm-f2-local)
+bench-llm-f2-local:
+	$(PYTHON) -m pip install -q huggingface_hub sentencepiece
+	$(PYTHON) $(ROOT)/benchmarks/llm_f2.py $(LLM_ARGS)
 
 bench-llm-grid: ## Language model, weights only with float activations: weight grids compared (cloud worker)
 	$(call cloud_heavy,bench-llm-grid-local)

@@ -61,7 +61,7 @@ do not cut the mode.
   one.
 - **Floorplan the banks by hand**: no data on where they should go before a first build;
   the placer's result met timing.
-- **32 or 40 MiB**: the device has the blocks (1,280), nothing needs them yet.
+- **More than 16 MiB**: the device has 960 blocks (30 banks; the 1,280 first written here was wrong, see ADR-0030), nothing needs them yet.
 
 ## Consequences
 
