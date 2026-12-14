@@ -11,7 +11,7 @@ pulsar_axi_bram.cur_id_q  copied to rid_q only on cont (needs reset cur_q); load
 pulsar_axi_bram.cur_left_q  cont=cur_q&&cur_left_q!=0; cur_q reset, cur_left_q loaded on start
 pulsar_axi_bram.rid_o  rid_q written on every issue, the same edge rvalid_q(reset)<=issue; only seen with RVALID
 pulsar_axi_bram.rlast_o  rlast_q written on every issue, the same edge rvalid_q(reset)<=issue; only seen with RVALID
-pulsar_clkgen.locked_o  reset generator, not a reset target: sim model has initializer 0, Xilinx = PLLE2 LOCKED
+pulsar_clkgen.lock_cnt_q  reset generator, not a reset target: sim model counts 4 input edges from initial 0 (LOCKED low meanwhile), Xilinx = PLLE2 LOCKED [stage 17]
 pulsar_compute.act_i_q  set to 0 in F_DRAIN before F_PRM->F_ACT_RUN; used only via act_inj (front_q reset)
 pulsar_compute.act_m_q  loaded in F_DRAIN before F_ACT_RUN; compared only when act_inj (front_q==F_ACT_RUN, reset)
 pulsar_compute.as_acc_q  loaded on take; used in tag_in pushed only on as_iss=as_busy_q (reset), set at same take

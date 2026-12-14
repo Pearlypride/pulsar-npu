@@ -84,7 +84,8 @@ async def start(dut) -> Uart:
     dut.key_n_i.value = 1
     dut.uart_rx_i.value = 1
     # Listen only after reset: the TX line is undefined before it (randomized state).
-    await ClockCycles(dut.sys_clk_i, 2 ** SIM_PARAMS["POR_BITS"] + 8)
+    # 4 edges of PLL lock (fpga/sim/pulsar_clkgen.sv), 3 of key sync, 2^POR_BITS + 1 of POR
+    await ClockCycles(dut.sys_clk_i, 2 ** SIM_PARAMS["POR_BITS"] + 16)
     return Uart(dut, SIM_UART_DIV)
 
 
