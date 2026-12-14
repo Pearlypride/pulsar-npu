@@ -101,7 +101,7 @@ def test_limit_is_checked_before_a_launch(tmp_path):
 
 def test_policy_without_f2_says_so(tmp_path):
     r, log = _f2(tmp_path, "up", FAKE_DENY="1")
-    assert r.returncode != 0 and "v5" in r.stderr
+    assert r.returncode != 0 and "v6" in r.stderr
     assert len([line for line in log if line.startswith("RUN")]) == 1
 
 
