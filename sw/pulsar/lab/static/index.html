@@ -350,6 +350,7 @@ body.present.pm-bench #b-scope { height: calc(100% - 30px) !important; }
   <section>
     <h2><span data-i18n="lab.f2hw.title">Железо: AWS F2</span> <span class="ii" tabindex="0" data-i18n-tip="lab.f2hw.tip" data-tip="Первые замеры на настоящей плате: счётчики тактов самой карты. Рядом — модель и симуляция, каждая со своей подписью.">i</span></h2>
     <div id="f2hw"></div>
+    <div id="f2llm" style="margin-top:14px"></div>
     <div id="f2det" style="margin-top:14px"></div>
   </section>
 
@@ -857,6 +858,40 @@ function renderF2hw() {
   el.innerHTML = h + "</div></div>";
 }
 
+function renderF2llm() {
+  const D = S.f2llm || {}, el = $("f2llm");
+  if (!el) return;
+  if (!(D.rows || []).length) { el.innerHTML = ""; return; }
+  const s = D.session || {}, v = D.verdict || {}, H = D.hist, sh = D.shape || {};
+  const meas = chip("ok", "●", t("lab.f2hw.measured"));
+  const ms = (c) => fmt(c / ((H ? H.clock_mhz : 250) * 1e3), 3);
+  const ok = v.equals_model && v.sram_wrong === 0 && v.sram_distinct_cycles === 1;
+  let h = `<div class="grid"><div class="card" style="grid-column:1/-1"><h3>${t("lab.f2llm.title")} ${meas}</h3>
+    <div class="sub" style="margin-bottom:10px">${t("lab.f2llm.session", {i: esc(s.instance), z: esc(s.zone), a: esc(s.afi), d: esc(s.date), m: esc(D.model), dd: sh.d, l: sh.layers, hh: sh.heads, c: sh.ctx, mb: fmt((D.image_bytes || 0) / 1048576, 2)})}</div>
+    <div class="big" style="font-size:20px">${ok ? t("lab.f2llm.yes", {r: fmt(v.sram_token_runs), c: fmt(v.sram_cycles), tc: ms(v.sram_cycles), s: fmt(v.tokens_per_s, 1)}) : t("lab.f2llm.no")}</div>`;
+  if (H) h += `<div class="grid" style="margin-top:12px;grid-template-columns:1fr">
+      <div><div class="legend"><span><i style="background:var(--s2)"></i>${t("lab.f2llm.ddr", {r: fmt(H.ddr_runs), d: fmt(H.ddr_distinct), a: fmt(H.ddr_min), b: fmt(H.ddr_max), ta: ms(H.ddr_min), tb: ms(H.ddr_max)})}</span></div><div id="f2llm-ddr"></div></div>
+      <div><div class="legend"><span><i style="background:var(--s1)"></i>${t("lab.f2llm.sram", {r: fmt(H.sram_runs), c: fmt(H.sram_cycles), tc: ms(H.sram_cycles)})}</span></div><div id="f2llm-sram"></div></div></div>`;
+  h += `<div style="margin-top:12px">${(D.texts || []).map((x) => `<div style="margin:0 0 10px"><div class="sub">${t("lab.f2llm.text", {n: x.tokens, w: x.tokens_wrong})}</div>
+      <div style="font-family:var(--serif, serif);line-height:1.45"><b>${esc(x.prompt)}</b>${esc(x.text.startsWith(x.prompt) ? x.text.slice(x.prompt.length) : " … " + x.text)}</div></div>`).join("")}</div>`;
+  h += `<div style="overflow-x:auto;margin-top:10px"><table><tr><th>${t("lab.f2det.col_series")}</th><th>${t("lab.f2det.col_mem")}</th>
+      <th class="num">${t("lab.f2llm.col_runs")}</th><th class="num">${t("lab.f2hw.col_wrong")}</th><th class="num">${t("lab.f2det.col_distinct")}</th>
+      <th class="num">${t("lab.f2llm.col_cycles")}</th><th class="num">${t("lab.f2det.col_model")}</th><th class="num">${t("lab.f2llm.col_tps")}</th></tr>${
+      D.rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${t("lab.f2det.mem_" + r.memory)}</td>
+        <td class="num">${fmt(r.runs)}</td><td class="num">${r.wrong}</td><td class="num"><b>${fmt(r.distinct)}</b></td>
+        <td class="num">${r.min === r.max ? `<b>${fmt(r.min)}</b>` : `${fmt(r.min)} / <b>${fmt(r.median)}</b> / ${fmt(r.max)}`}</td>
+        <td class="num">${r.memory === "sram" ? `${fmt(r.model)} ${r.exact ? chip("ok", "=", t("lab.f2det.equal")) : chip("serious", "≠", t("lab.f2det.differs"))}` : "–"}</td>
+        <td class="num">${fmt(r.tokens_per_s, 1)}</td></tr>`).join("")}</table></div>
+    <div class="sub" style="margin-top:8px">${t("lab.f2llm.legend")}</div></div></div>`;
+  el.innerHTML = h;
+  if (H) {
+    const bars = (a, color, runs) => a.map((n, i) => ({label: "+" + fmt(i * H.step), value: n, color,
+      tip: `+${fmt(i * H.step)} – +${fmt((i + 1) * H.step - 1)}: <b>${fmt(n)}</b> (${fmt(100 * n / runs, 1)} %)`}));
+    barChart($("f2llm-ddr"), bars(H.ddr, "var(--s2)", H.ddr_runs), {h: 150});
+    barChart($("f2llm-sram"), bars(H.sram, "var(--s1)", H.sram_runs), {h: 150, xLabel: t("lab.f2llm.x", {s: H.step})});
+  }
+}
+
 function renderF2det() {
   const A = S.f2det || {}, box = $("f2det");
   if (!box) return;
@@ -990,7 +1025,7 @@ function renderOpenlane() {
 const dur_ = (s) => dur(s);
 const R = {machine: renderTiles, jobs: () => { renderTiles(); renderJobs(); }, pipelines: renderJobs, logs: renderLogs,
   builds: renderBuilds, tests: () => { renderTests(); renderTiles(); }, model_vs_rtl: () => { renderTests(); renderTiles(); },
-  ci: () => { renderTests(); renderTiles(); }, metrics: renderMetrics, wfmt: renderWfmt, llm: renderLlm, f2hw: () => { renderF2hw(); renderF2det(); }, f2det: renderF2det, actions: renderFeed, timeline: renderTimeline, showcase: () => {},
+  ci: () => { renderTests(); renderTiles(); }, metrics: renderMetrics, wfmt: renderWfmt, llm: renderLlm, f2hw: () => { renderF2hw(); renderF2llm(); renderF2det(); }, f2det: renderF2det, f2llm: renderF2llm, actions: renderFeed, timeline: renderTimeline, showcase: () => {},
   evolution: () => window.__chipEvolution && window.__chipEvolution(S.evolution),
   openlane: renderOpenlane, cloud: () => { renderTiles(); renderJobs(); },
   live: () => window.__chipLive && window.__chipLive(S.live),

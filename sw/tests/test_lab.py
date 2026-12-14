@@ -309,3 +309,38 @@ def test_collector_f2det(tmp_path):
     (res / "f2_det.json").write_text("{broken")
     os.utime(res / "f2_det.json", (2e9, 2e9))
     assert Collector(tmp_path).f2det() == {}
+
+
+def test_collector_f2llm(tmp_path):
+    """benchmarks/results/f2_llm.json -> the Lab's "LLM on F2" block: a row per series, the
+    text from the card, and the two histograms of cycles per token, each from its own
+    fastest token."""
+    res = tmp_path / "benchmarks" / "results"
+    res.mkdir(parents=True)
+    assert Collector(tmp_path).f2llm() == {}
+
+    def ser(mem, hist, model, exact):
+        c = [v for v, n in hist for _ in range(n)]
+        return {"memory": mem, "prompts": 2, "repeats": 1, "token_runs": len(c), "wrong": 0,
+                "cycles": {"distinct": len(hist), "min": min(c), "median": sorted(c)[len(c) // 2], "max": max(c)},
+                "hist": hist, "model_cycles": model, "equals_model": exact, "clock_mhz": 250.0,
+                "tokens_per_s": 250e6 * len(c) / sum(c)}
+    d = {"source": "measured on AWS F2 (VU47P)", "session": {"afi": "agfi-x", "instance": "f2.6xlarge"},
+         "model": "stories15M", "shape": {"d": 288, "layers": 6, "heads": 6, "ctx": 256}, "info": {"bytes": 11 << 20},
+         "verdict": {"equals_model": True, "sram_wrong": 0, "sram_distinct_cycles": 1, "sram_cycles": 1000000},
+         "series": {"sram_llm": ser("sram", [[1000000, 6]], 1000000, True),
+                    "ddr_llm": ser("ddr4", [[1200000, 1], [1200450, 2], [1203999, 3]], 1190000, False)},
+         "texts": [{"prompt": "Once", "text": "Once upon", "tokens": 3, "tokens_wrong": 0, "sram_cycles": [1000000]}]}
+    (res / "f2_llm.json").write_text(json.dumps(d))
+    h = Collector(tmp_path).f2llm()
+    a, b = h["rows"]
+    assert (a["memory"], a["model"], a["exact"], a["distinct"]) == ("sram", 1000000, True, 1)
+    assert (b["memory"], b["model"], b["exact"], b["distinct"]) == ("ddr4", None, None, 3)
+    g = h["hist"]
+    assert g["step"] == 100 and len(g["sram"]) == len(g["ddr"]) == 40
+    assert g["sram"][0] == 6 and sum(g["sram"]) == 6 and (g["ddr"][0], g["ddr"][4], g["ddr"][39]) == (1, 2, 3)
+    assert h["texts"] == [{"prompt": "Once", "text": "Once upon", "tokens": 3, "tokens_wrong": 0}]
+    assert "f2llm" in Collector(tmp_path).snapshot()
+    (res / "f2_llm.json").write_text("{broken")
+    os.utime(res / "f2_llm.json", (2e9, 2e9))
+    assert Collector(tmp_path).f2llm() == {}

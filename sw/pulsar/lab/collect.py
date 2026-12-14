@@ -745,6 +745,51 @@ class Collector:
                 out["others"] = [d]
         return out
 
+    # -------------------------------------------------------------- a language model on F2 (stage 18)
+    def f2llm(self) -> dict:
+        """benchmarks/results/f2_llm.json (benchmarks/f2_llm.py): text generated on the card,
+        cycles per token from the on-chip memory and through the DDR4. Measured on AWS F2
+        (VU47P). The two histograms are binned here, each series from its own fastest
+        token, about 40 bars over the DDR4 spread."""
+        p = self.root / "benchmarks" / "results" / "f2_llm.json"
+        if not p.exists():
+            return {}
+        return self._cached("f2llm", p.stat().st_mtime, lambda: self._f2llm(p))
+
+    def _f2llm(self, p: Path) -> dict:
+        try:
+            d = json.loads(_read(p))
+            se = d["series"]
+            rows = [{"name": n, "memory": x["memory"], "prompts": x["prompts"], "repeats": x["repeats"],
+                     "runs": x["token_runs"], "wrong": x["wrong"], "distinct": x["cycles"]["distinct"],
+                     "min": x["cycles"]["min"], "median": x["cycles"]["median"], "max": x["cycles"]["max"],
+                     "model": x["model_cycles"] if x["memory"] == "sram" else None,
+                     "exact": x["equals_model"] if x["memory"] == "sram" else None,
+                     "tokens_per_s": x["tokens_per_s"]} for n, x in se.items()]
+            out = {"source": d["source"], "session": d["session"], "verdict": d["verdict"], "rows": rows,
+                   "model": d["model"], "shape": d["shape"], "image_bytes": (d.get("info") or {}).get("bytes"),
+                   "texts": [{k: t[k] for k in ("prompt", "text", "tokens", "tokens_wrong")} for t in d["texts"]]}
+            a = se.get("sram_llm_repeat") or se.get("sram_llm")
+            b = se.get("ddr_llm_repeat") or se.get("ddr_llm")
+            if a and b:
+                spread = max(b["cycles"]["max"] - b["cycles"]["min"], a["cycles"]["max"] - a["cycles"]["min"]) + 1
+                step = next(m * 10 ** e for e in range(12) for m in (1, 2, 5) if spread <= 40 * m * 10 ** e)
+                n = -(-spread // step)
+
+                def bins(x):
+                    v = [0] * n
+                    for c, k in x["hist"]:
+                        v[(c - x["cycles"]["min"]) // step] += k
+                    return v
+                out["hist"] = {"step": step, "sram": bins(a), "ddr": bins(b), "sram_runs": a["token_runs"],
+                               "ddr_runs": b["token_runs"], "sram_cycles": a["cycles"]["min"],
+                               "sram_distinct": a["cycles"]["distinct"], "ddr_distinct": b["cycles"]["distinct"],
+                               "ddr_min": b["cycles"]["min"], "ddr_max": b["cycles"]["max"],
+                               "clock_mhz": a["clock_mhz"]}
+            return out
+        except (ValueError, KeyError, TypeError):
+            return {}
+
     def _f2det(self, p: Path) -> dict:
         try:
             d = json.loads(_read(p))
@@ -798,4 +843,5 @@ class Collector:
                 "ci": self.ci(), "metrics": self.metrics(), "actions": self.actions(),
                 "timeline": self.timeline(), "evolution": self.evolution(), "openlane": self.openlane(),
                 "cloud": self.cloud(), "live": self.live(), "showcase": self.showcase(),
-                "wfmt": self.wfmt(), "llm": self.llm(), "f2hw": self.f2hw(), "f2det": self.f2det()}
+                "wfmt": self.wfmt(), "llm": self.llm(), "f2hw": self.f2hw(), "f2det": self.f2det(),
+                "f2llm": self.f2llm()}
