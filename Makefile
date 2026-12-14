@@ -211,8 +211,8 @@ lab-pdf: ## The PULSAR presentation as PDF, RU and EN (needs a running `make lab
 	node $(ROOT)/scripts/lab_pdf.mjs --out $(ROOT)/build
 lab-pdf-investor: ## Stage 17: the investor deck as PDF, RU and EN (needs a running `make lab`; build/pulsar_investor_*.pdf)
 	node $(ROOT)/scripts/lab_pdf.mjs --deck investor --out $(ROOT)/build
-lab-shot: ## Stage 17: picture of the Lab's ResNet-18 determinism block for the investor deck (needs `make lab`)
-	node $(ROOT)/scripts/lab_shot.mjs --out $(ROOT)/docs/img/lab_f2hw
+lab-shot: ## Stage 17: pictures of the Lab for the investor deck - F2 histograms, MNIST determinism, 3D chip (needs `make lab`)
+	node $(ROOT)/scripts/lab_shot.mjs --dir $(ROOT)/docs/img
 
 lab: ## Lab tab: live view of builds, tests, CI, metrics, Claude Code actions (http://127.0.0.1:8770)
 	$(PYTHON) -m pulsar.lab.server --root $(ROOT)
