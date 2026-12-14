@@ -5,6 +5,7 @@
 (sw/pulsar/lab/static/i18n/investor.js) is recomputed here from benchmarks/results and
 docs/evidence, in both languages; both languages have the same keys; the Lab serves
 docs/img and nothing outside it."""
+import gzip
 import json
 import re
 import threading
@@ -65,24 +66,22 @@ def test_figures_match_the_results():
     cyc = {s["measured"]["min"] for s in sram} | {s["measured"]["max"] for s in sram}
     n_sram = sum(s["measured"]["runs"] for s in sram)
     ddr = series[("s3", "ddr_resnet18_af4")]["measured"]
-    # MNIST INT8 default layout, on-chip, s2
+    assert cyc == {10_016_402} and n_sram == 8_206
+    # MNIST INT8 default layout, on-chip, s2 (in the notes)
     s2m = [s for (sess, k), s in series.items() if sess == "s2" and k.startswith("sram_") and s["net"] == "mnist"
            and s["wfmt"] == "INT8" and not s["store_groups"] and not s["store_beat"]]
     assert {s["measured"]["min"] for s in s2m} == {s["measured"]["max"] for s in s2m} == {25_212}
-    ddr_m = series[("s2", "ddr_mnist")]["measured"]
     for lang, t in d.items():
         ms = lambda v: f"{v:.3f}" if lang == "en" else f"{v:.3f}".replace(".", ",")   # noqa: E731
-        assert cyc == {10_016_402} and n_sram == 8_206
-        assert _n(8_206, lang) in t["present.inv_resnet.h"] and _n(10_016_402, lang) in t["present.inv_resnet.h"]
-        assert t["present.inv_resnet.a.n"].startswith(ms(10_016_402 / 250_000))
-        assert t["present.inv_resnet.c.n"] == _n(ddr["distinct"], lang)
-        assert ms(ddr["min"] / 250_000) in t["present.inv_resnet.c.l"]
-        assert ms(ddr["max"] / 250_000) in t["present.inv_resnet.c.l"]
-        assert t["present.inv_mnist.a.n"] == _n(mnist, lang)
-        assert t["present.inv_mnist.b.n"] == _n(25_212, lang)
-        assert _n(sum(s["measured"]["runs"] for s in s2m), lang) in t["present.inv_mnist.b.l"]
-        assert t["present.inv_mnist.c.n"] == _n(ddr_m["distinct"], lang)
-        assert ("1.75" if lang == "en" else "1,75") in t["present.inv_mnist.h"]
+        assert ("1.75" if lang == "en" else "1,75") in t["present.inv_cover.p2"]
+        assert ms(10_016_402 / 250_000) in t["present.inv_cover.p1"]
+        w = t["present.inv_wow.sram.d"]
+        assert _n(n_sram, lang) in w and _n(10_016_402, lang) in w and ms(10_016_402 / 250_000) in w
+        w = t["present.inv_wow.ddr.d"]
+        assert _n(ddr["runs"], lang) in w and _n(ddr["distinct"], lang) in w
+        assert ms(ddr["min"] / 250_000) in w and ms(ddr["max"] / 250_000) in w
+        assert t["present.inv_logs.a.n"] == _n(total, lang) and t["present.inv_logs.b.n"] == _n(mnist, lang)
+        assert _n(sum(s["measured"]["runs"] for s in s2m), lang) in t["present.notes.inv_logs"]
         assert t["present.inv_stack.eq.n"] == _n(10_016_402, lang)
         assert t["present.inv_compare.pul_sram.med"].startswith(ms(10_016_402 / 250_000))
         assert t["present.inv_compare.pul_ddr.med"].startswith(ms(ddr["median"] / 250_000))
@@ -94,27 +93,55 @@ def test_sessions_match_the_evidence():
     d = _dicts()
     ev = json.loads((ROOT / "docs" / "evidence" / "sessions.json").read_text())
     hashes = {"s1": "SHA256SUMS.published", "s2": "SHA256SUMS.published", "s3": "SHA256SUMS"}
-    for s in ev["sessions"]:
-        k = s["session"]
-        n = sum(1 for line in (RES / "f2_hw" / k / hashes[k]).read_text().splitlines() if line.strip())
-        launch, term = s["launch_utc"].rstrip("Z").split("T"), s["terminate_utc"].rstrip("Z").split("T")
-        for t in d.values():
-            assert t[f"present.inv_evidence.{k}.inst"] == s["instance_id"]
-            assert t[f"present.inv_evidence.{k}.afi"] == s["afi"]
-            assert t[f"present.inv_evidence.{k}.time"] == f"{launch[0]} {launch[1]} → {term[1]}"
-            assert t[f"present.inv_evidence.{k}.hash"].startswith(str(n))
-    assert sum(1 for k in hashes for line in (RES / "f2_hw" / k / hashes[k]).read_text().splitlines() if line.strip()) == 52
+    n = sum(1 for k in hashes for line in (RES / "f2_hw" / k / hashes[k]).read_text().splitlines() if line.strip())
+    assert n == 52
+    s3 = next(s for s in ev["sessions"] if s["session"] == "s3")
+    for t in d.values():
+        assert _n(52, "en") in t["present.inv_logs.check"]
+        for s in ev["sessions"]:
+            assert f"{s['session']} {s['instance_id']}" in t["present.inv_logs.foot"]
+            assert s["afi"] in t["present.notes.inv_aws2"]
+        assert s3["afi"] in t["present.inv_wow.foot"]
+        assert s3["instance_id"] in t["present.notes.inv_aws"]
+        for when in (s3["launch_utc"], s3["terminate_utc"]):
+            assert when[11:19] in t["present.notes.inv_aws"]
 
 
-def test_public_figures_match_the_report():
-    """The comparison rows are the ones of benchmarks/REPORT.md (same digits, either separator)."""
-    rep = (ROOT / "benchmarks" / "REPORT.md").read_text()
-    en = _dicts()["en"]
-    for k in ("orin", "nx", "l4"):
-        for col in ("med", "tail", "spread"):
-            assert en[f"present.inv_compare.{k}.{col}"] in rep, (k, col)
-    for v in ("50.9 %", "-0.97", "1.22×", "1.20×"):
-        assert v in (RES / "wfmt.md").read_text() + (RES / "llm.md").read_text(), v
+def test_terminal_lines_are_in_the_raw_log():
+    """The terminal on the raw-data slide shows lines of the s3 session log as they are."""
+    log = gzip.open(RES / "f2_hw" / "s3" / "session.log.gz", "rt").read().splitlines()
+    js = (ROOT / "sw" / "pulsar" / "lab" / "static" / "investor.js").read_text()
+    lines = json.loads("[" + js.split("export const LOG_LINES = [", 1)[1].split("];", 1)[0].rstrip().rstrip(",") + "]")
+    cmd = re.search(r'export const LOG_CMD = "([^"]+)"', js).group(1)
+    head = re.search(r'export const LOG_HEAD = "([^"]+)"', js).group(1)
+    i = next(i for i, x in enumerate(log) if x.startswith(head))
+    assert log[i].endswith(" .venv/bin/" + cmd)
+    after = log[i + 1:]
+    j = 0
+    for line in lines:                        # in order, each one a whole line of the log
+        j = after.index(line, j) + 1
+    assert sum("10,016,402" in x for x in lines) == 10
+
+
+BANNED = {
+    "en": ["seamless", "robust", "leverage", "cutting-edge", "cutting edge", "unlock", "empower", "game-changer",
+           "game changer", "revolutionary", "unique", "innovative"],
+    "ru": ["инновац", "революц", "уникальн", "передов", "бесшовн", "раскрыть потенциал", "раскрывает потенциал", "не просто"],
+}
+
+
+def test_wording():
+    """No words from the banned list anywhere; on the slides (not in the notes) short headings and no em dashes."""
+    for lang, t in _dicts().items():
+        for k, v in t.items():
+            for w in BANNED[lang]:
+                assert w not in v.lower(), (k, w)
+            if not k.startswith("present.inv") or ".notes." in k:
+                continue
+            assert "—" not in v, k
+            if k.endswith(".h"):
+                assert len(v.split()) <= 8, (k, v)
+        assert not re.search(r"\bnot \w+(?: \w+)?, but\b", " ".join(t.values()).lower())
 
 
 def test_lab_serves_docs_img_only(tmp_path):

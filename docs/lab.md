@@ -175,16 +175,19 @@ The Lab is laid out to be shown and recorded, on the same data:
   Plans, market context and illustrations are labelled as such; the comparison slides carry
   their sources in the speaker notes.
 - **Investor deck** (stage 17, `static/investor.js`, menu item «Для инвесторов» / "Investor
-  deck", or `?present=manual&deck=investor`): 13 slides on the same runtime — the problem, the
-  ResNet-18 and MNIST results measured on AWS F2, the stack, compression, the evidence
-  (sessions, hashes, AWS console screenshots), the Lab, an honest comparison, limitations,
-  roadmap, team and ask. Unlike the pitch, its figures are written in
-  `static/i18n/investor.js`, each slide's notes name the source file, and
+  deck", or `?present=manual&deck=investor`): 13 slides on the same runtime, each built on a
+  picture with two or three lines of text; the rest is in the speaker notes. Cover with the 3D
+  chip, the two ResNet-18 histograms side by side (drawn from the Lab state: DDR4 against the
+  on-chip memory), the problem (a sketch of one late frame), the stack left to right with the
+  on-chip data path, compression, two slides of AWS console screenshots (`docs/img/aws/`,
+  prepared by `scripts/aws_shots.py`), a terminal with the raw lines of the s3 session log,
+  the Lab, an honest comparison, limitations, roadmap, team and ask. The figures are written
+  in `static/i18n/investor.js`, each slide's notes name the source file, and
   `sw/tests/test_lab_investor.py` recomputes them from `benchmarks/results` and
-  `docs/evidence`. Figures come from `docs/img/` (the Lab serves that folder read-only at
-  `/docs/img/`): the determinism histograms, the Lab picture `lab_f2hw.{ru,en}.png`
-  (`make lab-shot`) and the AWS console screenshots of `docs/img/aws/` (a captioned frame until
-  the file exists). PDF: `make lab-pdf-investor` → `build/pulsar_investor_{ru,en}.pdf`.
+  `docs/evidence`, checks the terminal lines against `session.log.gz` and the wording against
+  a list of banned words. The Lab pictures `lab_f2hw`, `lab_f2det_mnist`, `lab_chip3d`
+  (`.{ru,en}.png`) come from `make lab-shot`. PDF: `make lab-pdf-investor` →
+  `build/pulsar_investor_{ru,en}.pdf`.
 
 ## Weight formats (stages 9 and 10)
 
