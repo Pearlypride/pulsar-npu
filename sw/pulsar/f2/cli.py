@@ -279,6 +279,84 @@ def llm_cmd(args, spec, dev, info, b) -> int:
     return 0
 
 
+def _instance_id() -> str | None:
+    """The EC2 instance id from the instance's own metadata service (IMDSv2), or None."""
+    import urllib.request
+    try:
+        t = urllib.request.urlopen(urllib.request.Request(
+            "http://169.254.169.254/latest/api/token", method="PUT",
+            headers={"X-aws-ec2-metadata-token-ttl-seconds": "60"}), timeout=2).read().decode()
+        return urllib.request.urlopen(urllib.request.Request(
+            "http://169.254.169.254/latest/meta-data/instance-id",
+            headers={"X-aws-ec2-metadata-token": t}), timeout=2).read().decode()
+    except OSError:
+        return None
+
+
+def _piece(b, tok: int) -> str:
+    """The text of one token as a terminal shows it (sentencepiece: ▁ is a space, <0xNN> a byte)."""
+    v = (b.meta.get("vocab") or [])
+    if tok <= 2 or tok >= len(v):
+        return ""
+    x = v[tok]
+    if len(x) == 6 and x.startswith("<0x") and x.endswith(">"):
+        return chr(int(x[3:5], 16))
+    return x.replace("\u2581", " ")
+
+
+def demo_cmd(args, spec, dev, info, b) -> int:
+    """Stage 20: text streamed to the terminal token by token as the card returns it, and the
+    raw events of every token run (host time, token, its text, all counters of the card)."""
+    from . import llm as L
+    clk = ses.run(ses.measure_clock(), dev)
+    if clk["mhz"] is None and not args.model:
+        clk = {**clk, "by_host": clock_by_host(dev, 1.0)}
+    meta = {**_meta(args, spec, info, clk), "instance_id": None if args.model else _instance_id()}
+    mhz = spec.clock_mhz
+    if args.reload or not ses.run(L.loaded(b), dev):
+        ses.run(L.load(b), dev)
+        assert ses.run(L.loaded(b), dev), "the image read back differs"
+    r0 = ses.run(L.init(b), dev)
+    assert _status(r0), f"init program: STATUS {r0['status']:#x}"
+    mem = "on-chip memory (UltraRAM)" if spec.memory == S.MEM_SRAM else "DDR4"
+    print(f"PULSAR {spec.name} on AWS F2 | AFI {args.afi or '?'} | {mem} | instance {meta['instance_id'] or '-'}")
+    ks = [int(k) for k in args.prompts.split(",")]
+    out_rows, wrong = [], 0
+    for k in ks:
+        p = b.meta["prompts"][k]
+        ref, prompt = p["tokens"], [int(t) for t in p["prompt_tokens"]]
+        count = min(args.tokens or len(ref) - len(prompt), len(ref) - len(prompt))
+        print(f"\n> {p['text']}", flush=True)
+        sys.stdout.write(L.text_of(b, prompt))
+        sys.stdout.flush()
+        seq, events = list(prompt), []
+        t_start = time.monotonic_ns()
+        for pos in range(len(prompt) + count - 1):
+            res = ses.run(L.token(b, seq[pos], pos), dev)
+            t = time.monotonic_ns()
+            gen = pos + 1 >= len(seq)
+            if gen:
+                seq.append(int(res["next"]))
+                sys.stdout.write(_piece(b, seq[-1]))
+                sys.stdout.flush()
+            events.append({"pos": pos, "input": int(seq[pos]), "next": int(res["next"]), "generated": gen,
+                           "piece": _piece(b, int(res["next"])) if gen else None,
+                           "t_ns": t - t_start, "status": int(res["status"]),
+                           **{n: int(res[n]) for n in S.COUNTERS}})
+        cyc = [e["cycles"] for e in events]
+        bad = sum(a != r for a, r in zip(seq, ref)) + sum(not _status(e) for e in events)
+        wrong += bad
+        print(f"\n[{len(events)} token runs | cycles per token {min(cyc):,} .. {max(cyc):,} "
+              f"({len(set(cyc))} distinct) | {min(cyc) / (mhz * 1e3):.3f} .. {max(cyc) / (mhz * 1e3):.3f} ms at "
+              f"{mhz:g} MHz | {bad} differ from the reference]", flush=True)
+        out_rows.append({"repeat": 0, "index": k, "prompt": p["text"], "prompt_tokens": len(prompt), "tokens": seq,
+                         "tokens_wrong": bad, "text": L.text_of(b, seq), "cycles": cyc,
+                         "host_seconds": events[-1]["t_ns"] / 1e9, "events": events})
+    _write(args.out, {"meta": meta, "kind": "llm-demo", "model": b.meta.get("model"), "image_sha256": b.sha256,
+                      "shape": b.shape, "init": {n: r0[n] for n in S.COUNTERS}, "wrong": wrong, "rows": out_rows})
+    return 1 if wrong else 0
+
+
 def _status(res: dict) -> bool:
     return res["status"] & 0b110 == 0b010
 
@@ -436,6 +514,13 @@ def main(argv=None) -> int:
     m.add_argument("--gap-runs", type=int, default=200)
     m.add_argument("--out", required=True)
     m.add_argument("--afi", default=None)
+    m = sub.add_parser("demo", help="text streamed token by token with raw events (stage 20, configuration n16t)")
+    m.add_argument("--bundle", default="build/llm_f2/stories15M")
+    m.add_argument("--prompts", default="0", help="prompt indices of the bundle, comma separated")
+    m.add_argument("--tokens", type=int, default=0, help="new tokens per prompt (0: as many as the reference has)")
+    m.add_argument("--reload", action="store_true")
+    m.add_argument("--out", required=True)
+    m.add_argument("--afi", default=None)
     m = sub.add_parser("llm", help="a language model token by token (stage 18, configuration n16t)")
     m.add_argument("--bundle", default="build/llm_f2/stories15M", help="directory made by benchmarks/llm_f2.py")
     m.add_argument("--prompts", type=int, default=0, help="first K prompts of the bundle (0: all)")
@@ -472,7 +557,7 @@ def main(argv=None) -> int:
     net = network_for(spec, args.net, args.wfmt) if args.cmd == "run" else None
     cm = compile_for(spec, net) if net is not None else None
     bundle = None
-    if args.cmd == "llm":
+    if args.cmd in ("llm", "demo"):
         from .llm import Bundle
         bundle = Bundle.load(args.bundle)
         if len(bundle.data) > spec.dram_bytes:
@@ -519,6 +604,8 @@ def main(argv=None) -> int:
         return measure(args, spec, dev, info)
     if args.cmd == "llm":
         return llm_cmd(args, spec, dev, info, bundle)
+    if args.cmd == "demo":
+        return demo_cmd(args, spec, dev, info, bundle)
     # run
     if args.reload or not ses.run(ses.loaded(cm), dev):
         t0 = time.monotonic()

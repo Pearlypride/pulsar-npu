@@ -148,3 +148,27 @@ def test_lab_receipt_api(card, tmp_path, monkeypatch):
     for tamper in ("token", "cycles", "weight"):
         bad = wait({"name": "s4-prompt0", "tokens": "6", "tamper": tamper})
         assert bad["state"] == "done" and not bad["result"]["ok"] and bad["result"]["tamper"], (tamper, bad)
+
+
+def test_demo_command_streams_and_records(card, tmp_path, capsys):
+    """pulsar-f2 demo (stage 20) on the card's Python model: the text appears token by token,
+    every token run is recorded with its host time and counters, and the result can be made
+    into a receipt that verifies."""
+    from dataclasses import replace as rp
+    from pulsar.f2 import cli as F
+    b, rec, q, prompt, out = card
+    vocab = ["<unk>", "<s>", "</s>"] + [f"▁w{i}" for i in range(3, 63)] + ["<0x0A>"]
+    b2 = rp(b, meta={**b.meta, "vocab": vocab, "prompts": [{"text": "w9 w4", "prompt_tokens": prompt, "tokens": out}]})
+    b2.save(tmp_path / "bundle")
+    rc = F.main(["--config", "n16t", "--mem", "sram", "--model", "demo", "--bundle", str(tmp_path / "bundle"),
+                 "--prompts", "0", "--out", str(tmp_path / "d.json")])
+    assert rc == 0
+    shown = capsys.readouterr().out
+    d = json.loads((tmp_path / "d.json").read_text())
+    row = d["rows"][0]
+    assert row["tokens"] == out and row["tokens_wrong"] == 0 and len(row["events"]) == len(out) - 1
+    ev = row["events"]
+    assert all(e["cycles"] == ev[0]["cycles"] for e in ev) and ev[-1]["t_ns"] >= ev[0]["t_ns"] > 0
+    assert "".join(e["piece"] for e in ev if e["generated"]) in shown
+    r2 = R.from_card(d, 0, b2)
+    assert R.verify(r2, b2, tokens=4)["ok"]
