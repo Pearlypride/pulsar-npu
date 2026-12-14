@@ -204,7 +204,7 @@ case ${1:-status} in
       fi
       INSTANCE_ID=""
       grep -q UnauthorizedOperation "$DIR/run-launch.err" &&
-        die "the IAM policy does not allow $TYPE: apply fpga/aws_f2/iam/pulsar-f2-builder.json (v5)"
+        die "the IAM policy does not allow $TYPE: apply fpga/aws_f2/iam/pulsar-f2-builder.json (v6)"
       say "  $z: $(grep -oE '\(([A-Za-z.]+)\)' "$DIR/run-launch.err" | head -1)"
     done
     [ -n "$INSTANCE_ID" ] || die "no zone gave a $TYPE (last error: $(tail -1 "$DIR/run-launch.err"))"

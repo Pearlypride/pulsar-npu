@@ -38,6 +38,7 @@ never deleted — a reversed decision gets a new ADR with status *Superseded by*
 | 0028 | [SRAM-only mode on AWS F2: an on-chip memory with an exact timing contract, chosen by a register](0028-sram-only-mode-f2.md) | Accepted |
 | 0029 | [16 MiB of on-chip memory on AWS F2: banks behind a register tree, a longer but still exact read latency](0029-sram-16mib-f2.md) | Accepted |
 | 0030 | [A small language model whole on the chip of AWS F2: the plan of stage 18](0030-llm-on-chip-f2.md) | Accepted |
+| 0031 | [PULSAR against a GPU: one answer under any load, the spread of token time, a receipt for an answer (stage 19)](0031-pulsar-vs-gpu.md) | Accepted |
 | 0026 | [The way to a transformer / LLM: what GPTQ and the packed weights cover, what the hardware lacks](0026-llm-path.md) | Proposed; stage-11 amendment with software measurements |
 
 Candidates (not written yet): GEMV / batch-1 mode and INT8 packing in DSP48E2 (stage 5),

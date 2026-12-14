@@ -59,7 +59,9 @@
             "m7a.4xlarge",
             "m7a.8xlarge",
             "m7a.16xlarge",
-            "f2.6xlarge"
+            "f2.6xlarge",
+            "g6.xlarge",
+            "g5.xlarge"
           ]
         }
       }
