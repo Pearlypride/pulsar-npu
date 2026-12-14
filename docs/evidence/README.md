@@ -1,6 +1,6 @@
 # Evidence package: the AWS F2 sessions
 
-Everything the project claims about real hardware comes from three sessions on an AWS
+Everything the project claims about real hardware comes from four sessions on an AWS
 `f2.6xlarge` (AMD Virtex UltraScale+ VU47P). This package says, for each session, which
 bitstream ran on which machine and when, where the raw files are, how to check that they
 have not changed, how to compute every published number again from them, and how to repeat a
@@ -10,44 +10,45 @@ Machine-readable: [sessions.json](sessions.json). Russian: [README.ru.md](README
 
 ## 1. The sessions
 
-| | s1 | s2 | s3 |
-|---|---|---|---|
-| stage | 13: first run on the card | 14: on-chip memory (1 MiB) vs DDR4 | 15: ResNet-18 from on-chip memory (16 MiB) |
-| AFI (global id) | `agfi-0004fac1139abe576` | `agfi-09c0233d5eaca2723` | `agfi-00861003f9dd3d63a` |
-| AFI id | `afi-00d7d75895cfdb8b9` | `afi-00f8feca0f5b5afc8` | `afi-064e1b9cc2ba5aa4d` |
-| configuration | `n16` | `n16v2` | `n16v3` |
-| AFI created / available (UTC) | 2026-11-30 00:08:52 / 00:25:13 | 2026-12-11 12:27:18 / 12:46:50 | 2026-12-13 11:45:57 / 12:05:25 |
-| AFI owner account | 998493219292 | 998493219292 | 998493219292 |
-| instance | `i-0b576f67fd740b8ea` | `i-0fd1f59927bc7e672` | `i-0063881d31df4381e` |
-| type, zone | f2.6xlarge, us-east-1a | f2.6xlarge, us-east-1a | f2.6xlarge, us-east-1a |
-| AMI | `ami-0ade775ce1137d8d3` ¹ | `ami-0ade775ce1137d8d3` ¹ | `ami-0ade775ce1137d8d3` (metadata service and CloudTrail) |
-| launch → terminate (UTC) | 2026-12-11 08:30:26 → 09:50:49 ² | 2026-12-11 12:47:45 → 13:21:11 ² | 2026-12-13 12:06:00 → 13:11:01 ² |
-| CloudTrail record | [i-0b576f67fd740b8ea.json](cloudtrail/i-0b576f67fd740b8ea.json) | [i-0fd1f59927bc7e672.json](cloudtrail/i-0fd1f59927bc7e672.json) | [i-0063881d31df4381e.json](cloudtrail/i-0063881d31df4381e.json) |
-| minutes, cost | 80, $2.65 | 33, $1.10 | 65, $2.15 |
-| CL clock, measured against the host clock | 250.0002 MHz | 249.9989 MHz | 250.0010 MHz |
-| `fpga-describe-local-image` | terminal output copied, no file ³ | in the stored session log | two files, saved on the instance |
-| host software commit | not collected | not collected | `7189086` + 23 modified files (`evidence/repo.txt`) |
-| hash list | `SHA256SUMS.published` (stage 16) ⁴ | `SHA256SUMS.published` (stage 16) ⁴ | `SHA256SUMS`, made on the instance |
-| raw files | [f2_hw/s1](../../benchmarks/results/f2_hw/s1/) | [f2_hw/s2](../../benchmarks/results/f2_hw/s2/) | [f2_hw/s3](../../benchmarks/results/f2_hw/s3/) |
-| summary | [f2_hw.md](../../benchmarks/results/f2_hw.md), [f2_bus.md](../../benchmarks/results/f2_bus.md) | [f2_det.md](../../benchmarks/results/f2_det.md) | [f2_det16.md](../../benchmarks/results/f2_det16.md) |
+| | s1 | s2 | s3 | s4 |
+|---|---|---|---|---|
+| stage | 13: first run on the card | 14: on-chip memory (1 MiB) vs DDR4 | 15: ResNet-18 from on-chip memory (16 MiB) | 18: a language model whole on the chip |
+| AFI (global id) | `agfi-0004fac1139abe576` | `agfi-09c0233d5eaca2723` | `agfi-00861003f9dd3d63a` | `agfi-05420aa03c5406733` |
+| AFI id | `afi-00d7d75895cfdb8b9` | `afi-00f8feca0f5b5afc8` | `afi-064e1b9cc2ba5aa4d` | `afi-0ebcc3d7f54e308b9` |
+| configuration | `n16` | `n16v2` | `n16v3` | `n16t` |
+| AFI created / available (UTC) | 2026-11-30 00:08:52 / 00:25:13 | 2026-12-11 12:27:18 / 12:46:50 | 2026-12-13 11:45:57 / 12:05:25 | 2026-12-14 16:05:11 / 16:27:47 |
+| AFI owner account | 998493219292 | 998493219292 | 998493219292 | 998493219292 |
+| instance | `i-0b576f67fd740b8ea` | `i-0fd1f59927bc7e672` | `i-0063881d31df4381e` | `i-0216f1a9d6ba71a14` |
+| type, zone | f2.6xlarge, us-east-1a | f2.6xlarge, us-east-1a | f2.6xlarge, us-east-1a | f2.6xlarge, us-east-1a |
+| AMI | `ami-0ade775ce1137d8d3` ¹ | `ami-0ade775ce1137d8d3` ¹ | `ami-0ade775ce1137d8d3` (metadata service and CloudTrail) | `ami-0ade775ce1137d8d3` (metadata service and CloudTrail) |
+| launch → terminate (UTC) | 2026-12-11 08:30:26 → 09:50:49 ² | 2026-12-11 12:47:45 → 13:21:11 ² | 2026-12-13 12:06:00 → 13:11:01 ² | 2026-12-14 16:29:21 → 16:50:52 ² |
+| CloudTrail record | [i-0b576f67fd740b8ea.json](cloudtrail/i-0b576f67fd740b8ea.json) | [i-0fd1f59927bc7e672.json](cloudtrail/i-0fd1f59927bc7e672.json) | [i-0063881d31df4381e.json](cloudtrail/i-0063881d31df4381e.json) | [i-0216f1a9d6ba71a14.json](cloudtrail/i-0216f1a9d6ba71a14.json) |
+| minutes, cost | 80, $2.65 | 33, $1.10 | 65, $2.15 | 22, $0.71 |
+| CL clock, measured against the host clock | 250.0002 MHz | 249.9989 MHz | 250.0010 MHz | 249.9982 MHz |
+| `fpga-describe-local-image` | terminal output copied, no file ³ | in the stored session log | two files, saved on the instance | two files, saved on the instance |
+| host software commit | not collected | not collected | `7189086` + 23 modified files (`evidence/repo.txt`) | `e1bf963`, no modified files (`evidence/repo.txt`) |
+| hash list | `SHA256SUMS.published` (stage 16) ⁴ | `SHA256SUMS.published` (stage 16) ⁴ | `SHA256SUMS`, made on the instance | `SHA256SUMS`, made on the instance |
+| raw files | [f2_hw/s1](../../benchmarks/results/f2_hw/s1/) | [f2_hw/s2](../../benchmarks/results/f2_hw/s2/) | [f2_hw/s3](../../benchmarks/results/f2_hw/s3/) | [f2_hw/s4](../../benchmarks/results/f2_hw/s4/) |
+| summary | [f2_hw.md](../../benchmarks/results/f2_hw.md), [f2_bus.md](../../benchmarks/results/f2_bus.md) | [f2_det.md](../../benchmarks/results/f2_det.md) | [f2_det16.md](../../benchmarks/results/f2_det16.md) | [f2_llm.md](../../benchmarks/results/f2_llm.md) |
 
-All three AFIs: shell `0x10212415`, PCI `1d0f:f0aa`, not public, load permission: the owner
+All four AFIs: shell `0x10212415`, PCI `1d0f:f0aa`, not public, load permission: the owner
 account only (EC2 `describe-fpga-images` and `describe-fpga-image-attribute`, read
-2026-12-13). In every session the CL itself answered with its identification register,
+2026-12-13; the s4 AFI 2026-12-14). In every session the CL itself answered with its identification register,
 `ID 0x50530110` ("PULSAR AFI: N = 16 …" in the logs).
 
 1. s1, s2: from the CloudTrail `RunInstances` record (it is also the default image fixed in
    `scripts/f2_run.sh`); not read from the instance itself.
-2. All three: the CloudTrail `RunInstances` and `TerminateInstances` records (the time AWS
+2. All four: the CloudTrail `RunInstances` and `TerminateInstances` records (the time AWS
    received the call), read 2026-12-14 with `scripts/evidence_cloudtrail.sh` into
    [cloudtrail/](cloudtrail/); each file has the CloudTrail event ids, so the account owner can
    look them up. EC2 itself has forgotten these instances. The records agree to the second with
    the project's ledger (`build/cloud/ledger`, written by `scripts/f2_run.sh` at launch and at
-   `down`) for s1, s2 and with `evidence/launch.json` and `evidence/termination.json` for s3,
+   `down`) for s1, s2 and with `evidence/launch.json` and `evidence/termination.json` for s3 and s4
+   (s4 termination: CloudTrail 16:50:52, the script's record 16:50:53),
    except the s2 launch: ledger 12:47:46, CloudTrail 12:47:45 (the ledger is written after the
    call returns). Each instance has exactly one launch and one termination, no stop.
    CloudTrail keeps 90 days of event history, so these records can be read again only until
-   2027-03-11 (s1, s2) and 2027-03-13 (s3); the files here are the copy.
+   2027-03-11 (s1, s2) 2027-03-13 (s3) and 2027-03-14 (s4); the files here are the copy.
 3. s1: `agfi-0004fac1139abe576 loaded, StatusCode 0, ShVersion 0x10212415; AFIDEVICE 1d0f
    0xf0aa 0000:34:00.0`, as printed during the session; the session log on the instance
    starts after the load.
@@ -57,7 +58,7 @@ account only (EC2 `describe-fpga-images` and `describe-fpga-image-attribute`, re
    `prefix_selftest`) keep only the counters named in their `packed` field
    (`benchmarks/f2_hw.py pack`). `SHA256SUMS.published` was then made on the published files.
    It proves that they do not change from here on, not that they are what the card produced.
-   For s3 the list was made on the instance before the copy and the files are stored byte for
+   For s3 and s4 the list was made on the instance before the copy and the files are stored byte for
    byte.
 
 ## 2. What was not collected
@@ -79,8 +80,8 @@ make evidence-check
 ```
 
 It unpacks every session into a temporary directory and compares it with its hash list.
-Expected: `s1 … 20 files match`, `s2 … 15 files match`, `s3 … 17 files match` (the s3 list is
-the one made on the instance). By hand for s3:
+Expected: `s1 … 20 files match`, `s2 … 15 files match`, `s3 … 17 files match`, `s4 … 17 files match` (the s3 and s4
+lists are the ones made on the instance). By hand for s3:
 
 ```bash
 cd benchmarks/results/f2_hw/s3 && mkdir -p /tmp/s3/logs && cp -r evidence /tmp/s3/
@@ -93,7 +94,7 @@ cd /tmp/s3 && sha256sum -c "$OLDPWD/SHA256SUMS"
 
 ```bash
 make venv                       # Python 3.12 environment of the repository
-make evidence-recompute CLOUD=0 # f2-hw, f2-bus, f2-det, f2-det16 from benchmarks/results/f2_hw/
+make evidence-recompute CLOUD=0 # f2-hw, f2-bus, f2-det, f2-det16, f2-llm from benchmarks/results/f2_hw/
 git diff --stat -- benchmarks/results docs/img
 ```
 
@@ -102,6 +103,10 @@ a 32-core machine this takes tens of minutes (the project runs it on a cloud wor
 summaries (`f2_hw.md`, `f2_bus.md`, `f2_det.md`, `f2_det16.md`, their `.json` and the figures)
 must come out identical: an empty `git diff`. Checked in stage 16 on a 32-core cloud worker
 (46 minutes): all four `.md` summaries and the figures came out byte for byte the same.
+
+The s4 summary (`f2_llm.md`, `make f2-llm`) only counts the measured numbers; the cycle
+model's number it compares with was computed before the session by `make bench-llm-f2` and
+is stored in the raw files (field `predicted`) and in `llm_f2_stories15M.json`.
 
 ### 3.3 Repeat a session on your own F2
 

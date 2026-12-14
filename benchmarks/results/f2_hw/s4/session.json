@@ -1,0 +1,12 @@
+{
+ "instance": "f2.6xlarge",
+ "zone": "us-east-1a",
+ "afi": "agfi-05420aa03c5406733",
+ "config": "n16t",
+ "date": "2026-12-14",
+ "shell": "0x10212415",
+ "clock_mhz": 249.9982,
+ "minutes": 22,
+ "usd_per_hour": 1.98,
+ "cost_usd": 0.71
+}

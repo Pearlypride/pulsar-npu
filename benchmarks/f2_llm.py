@@ -77,7 +77,8 @@ def run() -> dict:
     texts = []
     for k, r in enumerate(first["rows"]):
         t = {"prompt": r["prompt"], "prompt_tokens": r["prompt_tokens"], "tokens": len(r["tokens"]),
-             "tokens_wrong": r["tokens_wrong"], "text": r["text"], "sram_cycles": sorted(set(r["cycles"]))}
+             "tokens_wrong": r["tokens_wrong"], "text": r["text"].replace("<0x0A>", "\n"),
+             "sram_cycles": sorted(set(r["cycles"]))}
         if ddr:
             t["ddr_cycles"] = ddr["rows"][k]["cycles"]
             t["ddr_tokens_equal"] = ddr["rows"][k]["tokens"] == r["tokens"]
@@ -88,9 +89,11 @@ def run() -> dict:
     for n in ("sram_selftest", "sram_mnist_af4", "sram_resnet18_af4"):
         if (DATA / f"{n}.json.gz").exists():
             c = load(n)
-            cy = np.asarray(c["counters"]["cycles"]) if "counters" in c else None
-            control[n] = {"runs": c.get("runs"), "wrong": c.get("wrong_output"),
-                          "cycles": sorted(set(cy.tolist())) if cy is not None and np.unique(cy).size <= 4 else None}
+            cy = sorted(set(np.asarray(c["counters"]["cycles"]).tolist()))
+            pc = (c.get("predicted") or {}).get("ideal")
+            control[n] = {"runs": c["runs"], "wrong": len(c["wrong_output"]) + len(c["bad_status"]),
+                          "cycles": cy if len(cy) <= 4 else None, "distinct": len(cy),
+                          "model": pc if isinstance(pc, int) else None}
     res = {"source": MEASURED, "stage": 18, "session": session, "model": first["model"],
            "shape": first["shape"], "info": first["info"], "image_sha256": first["image_sha256"],
            "series": se, "texts": texts, "control": control, "ddr_bin": BIN,
@@ -146,16 +149,18 @@ def report(r: dict) -> str:
             "register traffic between tokens is not in it). For the DDR4 the model column is one number at "
             "refresh phase 0, not a prediction of a run.", "",
             "## 2. Text from the card", "",
-            "Greedy continuation (arg-max on the card), every token equal to the integer reference.", ""]
+            "Greedy continuation (arg-max on the card), every token equal to the integer reference. The "
+            "vocabulary's line-feed piece `<0x0A>` is shown as a line break.", ""]
     for t in r["texts"]:
         out += [f"**{t['prompt']}** ({t['tokens']} tokens, {t['tokens_wrong']} differ from the reference)", "",
                 "> " + t["text"].replace("\n", "\n> "), ""]
     if r["control"]:
         out += ["## 3. Control: the networks of stage 15 on this bitstream", "",
-                "| series | runs | wrong | cycles |", "|---|---:|---:|---|"]
+                "| series | runs | wrong | distinct cycle counts | cycles | model |", "|---|---:|---:|---:|---:|---:|"]
         for n, c in r["control"].items():
-            out.append(f"| {n} | {_n(c['runs']) if c['runs'] else '-'} | {c['wrong']} | "
-                       f"{', '.join(_n(x) for x in c['cycles']) if c['cycles'] else '-'} |")
+            out.append(f"| {n} | {_n(c['runs'])} | {c['wrong']} | {c['distinct']} | "
+                       f"{', '.join(_n(x) for x in c['cycles']) if c['cycles'] else '-'} | "
+                       f"{_n(c['model']) if c['model'] else '-'} |")
         out.append("")
     return "\n".join(out)
 
