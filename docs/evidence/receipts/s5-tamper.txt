@@ -1,0 +1,1 @@
+image.bin byte 5161520 XOR 0x5A (a weight byte); bundle.json sha256 set to the new image (a721df25183031154dc47a08a82721330bbeb2fa161771b3216737aef79a82a8); the receipt unchanged (image 726c321990bb00c7805015f40ec03f24f35df94e705eb09ce0e040cfc74e29a0)

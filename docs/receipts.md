@@ -34,7 +34,12 @@ bit-exact with the RTL in simulation, stage 18) and requires the same output tok
 same logit hash at every step; then runs the cycle model on the image at the first and the
 last position checked and requires every cycle count of the receipt to equal it (on-chip
 memory; through the DDR4 the cycles are not one number and are not checked). It prints the
-first place that differs and exits 1 if anything differs.
+first place that differs and exits 1 if anything differs. The last line says `OK` or
+`REJECTED`; a model whose own files disagree (image and `bundle.json`) is `REJECTED` too.
+Recorded for the video of stage 20 (`make receipts-s5`, cloud worker): the full check of the
+s5 receipt, 255 tokens, took 802 s and ended OK; the same receipt against the model with one
+weight byte changed (and its manifest rewritten to match) was refused at the image hash in
+0.13 s (`docs/evidence/receipts/s5-verify-{ok,rejected}.cast`).
 
 Time (measured on the development laptop): the golden machine ≈ 2.6 s per token, the cycle
 model ≈ 30 s per run. A full receipt of 255 tokens ≈ 12 minutes; `--tokens K` checks a

@@ -64,7 +64,14 @@ def main(argv=None) -> int:
 
     from pulsar.f2 import llm as L
     from pulsar.f2 import spec as S
-    b = L.Bundle.load(a.bundle)
+    try:
+        b = L.Bundle.load(a.bundle)
+    except (OSError, ValueError, KeyError) as e:          # a model whose files disagree with each other
+        if a.cmd == "receipt":
+            raise
+        print(f"  FAIL bundle       {e}")
+        print(f"{a.receipt}: REJECTED: the model cannot be checked")
+        return 1
     if a.cmd == "receipt":
         comp = {"package": f"pulsar {__version__}", "commit": a.commit or _commit()}
         if a.card:
@@ -92,7 +99,7 @@ def main(argv=None) -> int:
     res = R.verify(rec, b, a.tokens, progress=_progress)
     for c in res["checks"]:
         print(f"  {'ok  ' if c['ok'] else 'FAIL'} {c['name']:12s} {c['detail']}")
-    word = "MATCHES" if res["ok"] else "DOES NOT MATCH"
+    word = "OK: the receipt matches" if res["ok"] else "REJECTED: the receipt does not match"
     print(f"{a.receipt}: {word}" + (f" (partial: first {res['token_runs_checked']} token runs)" if res.get("partial") else ""))
     if a.json:
         Path(a.json).write_text(json.dumps(res, indent=1) + "\n")

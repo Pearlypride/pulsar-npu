@@ -81,7 +81,7 @@ SV_SRCS := $(sort $(shell find $(ROOT)/rtl $(ROOT)/fpga -type f \( -name '*.sv' 
 BOARD_DIR := $(ROOT)/fpga/qmtech_xc7a100t
 
 
-.PHONY: receipts-s4 receipts-s4-local gpu-prep gpu-prep-local f2-llm f2-hw f2-hw-local f2-bus f2-bus-local f2-det f2-det-local f2-det16 f2-det16-local evidence-check evidence-recompute evidence-recompute-local bench-llm-f2 bench-llm-f2-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
+.PHONY: video video-local video-shots receipts-s5 receipts-s5-local receipts-s4 receipts-s4-local gpu-prep gpu-prep-local f2-llm f2-hw f2-hw-local f2-bus f2-bus-local f2-det f2-det-local f2-det16 f2-det16-local evidence-check evidence-recompute evidence-recompute-local bench-llm-f2 bench-llm-f2-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
 .PHONY: lab lab-vendor lab-pdf lab-pdf-investor lab-shot help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
         test test-sw test-rtl test-rtl-local test-random-init test-random-init-local test-random-init-ci \
         reset-audit synth synth-wfmt synth-wfmt-local ci ci-local clean distclean
@@ -280,6 +280,25 @@ receipts-s4: ## Stage 19: receipts for the 8 prompts of session s4 and their che
 	mkdir -p $(ROOT)/docs/evidence/receipts && cp $(ROOT)/benchmarks/results/receipts_s4/*.json $(ROOT)/docs/evidence/receipts/
 receipts-s4-local:
 	$(PYTHON) $(ROOT)/benchmarks/receipts_s4.py
+receipts-s5: ## Stage 20: the receipt of the video and its check recorded as a terminal (cloud worker, ~25 min)
+	$(call cloud_heavy,receipts-s5-local)
+	mv $(ROOT)/benchmarks/results/receipts_s5/* $(ROOT)/docs/evidence/receipts/
+	rmdir $(ROOT)/benchmarks/results/receipts_s5
+receipts-s5-local:
+	$(PYTHON) -m pip install -q asciinema==2.4.0
+	$(PYTHON) $(ROOT)/benchmarks/receipts_s5.py $(RECEIPTS_S5_ARGS)
+video: ## Stage 20: the video from the evidence files, 16:9 and 9:16, RU and EN (cloud worker, ~10 min)
+	$(call cloud_heavy,video-local)
+	# the worker returns benchmarks/results whole (build/ without videos), so the videos travel there
+	mkdir -p $(ROOT)/media/video/out && mv $(ROOT)/benchmarks/results/video_out/* $(ROOT)/media/video/out/
+	rmdir $(ROOT)/benchmarks/results/video_out
+video-local:
+	$(PYTHON) -m pip install -q imageio-ffmpeg==0.8.2
+	rm -rf $(ROOT)/benchmarks/results/video_out
+	$(PYTHON) $(ROOT)/media/video/build.py --out $(ROOT)/benchmarks/results/video_out
+video-shots: ## Stage 20: pictures for the deck in docs/img/llm (video frames at 2x; Lab blocks need `make lab` running)
+	$(PYTHON) $(ROOT)/media/video/build.py --shots --out $(ROOT)/build/video/out
+	node $(ROOT)/scripts/lab_shot.mjs --dir $(ROOT)/docs/img/llm --only lab_f2llm,lab_gpuvs --theme dark
 gpu-prep: ## Stage 19: inputs of the GPU comparison (hashes of the stage-18 files, prompts, neighbour pool; cloud worker)
 	$(call cloud_heavy,gpu-prep-local)
 gpu-prep-local:

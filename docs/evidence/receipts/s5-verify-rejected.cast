@@ -1,0 +1,2 @@
+{"version": 2, "width": 100, "height": 16, "timestamp": 1797283132, "env": {"SHELL": "/bin/bash", "TERM": "xterm-256color"}}
+[0.13108, "o", "  ok   format       pulsar-receipt-v1\r\n  FAIL image        bundle a721df2518303115…, receipt 726c321990bb00c7…\r\n  ok   programs     init / token program addresses and lengths\r\n  ok   lengths      255 token runs: 255 cycle counts, 255 logit hashes\r\n  ok   logit chain  logits_sha256 = SHA-256 of the step hashes\r\ndocs/evidence/receipts/s5-prompt0.json: REJECTED: the receipt does not match\r\n"]
