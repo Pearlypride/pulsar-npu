@@ -8,8 +8,9 @@
 #
 #   scripts/evidence_cloudtrail.sh            -> docs/evidence/cloudtrail/<instance>.json
 #
-# Only the event name, its time, the instance id, type and zone are kept: no user name, no
-# access key id, no source IP address, no request id.
+# Kept: the CloudTrail event id, name, time and region, the instance id, type, image and zone,
+# the state change of a termination. Dropped: the user, access key id, source IP address,
+# user agent, request id, client token, user data and the rest of the request.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 export AWS_PROFILE=${AWS_PROFILE:-pulsar} AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION:-us-east-1}
@@ -26,11 +27,17 @@ for e in json.load(sys.stdin)["Events"]:
     if e["EventName"] not in ("RunInstances", "TerminateInstances", "StopInstances"):
         continue
     ev = json.loads(e["CloudTrailEvent"])
-    rec = {"event": e["EventName"], "time_utc": ev["eventTime"], "instance_id": inst}
+    rec = {"event": e["EventName"], "time_utc": ev["eventTime"], "event_id": ev["eventID"],
+           "region": ev["awsRegion"], "error": ev.get("errorCode"), "instance_id": inst}
     for it in ((ev.get("responseElements") or {}).get("instancesSet") or {}).get("items", []):
-        if it.get("instanceId") == inst:
-            rec["instance_type"] = it.get("instanceType")
+        if it.get("instanceId") != inst:
+            continue
+        if it.get("instanceType"):
+            rec["instance_type"] = it["instanceType"]
+            rec["image_id"] = it.get("imageId")
             rec["availability_zone"] = (it.get("placement") or {}).get("availabilityZone")
+        if it.get("currentState"):
+            rec["state"] = it["previousState"]["name"] + " -> " + it["currentState"]["name"]
     keep.append(rec)
 print(json.dumps(sorted(keep, key=lambda r: r["time_utc"]), indent=1))
 ' "$i" > "$OUT/$i.json"

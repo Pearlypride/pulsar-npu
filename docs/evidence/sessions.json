@@ -1,7 +1,7 @@
 {
- "generated": "stage 16, 2026-12-13",
+ "generated": "stage 16, 2026-12-13; CloudTrail records added 2026-12-14",
  "sources": {
-  "launch_terminate": "s1, s2: the project's ledger (build/cloud/ledger, written by scripts/f2_run.sh at launch and at down) and the scripts' own output; s3: evidence/launch.json (EC2) and evidence/termination.json. CloudTrail: not collected (the IAM user had no cloudtrail:LookupEvents; scripts/evidence_cloudtrail.sh collects it once the permission is applied)",
+  "launch_terminate": "CloudTrail event history (RunInstances, TerminateInstances; docs/evidence/cloudtrail/<instance>.json, read 2026-12-14 by scripts/evidence_cloudtrail.sh), for all three sessions. Cross-checked with the project's ledger (build/cloud/ledger, written by scripts/f2_run.sh at launch and at down) for s1, s2 and with evidence/launch.json (EC2) and evidence/termination.json for s3: equal to the second, except the s2 launch (ledger 12:47:46, CloudTrail 12:47:45; the ledger is written after the call returns)",
   "afi": "EC2 describe-fpga-images and describe-fpga-image-attribute loadPermission, read 2026-12-13 (stage 16)"
  },
  "afis": {
@@ -50,9 +50,14 @@
    "instance_id": "i-0b576f67fd740b8ea",
    "instance_type": "f2.6xlarge",
    "availability_zone": "us-east-1a",
-   "ami": "ami-0ade775ce1137d8d3 (FPGA Developer AMI 1.19.3, Rocky 8.10; the default of scripts/f2_run.sh at that commit)",
+   "ami": "ami-0ade775ce1137d8d3 (FPGA Developer AMI 1.19.3, Rocky 8.10; from the CloudTrail RunInstances record)",
    "launch_utc": "2026-12-11T08:30:26Z",
    "terminate_utc": "2026-12-11T09:50:49Z",
+   "cloudtrail": {
+    "file": "docs/evidence/cloudtrail/i-0b576f67fd740b8ea.json",
+    "run_instances_event_id": "b3f94711-6b16-4c45-a799-d394cf1a9de5",
+    "terminate_instances_event_id": "5c9504c4-c064-4ebd-b7f6-49798f52dbd7"
+   },
    "minutes": 80,
    "usd": 2.65,
    "first_result_utc": "2026-12-11T08:36:30Z",
@@ -70,9 +75,14 @@
    "instance_id": "i-0fd1f59927bc7e672",
    "instance_type": "f2.6xlarge",
    "availability_zone": "us-east-1a",
-   "ami": "ami-0ade775ce1137d8d3 (FPGA Developer AMI 1.19.3, Rocky 8.10; the default of scripts/f2_run.sh)",
-   "launch_utc": "2026-12-11T12:47:46Z",
+   "ami": "ami-0ade775ce1137d8d3 (FPGA Developer AMI 1.19.3, Rocky 8.10; from the CloudTrail RunInstances record)",
+   "launch_utc": "2026-12-11T12:47:45Z",
    "terminate_utc": "2026-12-11T13:21:11Z",
+   "cloudtrail": {
+    "file": "docs/evidence/cloudtrail/i-0fd1f59927bc7e672.json",
+    "run_instances_event_id": "400f0602-937b-4adb-87b1-d505149d6ec3",
+    "terminate_instances_event_id": "9df08e4d-f1e2-4b6a-8dbf-f79ab0d7f61b"
+   },
    "minutes": 33,
    "usd": 1.1,
    "first_result_utc": "2026-12-11T12:52:02Z",
@@ -93,6 +103,11 @@
    "ami": "ami-0ade775ce1137d8d3 (from the instance's metadata service)",
    "launch_utc": "2026-12-13T12:06:00Z",
    "terminate_utc": "2026-12-13T13:11:01Z",
+   "cloudtrail": {
+    "file": "docs/evidence/cloudtrail/i-0063881d31df4381e.json",
+    "run_instances_event_id": "98b7908b-3f8b-4291-9748-e0365182354c",
+    "terminate_instances_event_id": "2f932903-bf81-4a3c-a99d-c945c57084aa"
+   },
    "minutes": 65,
    "usd": 2.15,
    "first_result_utc": "2026-12-13T12:10:18Z",

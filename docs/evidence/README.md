@@ -20,8 +20,9 @@ Machine-readable: [sessions.json](sessions.json). Russian: [README.ru.md](README
 | AFI owner account | 998493219292 | 998493219292 | 998493219292 |
 | instance | `i-0b576f67fd740b8ea` | `i-0fd1f59927bc7e672` | `i-0063881d31df4381e` |
 | type, zone | f2.6xlarge, us-east-1a | f2.6xlarge, us-east-1a | f2.6xlarge, us-east-1a |
-| AMI | `ami-0ade775ce1137d8d3` ¹ | `ami-0ade775ce1137d8d3` ¹ | `ami-0ade775ce1137d8d3` (metadata service) |
-| launch → terminate (UTC) | 2026-12-11 08:30:26 → 09:50:49 ² | 2026-12-11 12:47:46 → 13:21:11 ² | 2026-12-13 12:06:00 → 13:11:01 |
+| AMI | `ami-0ade775ce1137d8d3` ¹ | `ami-0ade775ce1137d8d3` ¹ | `ami-0ade775ce1137d8d3` (metadata service and CloudTrail) |
+| launch → terminate (UTC) | 2026-12-11 08:30:26 → 09:50:49 ² | 2026-12-11 12:47:45 → 13:21:11 ² | 2026-12-13 12:06:00 → 13:11:01 ² |
+| CloudTrail record | [i-0b576f67fd740b8ea.json](cloudtrail/i-0b576f67fd740b8ea.json) | [i-0fd1f59927bc7e672.json](cloudtrail/i-0fd1f59927bc7e672.json) | [i-0063881d31df4381e.json](cloudtrail/i-0063881d31df4381e.json) |
 | minutes, cost | 80, $2.65 | 33, $1.10 | 65, $2.15 |
 | CL clock, measured against the host clock | 250.0002 MHz | 249.9989 MHz | 250.0010 MHz |
 | `fpga-describe-local-image` | terminal output copied, no file ³ | in the stored session log | two files, saved on the instance |
@@ -35,14 +36,18 @@ account only (EC2 `describe-fpga-images` and `describe-fpga-image-attribute`, re
 2026-12-13). In every session the CL itself answered with its identification register,
 `ID 0x50530110` ("PULSAR AFI: N = 16 …" in the logs).
 
-1. s1, s2: the default image of `scripts/f2_run.sh` at the commit used (it is fixed in the
-   script, nothing else launched these instances); not read from the instance.
-2. s1, s2: the project's ledger (`build/cloud/ledger`, written by `scripts/f2_run.sh` at
-   launch and at `down`) and the script's own output; EC2 has forgotten these instances.
-   **CloudTrail was not read**: the IAM user had no `cloudtrail:LookupEvents`. The policy
-   file now has it (`fpga/aws_f2/iam/pulsar-f2-builder.json`, read-only), and
-   `scripts/evidence_cloudtrail.sh` writes `docs/evidence/cloudtrail/` once it is applied —
-   within CloudTrail's 90 days, i.e. before 2027-03-11 for s1 and s2.
+1. s1, s2: from the CloudTrail `RunInstances` record (it is also the default image fixed in
+   `scripts/f2_run.sh`); not read from the instance itself.
+2. All three: the CloudTrail `RunInstances` and `TerminateInstances` records (the time AWS
+   received the call), read 2026-12-14 with `scripts/evidence_cloudtrail.sh` into
+   [cloudtrail/](cloudtrail/); each file has the CloudTrail event ids, so the account owner can
+   look them up. EC2 itself has forgotten these instances. The records agree to the second with
+   the project's ledger (`build/cloud/ledger`, written by `scripts/f2_run.sh` at launch and at
+   `down`) for s1, s2 and with `evidence/launch.json` and `evidence/termination.json` for s3,
+   except the s2 launch: ledger 12:47:46, CloudTrail 12:47:45 (the ledger is written after the
+   call returns). Each instance has exactly one launch and one termination, no stop.
+   CloudTrail keeps 90 days of event history, so these records can be read again only until
+   2027-03-11 (s1, s2) and 2027-03-13 (s3); the files here are the copy.
 3. s1: `agfi-0004fac1139abe576 loaded, StatusCode 0, ShVersion 0x10212415; AFIDEVICE 1d0f
    0xf0aa 0000:34:00.0`, as printed during the session; the session log on the instance
    starts after the load.
@@ -59,7 +64,6 @@ account only (EC2 `describe-fpga-images` and `describe-fpga-image-attribute`, re
 
 - s1, s2: the instance's own metadata (id, AMI as the instance saw it), the host-software
   commit, `fpga-describe-local-image` as a file, hashes made on the instance.
-- s1, s2, s3: CloudTrail records of launch and termination (see note 2).
 - All sessions: the ONNX models that ran are not in the repository (`make models` builds
   them; `benchmarks/models/`). The cycle counts are compared with the cycle model of the
   program compiled in the session itself, so a rebuilt model tests the same claim.
@@ -156,6 +160,9 @@ addresses. What it does contain, on purpose:
 
 - the AWS account id that owns the AFIs (998493219292): it is needed to say whose AFI ran, and
   anyone given access to an AFI sees it anyway; AWS does not treat an account id as a secret;
+- in `cloudtrail/`, only the event id, name, time and region, the instance id, type, image and
+  zone and the state change; the user, access key id, source IP address, user agent, request
+  id, client token and user data of the calls are dropped by `scripts/evidence_cloudtrail.sh`;
 - instance ids, AMI ids, AFI ids, the private host name of the s3 instance inside the raw files
   (`ip-172-31-…`, a VPC-internal name; removing it would break the hashes) and the user name of
   the AMI (`rocky`) in command lines of the logs.
