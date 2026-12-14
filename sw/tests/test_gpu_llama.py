@@ -74,3 +74,44 @@ def test_gpu_runner_on_cpu(tiny, tmp_path, monkeypatch):
     first = [r for r in runs if r["batch"] == 1 and r["rep"] == 0]
     assert all(r["logits_equal_ref"] and max(r["max_abs_diff"]) == 0 for r in first)
     assert {r["batch"] for r in runs} == {1, 3} and all(0 <= r["row"] < r["batch"] for r in runs)
+
+
+def test_gpu_vs_pulsar_pack_and_report(tiny, tmp_path, monkeypatch):
+    """benchmarks/gpu_vs_pulsar.py on a CPU run of the tiny model: the instance's SHA256SUMS
+    is checked, raw JSON is kept (gzipped), the report and both figures are written."""
+    import hashlib
+    import importlib.util
+    import json
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+
+    def mod(name):
+        spec = importlib.util.spec_from_file_location(name, root / "benchmarks" / f"{name}.py")
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        return m
+    g, v = mod("gpu_llm"), mod("gpu_vs_pulsar")
+    inp = tmp_path / "inputs.json"
+    inp.write_text(json.dumps({"model_sha256": "x", "prompts": [{"prompt_tokens": [1, 5]}], "pool": [[1, 2], [1, 40]]}))
+    monkeypatch.setattr(g, "INPUTS", inp)
+    monkeypatch.setattr(g, "BATCHES", (2,))
+    s = tmp_path / "build" / "gpu" / "hw" / "t"
+    g.run(s, ["fp32"], 2, None, device="cpu", model=tiny)
+    (s / "env.json").write_text(json.dumps({"gpu": "test CPU"}))
+    (s / "SHA256SUMS").write_text("".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  ./{p.name}\n"
+                                          for p in sorted(s.iterdir()) if p.is_file()))
+    monkeypatch.setattr(v, "ROOT", tmp_path)
+    monkeypatch.setattr(v, "RES", tmp_path / "res")
+    d = v.pack("t")
+    assert (d / "fp32.json.gz").exists() and (d / "SHA256SUMS.instance").exists()
+    rep = v.report("t")
+    grp = rep["gpu"]["modes"]["fp32"]["groups"]
+    assert [(x["batch"], x["load"]) for x in grp] == [(1, False), (2, False)]
+    assert grp[0]["runs"] == 1 and grp[1]["runs"] == 2
+    assert rep["pulsar"]["series"]["sram"]["ms"]["p50"] == rep["pulsar"]["series"]["sram"]["ms"]["max"]
+    H = json.loads((tmp_path / "res" / "gpu_vs_pulsar.json").read_text())["hist"]
+    assert sum(H["series"]["sram"]) == rep["pulsar"]["series"]["sram"]["token_runs"]
+    assert sum(H["series"]["gpu_b1"]) == 2 * 15 and len(H["edges_ms"]) == len(H["series"]["ddr4"]) + 1
+    for f in ("gpu_vs_pulsar.md", "gpu_vs_pulsar.svg", "gpu_vs_pulsar.ru.svg"):
+        assert (tmp_path / "res" / f).stat().st_size > 1000
+    assert "measured on GPU test CPU" in (tmp_path / "res" / "gpu_vs_pulsar.md").read_text()

@@ -835,6 +835,33 @@ class Collector:
         except (ValueError, KeyError, TypeError):
             return {}
 
+    def gpuvs(self) -> dict:
+        """benchmarks/results/gpu_vs_pulsar.json (benchmarks/gpu_vs_pulsar.py): one answer under
+        any load and the spread of token time, PULSAR (measured on AWS F2) against a GPU
+        (measured on the GPU named), plus the stored receipts of docs/evidence/receipts."""
+        p = self.root / "benchmarks" / "results" / "gpu_vs_pulsar.json"
+        rd = self.root / "docs" / "evidence" / "receipts"
+        sig = (p.stat().st_mtime if p.exists() else 0, rd.stat().st_mtime if rd.exists() else 0)
+        if sig == (0, 0):
+            return {}
+        return self._cached("gpuvs", sig, lambda: self._gpuvs(p))
+
+    def _gpuvs(self, p: Path) -> dict:
+        from .receipts import receipts
+        out = {"receipts": receipts(self.root)}
+        try:
+            d = json.loads(_read(p)) if p.exists() else {}
+        except ValueError:
+            d = {}
+        if d:
+            g = d["gpu"]
+            out.update(gpu={"name": g["name"], "session": g["session"], "env": g.get("env", {}),
+                            "modes": g["modes"]},
+                       pulsar={"session": d["pulsar"]["session"], "afi": d["pulsar"]["afi"],
+                               "series": d["pulsar"]["series"]},
+                       hist=d.get("hist"), figure_mode=d.get("figure_mode"))
+        return out
+
     def snapshot(self) -> dict:
         self.jobs_cache = self.jobs()
         return {"time": time.time(), "root": str(self.root), "machine": self.machine(),
@@ -844,4 +871,4 @@ class Collector:
                 "timeline": self.timeline(), "evolution": self.evolution(), "openlane": self.openlane(),
                 "cloud": self.cloud(), "live": self.live(), "showcase": self.showcase(),
                 "wfmt": self.wfmt(), "llm": self.llm(), "f2hw": self.f2hw(), "f2det": self.f2det(),
-                "f2llm": self.f2llm()}
+                "f2llm": self.f2llm(), "gpuvs": self.gpuvs()}

@@ -225,6 +225,9 @@ def make_handler(hub: Hub):
                     img = fr.get(kind, {}).get(name)
                     return self._send(200, img, "image/png") if img else self._send(404, b"", "text/plain")
                 return self._json({"error": "unknown"})
+            if u.path in ("/api/receipt/verify", "/api/receipt/job"):   # stage 19: check a receipt
+                from . import receipts as Rc
+                return self._json(Rc.start(hub.c.root, q) if u.path.endswith("verify") else Rc.job(q))
             if u.path.startswith("/api/bench/"):
                 return self._json(bench_api(hub, u.path[len("/api/bench/"):], q))
             if u.path == "/api/layers":

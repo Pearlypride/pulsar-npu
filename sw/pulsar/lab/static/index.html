@@ -355,6 +355,11 @@ body.present.pm-bench #b-scope { height: calc(100% - 30px) !important; }
   </section>
 
   <section>
+    <h2><span data-i18n="lab.gpuvs.h">PULSAR против GPU</span> <span class="ii" tabindex="0" data-i18n-tip="lab.gpuvs.tip" data-tip="Предсказуемость, а не скорость: GPU быстрее на токен.">i</span></h2>
+    <div id="gpuvs"></div>
+  </section>
+
+  <section>
     <h2><span data-i18n="lab.wfmt.title">Форматы весов</span> <span class="ii" tabindex="0" data-i18n-tip="lab.wfmt.tip" data-tip="Веса короче 8 бит: упакованы в памяти, перед массивом их распаковывает блок с фиксированной задержкой 2 такта. Активации остаются INT8.">i</span></h2>
     <div id="wfmt"></div>
   </section>
@@ -894,6 +899,84 @@ function renderF2llm() {
   }
 }
 
+function renderGpuvs() {
+  const D = S.gpuvs || {}, el = $("gpuvs");
+  if (!el) return;
+  if (!D.gpu && !(D.receipts || []).length) { el.innerHTML = `<div class="sub">${t("lab.gpuvs.none")}</div>`; return; }
+  const meas = (w) => chip("ok", "●", w);
+  let h = `<div class="grid">`;
+  if (D.gpu) {
+    const G = D.gpu, P = D.pulsar.series, H = D.hist;
+    const b1 = (G.modes[D.figure_mode] || {}).groups?.find((r) => r.batch === 1 && !r.load);
+    h += `<div class="card" style="grid-column:1/-1"><h3>${t("lab.gpuvs.title")} ${meas(t("lab.gpuvs.m_gpu", {g: esc(G.name)}))} ${meas(t("lab.f2hw.measured"))}</h3>
+      <div class="big" style="font-size:18px">${t("lab.gpuvs.speed", {g: esc(G.name), a: b1 ? fmt(b1.step_ms.p50, 3) : "–", m: esc(D.figure_mode), b: fmt(P.sram.ms.p50, 3)})}</div>
+      <div style="overflow-x:auto;margin-top:10px"><table><tr><th>${t("lab.gpuvs.c_mode")}</th><th class="num">${t("lab.gpuvs.c_batch")}</th><th>${t("lab.gpuvs.c_load")}</th>
+        <th class="num">${t("lab.gpuvs.c_runs")}</th><th class="num">${t("lab.gpuvs.c_tok")}</th><th class="num">${t("lab.gpuvs.c_log")}</th>
+        <th class="num">${t("lab.gpuvs.c_first")}</th><th class="num">${t("lab.gpuvs.c_diff")}</th>
+        <th class="num">p50, ${t("lab.gpuvs.ms")}</th><th class="num">p99</th><th class="num">p99.9</th><th class="num">max</th></tr>${
+        Object.entries(G.modes).map(([m, x]) => x.groups ? x.groups.map((r) => `<tr><td>GPU ${esc(m)}</td><td class="num">${r.batch}</td><td>${r.load ? t("lab.gpuvs.yes") : t("lab.gpuvs.no")}</td>
+          <td class="num">${fmt(r.runs)}</td><td class="num">${r.tokens_equal === r.runs ? chip("ok", "=", fmt(r.tokens_equal) + "/" + fmt(r.runs)) : chip("serious", "≠", fmt(r.tokens_equal) + "/" + fmt(r.runs))}</td>
+          <td class="num">${r.logits_equal === r.runs ? chip("ok", "=", fmt(r.logits_equal) + "/" + fmt(r.runs)) : chip("serious", "≠", fmt(r.logits_equal) + "/" + fmt(r.runs))}</td>
+          <td class="num">${r.first_logit_diff_min ?? "–"}</td><td class="num">${r.max_abs_diff ? r.max_abs_diff.toPrecision(3) : "0"}</td>
+          <td class="num">${fmt(r.step_ms.p50, 3)}</td><td class="num">${fmt(r.step_ms.p99, 3)}</td><td class="num">${fmt(r.step_ms.p99_9, 3)}</td><td class="num">${fmt(r.step_ms.max, 3)}</td></tr>`).join("")
+          : `<tr><td>GPU ${esc(m)}</td><td colspan="11" class="sub">${t("lab.gpuvs.dropped")}: ${esc(String(x.dropped || "").slice(0, 120))}</td></tr>`).join("")}
+        ${["sram", "ddr4"].map((k) => `<tr><td>PULSAR n16t</td><td class="num">1</td><td>${t("lab.gpuvs.mem_" + k)}</td><td class="num">${fmt(P[k].token_runs)}</td>
+          <td class="num">${chip("ok", "=", t("lab.gpuvs.all"))}</td><td class="num">${t("lab.gpuvs.golden")}</td><td class="num">–</td><td class="num">0</td>
+          <td class="num">${fmt(P[k].ms.p50, 3)}</td><td class="num">${fmt(P[k].ms.p99, 3)}</td><td class="num">${fmt(P[k].ms.p99_9, 3)}</td><td class="num">${fmt(P[k].ms.max, 3)}</td></tr>`).join("")}
+      </table></div>
+      <div class="sub" style="margin-top:8px">${t("lab.gpuvs.legend", {g: esc(G.name), s: esc(G.session)})}</div>`;
+    if (H) h += `<div class="grid" style="margin-top:12px;grid-template-columns:1fr 1fr">
+        <div><div class="legend"><span><i style="background:var(--s1)"></i>${t("lab.gpuvs.h_sram")}</span></div><div id="gpuvs-sram"></div></div>
+        <div><div class="legend"><span><i style="background:var(--s3)"></i>${t("lab.gpuvs.h_b1", {g: esc(G.name), m: esc(D.figure_mode)})}</span></div><div id="gpuvs-b1"></div></div>
+        <div><div class="legend"><span><i style="background:var(--s2)"></i>${t("lab.gpuvs.h_ddr4")}</span></div><div id="gpuvs-ddr4"></div></div>
+        <div><div class="legend"><span><i style="background:var(--s4)"></i>${t("lab.gpuvs.h_b1l", {g: esc(G.name), m: esc(D.figure_mode)})}</span></div><div id="gpuvs-b1l"></div></div></div>
+        <div class="sub">${t("lab.gpuvs.h_note")}</div>`;
+    h += `</div>`;
+  }
+  const R = D.receipts || [];
+  if (R.length) h += `<div class="card" style="grid-column:1/-1"><h3>${t("lab.gpuvs.r_title")}</h3>
+      <div class="sub" style="margin-bottom:8px">${t("lab.gpuvs.r_sub")}</div>
+      <div style="overflow-x:auto"><table><tr><th>${t("lab.gpuvs.r_name")}</th><th class="num">${t("lab.gpuvs.r_in")}</th><th class="num">${t("lab.gpuvs.r_out")}</th>
+        <th>${t("lab.gpuvs.r_logits")}</th><th class="num">${t("lab.gpuvs.r_cycles")}</th><th>AFI</th></tr>${
+        R.map((r) => `<tr><td>${esc(r.name)}</td><td class="num">${r.input_tokens}</td><td class="num">${r.output_tokens}</td>
+          <td><code>${esc(r.logits_sha256.slice(0, 16))}…</code></td><td class="num">${r.cycles.map(fmt).join(", ")}</td><td><code>${esc(r.afi || "–")}</code></td></tr>`).join("")}</table></div>
+      <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <select id="rc-name">${R.map((r) => `<option>${esc(r.name)}</option>`).join("")}</select>
+        <select id="rc-k">${[4, 8, 16].map((k) => `<option value="${k}">${t("lab.gpuvs.r_k", {k})}</option>`).join("")}</select>
+        <select id="rc-t">${["none", "token", "cycles", "weight"].map((x) => `<option value="${x}">${t("lab.gpuvs.t_" + x)}</option>`).join("")}</select>
+        <button id="rc-go">${t("lab.gpuvs.r_go")}</button></div>
+      <div id="rc-out" class="sub" style="margin-top:8px"></div></div>`;
+  el.innerHTML = h + "</div>";
+  if (D.gpu && D.hist) {
+    const E = D.hist.edges_ms, sr = D.hist.series;
+    const bars = (k, color) => (sr[k] || []).map((n, i) => ({label: fmt(E[i], E[i] < 10 ? 2 : 1), value: n, color,
+      tip: `${fmt(E[i], 3)} – ${fmt(E[i + 1], 3)} ${t("lab.gpuvs.ms")}: <b>${fmt(n)}</b>`}));
+    const x = {h: 140, xLabel: t("lab.gpuvs.x")};
+    barChart($("gpuvs-sram"), bars("sram", "var(--s1)"), x);
+    barChart($("gpuvs-ddr4"), bars("ddr4", "var(--s2)"), x);
+    barChart($("gpuvs-b1"), bars("gpu_b1", "var(--s3)"), x);
+    barChart($("gpuvs-b1l"), bars("gpu_b1l", "var(--s4)"), x);
+  }
+  const go = $("rc-go");
+  if (go) go.onclick = async () => {
+    const out = $("rc-out"), q = new URLSearchParams({name: $("rc-name").value, tokens: $("rc-k").value, tamper: $("rc-t").value});
+    go.disabled = true;
+    const j = await (await fetch("/api/receipt/verify?" + q)).json();
+    if (j.error) { out.textContent = j.error; go.disabled = false; return; }
+    const poll = async () => {
+      const s = await (await fetch("/api/receipt/job?id=" + j.id)).json();
+      if (s.state === "running") { out.innerHTML = t("lab.gpuvs.r_run", {d: s.done, n: s.total}); setTimeout(poll, 1000); return; }
+      go.disabled = false;
+      const r = s.result || {};
+      if (s.state !== "done") { out.textContent = r.error || "error"; return; }
+      out.innerHTML = (r.tamper ? `<div>${t("lab.gpuvs.r_tampered")}: ${esc(r.tamper)}</div>` : "") +
+        `<div class="big" style="font-size:16px">${r.ok ? chip("ok", "✓", t("lab.gpuvs.r_ok")) : chip("crit", "✕", t("lab.gpuvs.r_bad"))}${r.partial ? " " + t("lab.gpuvs.r_partial", {k: r.token_runs_checked}) : ""}</div>` +
+        `<table>${(r.checks || []).map((c) => `<tr><td>${c.ok ? "✓" : "✕"}</td><td>${esc(c.name)}</td><td class="sub">${esc(c.detail)}</td></tr>`).join("")}</table>`;
+    };
+    poll();
+  };
+}
+
 function renderF2det() {
   const A = S.f2det || {}, box = $("f2det");
   if (!box) return;
@@ -1027,7 +1110,7 @@ function renderOpenlane() {
 const dur_ = (s) => dur(s);
 const R = {machine: renderTiles, jobs: () => { renderTiles(); renderJobs(); }, pipelines: renderJobs, logs: renderLogs,
   builds: renderBuilds, tests: () => { renderTests(); renderTiles(); }, model_vs_rtl: () => { renderTests(); renderTiles(); },
-  ci: () => { renderTests(); renderTiles(); }, metrics: renderMetrics, wfmt: renderWfmt, llm: renderLlm, f2hw: () => { renderF2hw(); renderF2llm(); renderF2det(); }, f2det: renderF2det, f2llm: renderF2llm, actions: renderFeed, timeline: renderTimeline, showcase: () => {},
+  ci: () => { renderTests(); renderTiles(); }, metrics: renderMetrics, wfmt: renderWfmt, llm: renderLlm, f2hw: () => { renderF2hw(); renderF2llm(); renderF2det(); }, f2det: renderF2det, f2llm: renderF2llm, gpuvs: renderGpuvs, actions: renderFeed, timeline: renderTimeline, showcase: () => {},
   evolution: () => window.__chipEvolution && window.__chipEvolution(S.evolution),
   openlane: renderOpenlane, cloud: () => { renderTiles(); renderJobs(); },
   live: () => window.__chipLive && window.__chipLive(S.live),
