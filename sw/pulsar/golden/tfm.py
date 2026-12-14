@@ -113,6 +113,7 @@ class TfmUnit:
         self.vp = np.zeros(VP_WORDS, np.uint32)
         self.best = (0, 0)
         self.token = self.pos = self.next = 0
+        self.tap = None          # optional tap(first_token, products) of every ARGMAX (receipts)
 
     def index(self, idx: int) -> int:
         return (0, self.token >> 4, self.token >> 2, self.pos)[idx]
@@ -238,6 +239,8 @@ class TfmUnit:
 
     def _argmax(self, m, i: Vec) -> None:
         prod = self._acc(m, i.src, i.n) * self._words(i.p, i.n).astype(np.int64)
+        if self.tap is not None:
+            self.tap(i.aux2, prod)
         best = None if i.aux & 1 else self.best
         for j in range(i.n):                               # the first largest wins
             if best is None or int(prod[j]) > best[0]:
