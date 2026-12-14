@@ -213,6 +213,76 @@ def _write(path: str, d: dict) -> None:
     print(f"wrote {f}")
 
 
+def llm_cmd(args, spec, dev, info, b) -> int:
+    """Greedy text from the card for the bundle's prompts; every token against the integer
+    reference, every token's counters against the cycle model (on-chip memory: equal)."""
+    from . import llm as L
+    clk = ses.run(ses.measure_clock(), dev)
+    if clk["mhz"] is None and not args.model:
+        clk = {**clk, "by_host": clock_by_host(dev, 1.0)}
+    meta = _meta(args, spec, info, clk)
+    mhz = spec.clock_mhz
+    if args.reload or not ses.run(L.loaded(b), dev):
+        t0 = time.monotonic()
+        print(f"loading {len(b.data) / 2 ** 20:.2f} MiB through PCIS (BAR4)")
+        ses.run(L.load(b, progress=_progress), dev)
+        print(f"  done in {time.monotonic() - t0:.2f} s")
+        assert ses.run(L.loaded(b), dev), "the image read back differs"
+    r0 = ses.run(L.init(b), dev)
+    assert _status(r0), f"init program: STATUS {r0['status']:#x}"
+    pred = (b.meta.get("predicted") or {}).get(spec.memory)
+    on_chip = spec.memory == S.MEM_SRAM
+    prompts = b.meta["prompts"][:args.prompts or None]
+    rows, all_runs, wrong, t_host = [], [], 0, 0.0
+    for rep in range(args.repeat):
+        for k, p in enumerate(prompts):
+            ref, n0 = p["tokens"], len(p["prompt_tokens"])
+            count = min(args.tokens or len(ref) - n0, len(ref) - n0)
+            t0 = time.monotonic()
+            out, runs = ses.run(L.generate(b, p["prompt_tokens"], count, probes=args.probes), dev)
+            dt = time.monotonic() - t0
+            t_host += dt
+            bad = sum(a != r for a, r in zip(out, ref))
+            wrong += bad + sum(not _status(r) for r in runs)
+            all_runs += runs
+            row = {"repeat": rep, "prompt": p["text"], "prompt_tokens": n0, "tokens": out,
+                   "tokens_wrong": bad, "text": L.text_of(b, out),
+                   "cycles": [r["cycles"] for r in runs], "host_seconds": dt,
+                   "counters": {n: sorted({r[n] for r in runs}) for n in S.COUNTERS}}
+            if args.probes:
+                used, other = ("sram", "ddr") if on_chip else ("ddr", "sram")
+                row["probe_distinct"] = len({json.dumps(r["probes"][used], sort_keys=True) for r in runs})
+                row["other_port_silent"] = not any(any(r["probes"][other].values()) for r in runs)
+                row["probe"] = runs[-1]["probes"][used]
+            rows.append(row)
+            if rep == 0:
+                print(f"\n[{k}] {len(out) - n0} new tokens, {bad} differ from the reference, cycles "
+                      f"{min(row['cycles']):,} .. {max(row['cycles']):,}:\n{row['text']}")
+    s = L.summary(all_runs, mhz)
+    counters = {n: sorted({r[n] for r in all_runs}) for n in S.COUNTERS}
+    exact = pred is not None and all(counters[n] == [pred["counters"][n]] for n in S.COUNTERS)
+    print(f"\n{s['tokens']:,} token runs, {wrong} wrong; cycles per token {s['cycles_min']:,} .. "
+          f"{s['cycles_max']:,} ({s['cycles_distinct']} distinct values), {s['ms_per_token']:.3f} ms, "
+          f"{s['tokens_per_s']:.1f} tokens/s at {mhz:g} MHz; host loop {len(all_runs) / t_host:.1f} tokens/s")
+    if pred is not None:
+        print(f"cycle model: {pred['counters']['cycles']:,} cycles per token; "
+              + ("every run equals it in all ten counters" if exact else "runs differ from it"))
+    if on_chip:
+        print("on-chip memory: " + ("one number for every token and position"
+                                    if s["cycles_distinct"] == 1 else "cycles DIFFER between tokens"))
+    _write(args.out, {"meta": meta, "kind": "llm", "model": b.meta.get("model"), "image_sha256": b.sha256,
+                      "shape": b.shape, "info": b.meta.get("info"), "init": {n: r0[n] for n in S.COUNTERS},
+                      "summary": s, "counters": counters, "predicted": pred, "equals_model": exact,
+                      "wrong": wrong, "host_tokens_per_s": len(all_runs) / t_host, "rows": rows})
+    if wrong or (on_chip and (s["cycles_distinct"] != 1 or (pred is not None and not exact))):
+        return 1
+    return 0
+
+
+def _status(res: dict) -> bool:
+    return res["status"] & 0b110 == 0b010
+
+
 def measure(args, spec, dev, info) -> int:
     """bench / soak / micro on a device."""
     from . import hw
@@ -366,6 +436,15 @@ def main(argv=None) -> int:
     m.add_argument("--gap-runs", type=int, default=200)
     m.add_argument("--out", required=True)
     m.add_argument("--afi", default=None)
+    m = sub.add_parser("llm", help="a language model token by token (stage 18, configuration n16t)")
+    m.add_argument("--bundle", default="build/llm_f2/stories15M", help="directory made by benchmarks/llm_f2.py")
+    m.add_argument("--prompts", type=int, default=0, help="first K prompts of the bundle (0: all)")
+    m.add_argument("--tokens", type=int, default=0, help="new tokens per prompt (0: as many as the reference has)")
+    m.add_argument("--repeat", type=int, default=1, help="run the whole set this many times")
+    m.add_argument("--probes", action="store_true", help="read the port probes after every token")
+    m.add_argument("--reload", action="store_true")
+    m.add_argument("--out", required=True)
+    m.add_argument("--afi", default=None)
     args = ap.parse_args(argv)
     spec = S.CONFIGS[args.config]
     if args.mem == S.MEM_SRAM:
@@ -392,11 +471,18 @@ def main(argv=None) -> int:
 
     net = network_for(spec, args.net, args.wfmt) if args.cmd == "run" else None
     cm = compile_for(spec, net) if net is not None else None
+    bundle = None
+    if args.cmd == "llm":
+        from .llm import Bundle
+        bundle = Bundle.load(args.bundle)
+        if len(bundle.data) > spec.dram_bytes:
+            raise SystemExit("the image does not fit this memory")
     if args.model:
         from .device import ModelCard
         if args.cmd in ("bench", "soak"):
             cm = compile_for(spec, network_for(spec, args.net, args.wfmt))
-        dev = ModelCard(spec, cm, mem_bytes=1 << 30, phase_from_time=args.cmd != "run")
+        dev = ModelCard(spec, cm, mem_bytes=1 << (25 if bundle else 30), phase_from_time=args.cmd != "run",
+                        llm=bundle)
     else:
         from .device import Mmio
         dev = Mmio(args.slot, window=spec.dram_bytes)
@@ -404,10 +490,11 @@ def main(argv=None) -> int:
     print(f"PULSAR AFI: N = {info['n']}, AXI {info['axi_w']} bit, ID {info['id']:#010x}, "
           f"DDR4 {'ready' if info['ddr_ready'] else 'NOT calibrated yet'}")
     c = spec.cfg
-    if ((info["n"], info["axi_w"], info["w_pack"], info["w_aff"], info["w_zp"], info["sram_bytes"])
-            != (c.n, c.axi_w, c.w_pack, c.w_aff, c.w_zp, spec.sram_bytes)):
+    if ((info["n"], info["axi_w"], info["w_pack"], info["w_aff"], info["w_zp"], info["sram_bytes"], info["tfm"])
+            != (c.n, c.axi_w, c.w_pack, c.w_aff, c.w_zp, spec.sram_bytes, c.tfm)):
         raise SystemExit(f"the AFI is N = {info['n']} / {info['axi_w']} bit, decoder "
-                         f"{info['w_pack']:d}{info['w_aff']:d}{info['w_zp']:d}, on-chip memory "
+                         f"{info['w_pack']:d}{info['w_aff']:d}{info['w_zp']:d}, transformer unit "
+                         f"{info['tfm']:d}, on-chip memory "
                          f"{info['sram_bytes'] >> 10} KiB; pass the matching --config "
                          f"({', '.join(sorted(S.CONFIGS))})")
     ses.run(ses.wait_ddr(), dev)
@@ -430,6 +517,8 @@ def main(argv=None) -> int:
         return 0
     if args.cmd in ("bench", "soak", "micro", "prefix"):
         return measure(args, spec, dev, info)
+    if args.cmd == "llm":
+        return llm_cmd(args, spec, dev, info, bundle)
     # run
     if args.reload or not ses.run(ses.loaded(cm), dev):
         t0 = time.monotonic()

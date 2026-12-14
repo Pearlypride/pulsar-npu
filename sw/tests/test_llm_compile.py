@@ -57,3 +57,39 @@ def test_every_position_and_state(setup):
         assert mach.tfm.best[0] == int(want.max())
     h = q.rmsnorm(q.hidden(np.array(seq, np.int64)), "nf")[-1]
     assert np.array_equal(mach.abuf[:CFG.d // 16].reshape(-1), h)
+
+
+def test_f2_session_on_the_model_card_and_one_cycle_count(setup):
+    """The host sequences of pulsar.f2.llm on the Python model of the card (configuration
+    n16t, on-chip memory): text equals the reference; the cycle model gives the same ten
+    counters for every token and position (indexed LOADs are aligned to their bursts)."""
+    from pulsar.f2 import llm as L
+    from pulsar.f2 import session as ses
+    from pulsar.f2 import spec as S
+    from pulsar.f2.device import ModelCard
+    m, cal, wins = setup
+    sp = S.CONFIGS["n16t"].on_sram()
+    q = B.quantize(m, cal, wins, "AF4", method="gptq", aff_group=1)
+    b = L.bundle_of(compile_llm(q, sp.cfg, 1 << 20))
+    dev = ModelCard(sp, llm=b, mem_bytes=1 << 20)
+    info = ses.run(ses.probe(), dev)
+    assert info["tfm"] and info["axi_w"] == 128 and info["config_word"] == sp.config_word()
+    ses.run(ses.select_mem(S.MEM_SRAM), dev)
+    ses.run(L.load(b), dev)
+    assert ses.run(L.loaded(b), dev)
+    assert ses.run(L.init(b), dev)["status"] & 0b110 == 0b010
+    prompt = [2, 11]
+    out, runs = ses.run(L.generate(b, prompt, 14), dev)
+    assert out == q.generate(prompt, 14)
+    base, _ = L.predicted(sp, b, 1, 0)
+    assert all({k: r[k] for k in S.COUNTERS} == base for r in runs)
+    for tok, pos in [(0, 0), (63, 15), (17, 7), (40, 3), (31, 12)]:
+        assert L.predicted(sp, b, tok, pos)[0] == base, (tok, pos)
+    # through the DDR4 model the same program, other counters
+    assert L.predicted(S.CONFIGS["n16t"], b, 1, 0)[0]["cycles"] != base["cycles"]
+    # the bundle survives a round trip through its files
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        b.save(tmp)
+        b2 = L.Bundle.load(tmp)
+    assert (b2.data, b2.words("token"), b2.shape) == (b.data, b.words("token"), b.shape)

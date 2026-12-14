@@ -51,7 +51,7 @@ def probe():
     pid = yield ("rd", S.CSR_ID)
     mhz = yield ("rd", S.CL_CLK_MHZ)
     sram = (cfg >> 28) & 0xF
-    return {"n": cfg & 0xFF, "axi_w": (cfg >> 8) & 0xFFFF, "ddr_ready": bool(st & 1),
+    return {"n": cfg & 0xFF, "axi_w": (cfg >> 8) & 0x7FFF, "tfm": bool(cfg >> 23 & 1), "ddr_ready": bool(st & 1),
             "id": pid, "pulsar_n": pid & 0xFF, "version": (pid >> 8) & 0xFF,
             "clk_mhz_nominal": mhz, "config_word": cfg,
             "w_pack": bool(cfg >> 24 & 1), "w_aff": bool(cfg >> 25 & 1),

@@ -226,6 +226,9 @@ case ${1:-status} in
       "$LOGIN@$H:$REMOTE/benchmarks/models/"
     rsync -a -e "ssh ${SSH_OPTS[*]}" "$ROOT"/benchmarks/data/mnist/t10k-* "$LOGIN@$H:$REMOTE/benchmarks/data/mnist/"
     rsync -a -e "ssh ${SSH_OPTS[*]}" "$ROOT/build/f2_bounds/" "$LOGIN@$H:$REMOTE/build/f2_bounds/" 2> /dev/null || true
+    # stage 18: the language model bundle of benchmarks/llm_f2.py (image, reference tokens)
+    rsh "mkdir -p $REMOTE/build/llm_f2"
+    rsync -a -e "ssh ${SSH_OPTS[*]}" "$ROOT/benchmarks/results/llm_f2_bundle/" "$LOGIN@$H:$REMOTE/build/llm_f2/" 2> /dev/null || true
     rsh "set -e
       command -v python3.12 > /dev/null || sudo dnf install -y -q python3.12 python3.12-pip
       [ -d ~/aws-fpga ] || git clone -q -b f2 https://github.com/aws/aws-fpga ~/aws-fpga

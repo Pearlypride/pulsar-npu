@@ -31,3 +31,6 @@ benchmarks/data/
 /.lab/
 /sw/pulsar/lab/static/vendor/
 /asic/*/runs/
+
+# The image and vocabulary of the stage-18 card session (make bench-llm-f2 writes them)
+benchmarks/results/llm_f2_bundle/

@@ -49,11 +49,18 @@ from pulsar.llm import model as M  # noqa: E402
 from pulsar.config import PulsarConfig  # noqa: E402
 from pulsar.golden.machine import Machine  # noqa: E402
 from pulsar.llm.compile import compile_llm, run_tokens  # noqa: E402
+from pulsar.f2 import llm as FL  # noqa: E402
+from pulsar.f2 import spec as F2S  # noqa: E402
 
 MODELS = {"stories15M": "stories15M.bin", "stories42M": "stories42M.bin"}
 PROMPTS = ("Once upon a time", "One day, a little girl named Lily found",
            "Tom and his dog went to the park. They saw", "The sun was shining and the birds")
 NEW_TOKENS = 96
+# Prompts of the card session (pulsar-f2 llm): each is continued to the full context, so
+# every position 0 .. 254 is run; the reference tokens come from the integer reference.
+CARD_PROMPTS = PROMPTS + ("Lily and Ben were playing in the garden when", "The little cat was very hungry, so",
+                          "Mom said, \"Do not touch the", "A big red ball rolled down the hill and")
+BUNDLE = ROOT / "benchmarks" / "results" / "llm_f2_bundle"     # not committed (.gitignore)
 MACHINE_TOKENS = 32           # tokens per prompt generated on the golden machine as well
 HW = PulsarConfig(w_pack=True, w_aff=True, w_zp=True, tfm=True)
 MEM_BYTES = 16 << 20          # the on-chip memory of the F2 build (ADR-0029)
@@ -107,6 +114,18 @@ def gen_float(m, prompt, count):
     for _ in range(count):
         out.append(int(np.argmax(M.forward(m, np.array(out, np.int64))[-1])))
     return out
+
+
+def _reference_job(k):
+    ids = _M["card_ids"][k]
+    return _M["q"].generate(ids, _M["window"] - len(ids))
+
+
+def _predict_job(job):
+    mem, tok, pos = job
+    spec = F2S.CONFIGS["n16t"]
+    c, pr = FL.predicted(spec.on_sram() if mem == F2S.MEM_SRAM else spec, _M["bundle"], tok, pos)
+    return {"memory": mem, "token": tok, "pos": pos, "counters": c, "probe": pr}
 
 
 def _machine_job(k):
@@ -205,6 +224,35 @@ def main() -> None:
     print(f"image: {json.dumps(img.info)}\ngolden machine = reference on the first {MACHINE_TOKENS} tokens: "
           f"{[t['machine_equals_reference'] for t in texts]}", flush=True)
     assert all(t["machine_equals_reference"] for t in texts)
+    # the bundle of the card session: the image, the reference tokens of CARD_PROMPTS up to
+    # the full context, the vocabulary, the cycle model's counters of a token
+    assert HW == F2S.CONFIGS["n16t"].cfg
+    card = [[BOS, *sp.encode(p)] for p in CARD_PROMPTS[:2 if a.quick else None]]
+    bundle = FL.bundle_of(img)
+    _M.update(q=q, card_ids=card, window=window, bundle=bundle)
+    jobs = [(F2S.MEM_SRAM, 1, 0), (F2S.MEM_SRAM, 31999, window - 1), (F2S.MEM_SRAM, 12345, 100),
+            (F2S.MEM_DDR4, 1, 0)]
+    with E._pool(min(a.jobs, len(card) + len(jobs))) as pool:
+        fr = [pool.submit(_reference_job, k) for k in range(len(card))]
+        fp = [pool.submit(_predict_job, j) for j in jobs]
+        refs, preds = [f.result() for f in fr], [f.result() for f in fp]
+    sram = [p for p in preds if p["memory"] == F2S.MEM_SRAM]
+    assert all(p["counters"] == sram[0]["counters"] and p["probe"] == sram[0]["probe"] for p in sram), \
+        "the cycle model gives different counters for different tokens / positions"
+    predicted = {F2S.MEM_SRAM: {"counters": sram[0]["counters"], "probe": sram[0]["probe"],
+                                "checked": [[p["token"], p["pos"]] for p in sram]},
+                 F2S.MEM_DDR4: {"counters": preds[-1]["counters"], "probe": preds[-1]["probe"],
+                                "note": "refresh phase 0; on the card the phase is not controlled"}}
+    card_prompts = [{"text": t, "prompt_tokens": ids, "tokens": r, "reference_text": sp.decode(r)}
+                    for t, ids, r in zip(CARD_PROMPTS, card, refs)]
+    bundle.meta = {"model": a.model, "info": img.info, "prompts": card_prompts, "predicted": predicted,
+                   "vocab": [sp.id_to_piece(i) for i in range(sp.get_piece_size())]}
+    bundle.save(BUNDLE / tag)
+    mhz = F2S.CONFIGS["n16t"].clock_mhz
+    cyc = predicted[F2S.MEM_SRAM]["counters"]["cycles"]
+    print(f"bundle {BUNDLE / tag}: sha256 {bundle.sha256[:16]}, {len(card)} prompts to the full context; cycle "
+          f"model: {cyc:,} cycles per token from the on-chip memory ({mhz * 1e6 / cyc:.1f} tokens/s at {mhz:g} MHz), "
+          f"{predicted[F2S.MEM_DDR4]['counters']['cycles']:,} through the DDR4 model", flush=True)
     c = m.cfg
     res = {"kind": "software: integer reference, nothing on RTL or on a card",
            "model": a.model, "source": f"karpathy/tinyllamas {MODELS[a.model]} (MIT)",
@@ -217,6 +265,8 @@ def main() -> None:
            "test_windows": len(test_w), "test_tokens_scored": sum(len(w) - 1 for w in test_w),
            "chosen": chosen, "rows": rows, "image": {**img.info, "memory_bytes": MEM_BYTES},
            "machine_tokens": MACHINE_TOKENS, "new_tokens": NEW_TOKENS, "texts": texts,
+           "card": {"config": "n16t", "clock_mhz": mhz, "image_sha256": bundle.sha256,
+                    "prompts": card_prompts, "predicted": predicted},
            "seconds": time.time() - t0}
     (E.OUT / f"llm_f2_{tag}.json").write_text(json.dumps(res, indent=1, ensure_ascii=False) + "\n")
     print(f"done in {time.time() - t0:.0f} s")

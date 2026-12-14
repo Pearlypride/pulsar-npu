@@ -35,11 +35,14 @@ module pulsar_cl_core #(
     parameter int unsigned DSP_CHAIN   = 0,
     parameter bit          USE_DSP     = 1'b0,
     parameter bit          ACT_LUT     = 1'b1,
-    parameter bit          W_PACK      = 1'b0,  // weight decoder (ADR-0024)
-    parameter bit          W_AFF       = 1'b0,  // decoder v2: affine formats (ADR-0027)
-    parameter bit          W_ZP        = 1'b0,  // decoder v2: zero points
-    parameter int unsigned SRAM_AW     = 0,     // on-chip memory: 2**SRAM_AW x 64 bytes; 0 none
-    parameter int unsigned SRAM_RD_LAT = 10,    // its timing (pulsar.perf.f2.F2_SRAM)
+    parameter bit          W_PACK      = 1'b0,   // weight decoder (ADR-0024)
+    parameter bit          W_AFF       = 1'b0,   // decoder v2: affine formats (ADR-0027)
+    parameter bit          W_ZP        = 1'b0,   // decoder v2: zero points
+    parameter bit          TFM         = 1'b0,   // transformer unit (ADR-0030)
+    parameter int unsigned KV_ROWS     = 65536,  // its key / value memory, rows of N bytes
+    parameter int unsigned KV_LAT      = 3,      // read latency of that memory
+    parameter int unsigned SRAM_AW     = 0,      // on-chip memory: 2**SRAM_AW x 64 bytes; 0 none
+    parameter int unsigned SRAM_RD_LAT = 10,     // its timing (pulsar.perf.f2.F2_SRAM)
     parameter int unsigned SRAM_B_LAT  = 4,
     parameter int unsigned CLK_MHZ     = 250
 ) (
@@ -201,6 +204,7 @@ module pulsar_cl_core #(
       .W_PACK    (W_PACK),
       .W_AFF     (W_AFF),
       .W_ZP      (W_ZP),
+      .TFM       (TFM),
       .SRAM_AW   (SRAM_AW)
   ) u_ocl (
       .clk_i,
@@ -277,7 +281,10 @@ module pulsar_cl_core #(
       .ACT_LUT    (ACT_LUT),
       .W_PACK     (W_PACK),
       .W_AFF      (W_AFF),
-      .W_ZP       (W_ZP)
+      .W_ZP       (W_ZP),
+      .TFM        (TFM),
+      .KV_ROWS    (KV_ROWS),
+      .KV_LAT     (KV_LAT)
   ) u_pulsar (
       .clk_i,
       .rst_i,

@@ -8,7 +8,7 @@
 //
 // CL registers (offset from 0x1000):
 //   0x00 MAGIC      0x50463201 ("PF2", layout 1)
-//   0x04 CONFIG     [7:0] N, [23:8] AXI_DATA_W, [24] W_PACK, [25] W_AFF, [26] W_ZP (weight
+//   0x04 CONFIG     [7:0] N, [22:8] AXI_DATA_W, [23] TFM (transformer unit, ADR-0030), [24] W_PACK, [25] W_AFF, [26] W_ZP (weight
 //                   decoder, ADR-0024 / ADR-0027), [27] the stage-14 registers below are
 //                   present, [31:28] on-chip memory: 0 none, else log2(bytes) - 16
 //   0x08 STATUS     [0] DDR4 calibrated (sh_cl_ddr_is_ready), [1] PULSAR IRQ line,
@@ -41,6 +41,7 @@ module pulsar_f2_ocl #(
     parameter bit          W_PACK     = 1'b0,
     parameter bit          W_AFF      = 1'b0,
     parameter bit          W_ZP       = 1'b0,
+    parameter bit          TFM        = 1'b0,
     parameter int unsigned SRAM_AW    = 0      // on-chip memory of 2**SRAM_AW x 64 bytes
 ) (
     input  logic              clk_i,
@@ -198,7 +199,7 @@ module pulsar_f2_ocl #(
   always_comb begin
     unique case (ar_q[7:0])
       8'h00: cl_rdata = Magic;
-      8'h04: cl_rdata = {SramCode, 1'b1, W_ZP, W_AFF, W_PACK, 16'(AXI_DATA_W), 8'(N)};
+      8'h04: cl_rdata = {SramCode, 1'b1, W_ZP, W_AFF, W_PACK, TFM, 15'(AXI_DATA_W), 8'(N)};
       8'h08: cl_rdata = {27'h0, sram_qfull_i, mem_sel_i, busy_i, irq_i, ddr_ready_i};
       8'h0C: cl_rdata = 32'(CLK_MHZ);
       8'h10: cl_rdata = cycles_q[31:0];

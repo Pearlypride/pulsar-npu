@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 The PULSAR Authors
+#
+# The F2 session of stage 18 (ADR-0030): one bitstream (configuration n16t: n16v3 plus the
+# transformer unit), the language model stories15M whole in the 16 MiB on-chip memory,
+# text generated token by token; the same through the DDR4; the networks of stage 15 again
+# as a control. PAID (about $2 per hour): the instance must be up
+# (scripts/f2_run.sh up --minutes N --session s4; setup) and is terminated by
+# `scripts/f2_run.sh down`.
+#
+#   scripts/f2_llm_session.sh <agfi> [repeats] [session]
+#       -> build/f2/hw/<session>/*.json on the instance (scripts/f2_run.sh pull)
+#
+# The bundle (image, reference tokens, cycle model) is made by `make bench-llm-f2` and
+# copied by `scripts/f2_run.sh setup`. The steps run ON THE INSTANCE, detached; this script
+# loads the AFI (which records the evidence), starts them and follows their log until
+# "SESSION DONE"; started again, it only follows.
+#
+# pulsar-f2 llm exits with an error if any token differs from the integer reference, and in
+# the on-chip mode unless every token run takes the cycle model's number of cycles.
+set -uo pipefail
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+AGFI=${1:?agfi-...}
+REP=${2:-10}
+S=${3:-s4}
+O=build/f2/hw/$S
+R="$ROOT/scripts/f2_run.sh"
+
+if ! "$R" ssh "test -f pulsar/$O/logs/session.log"; then
+  "$R" ssh "mkdir -p pulsar/$O/logs"
+  "$R" f2 --config n16t afi-load "$AGFI" || exit 1
+  "$R" ssh "cat > pulsar/$O/logs/steps.sh" << EOF
+#!/bin/bash
+cd ~/pulsar
+A=$AGFI; O=$O; B=build/llm_f2/stories15M
+F="sudo env PATH=\$PATH:/usr/local/bin .venv/bin/pulsar-f2 --config n16t"
+fail=0
+step() { echo; echo "=== \$(date -u +%T) \$*"; "\$@" || { echo "*** FAILED (\$?): \$*"; fail=\$((fail + 1)); }; }
+step sha256sum \$B/image.bin \$B/bundle.json
+step \$F probe --seconds 20
+# 1. the language model from the on-chip memory (MEM_SEL = 1): every prompt to the full context
+step \$F --mem sram llm --bundle \$B --reload --probes --afi \$A --out \$O/sram_llm.json
+step \$F --mem sram llm --bundle \$B --repeat $REP --afi \$A --out \$O/sram_llm_repeat.json
+# 2. the same image and programs through the DDR4 (MEM_SEL = 0), the same bitstream
+step \$F llm --bundle \$B --reload --probes --afi \$A --out \$O/ddr_llm.json
+step \$F llm --bundle \$B --repeat $REP --afi \$A --out \$O/ddr_llm_repeat.json
+# 3. back to the on-chip memory after the DDR4 runs: the same number again
+step \$F --mem sram llm --bundle \$B --reload --repeat 2 --afi \$A --out \$O/sram_llm_again.json
+# 4. control: the networks of stage 15 on this bitstream (the array and the decoder as before)
+step \$F --mem sram run selftest
+step \$F --mem sram bench selftest --runs 2000 --probes --afi \$A --out \$O/sram_selftest.json
+step \$F --mem sram --wfmt AF4 bench mnist --runs 2000 --probes --afi \$A --out \$O/sram_mnist_af4.json
+step \$F --mem sram --wfmt AF4 bench resnet18 --runs 300 --inputs 4 --probes --afi \$A --out \$O/sram_resnet18_af4.json
+echo; echo "session steps failed: \$fail"
+echo "SESSION DONE"
+EOF
+  "$R" ssh "chmod +x pulsar/$O/logs/steps.sh; nohup setsid pulsar/$O/logs/steps.sh > pulsar/$O/logs/session.log 2>&1 < /dev/null & sleep 1; echo started"
+fi
+
+until "$R" ssh "grep -q 'SESSION DONE' pulsar/$O/logs/session.log" 2> /dev/null; do sleep 20; done
+"$R" ssh "grep -E '^===|token runs|cycle model:|on-chip memory:|cycles min|FAILED|bit-exact|WRONG|session steps' pulsar/$O/logs/session.log"
+"$R" ssh "grep -q 'session steps failed: 0' pulsar/$O/logs/session.log"

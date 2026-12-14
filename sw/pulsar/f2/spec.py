@@ -12,6 +12,7 @@ from pulsar.perf.f2 import (F2_DDR4, F2_MHZ, F2_SRAM, F2_SRAM16, PROBE, SRAM16_A
 
 # ------------------------------------------------------------------ OCL (AppPF BAR0)
 CSR_CTRL, CSR_STATUS, CSR_PROG, CSR_ID, CSR_CNT0 = 0x00, 0x04, 0x08, 0x0C, 0x10
+CSR_TOKEN, CSR_POS, CSR_NEXT = 0x40, 0x44, 0x48      # transformer unit (stage 18, ADR-0030)
 COUNTERS = ["cycles", "array_rows", "array_wait_data", "array_wait_drain", "array_starve",
             "dma_busy", "dma_wait_sync", "insns", "prologue", "array_wait_data_steady"]
 CL = 0x1000
@@ -67,7 +68,7 @@ class F2Spec:
     def config_word(self) -> int:
         """The CL register CONFIG of this build."""
         c = self.cfg
-        return (c.n | (c.axi_w << 8) | (int(c.w_pack) << 24) | (int(c.w_aff) << 25)
+        return (c.n | (c.axi_w << 8) | (int(c.tfm) << 23) | (int(c.w_pack) << 24) | (int(c.w_aff) << 25)
                 | (int(c.w_zp) << 26) | (1 << 27) | ((self.sram_aw - 10 if self.sram_aw else 0) << 28))
 
     def path(self, timing: MemTiming | None = None, probe: PortProbe | None = None) -> F2Path:
@@ -89,7 +90,8 @@ class F2Spec:
                 ("RQ_LANES", p["RQ_LANES"]), ("DSP_CHAIN", 0),
                 ("ACT_LUT", int(self.cfg.act_lut)), ("USE_DSP", int(self.use_dsp)),
                 ("W_PACK", int(self.cfg.w_pack)), ("W_AFF", int(self.cfg.w_aff)),
-                ("W_ZP", int(self.cfg.w_zp)), ("SRAM_AW", self.sram_aw),
+                ("W_ZP", int(self.cfg.w_zp)), ("TFM", int(self.cfg.tfm)), ("KV_ROWS", self.cfg.kv_rows),
+                ("KV_LAT", self.cfg.kv_lat), ("SRAM_AW", self.sram_aw),
                 ("SRAM_RD_LAT", self.sram.rd_latency), ("SRAM_B_LAT", self.sram.b_latency)]
         body = "\n".join(f"`define PULSAR_{k} {v}" for k, v in rows)
         return ("// SPDX-License-Identifier: Apache-2.0\n// Copyright 2026 The PULSAR Authors\n"
@@ -116,7 +118,12 @@ N16S = F2Spec("n16s", PulsarConfig(), sram_aw=SRAM_AW,
 N16V3 = F2Spec("n16v3", PulsarConfig(w_pack=True, w_aff=True, w_zp=True), sram_aw=SRAM16_AW,
                sram=F2_SRAM16,
                note="N = 16, weight decoder v2, 16 MiB on-chip memory + DDR4, 250 MHz")
-CONFIGS = {s.name: s for s in (N16, N32, N16V2, N16S, N16V3)}
+# Stage 18: n16v3 with the transformer unit (VEC instructions, 1 MiB key / value memory in
+# 32 more UltraRAM blocks; ADR-0030): a small language model runs whole on the chip.
+N16T = F2Spec("n16t", PulsarConfig(w_pack=True, w_aff=True, w_zp=True, tfm=True), sram_aw=SRAM16_AW,
+              sram=F2_SRAM16,
+              note="N = 16, weight decoder v2, transformer unit, 16 MiB on-chip memory + DDR4")
+CONFIGS = {s.name: s for s in (N16, N32, N16V2, N16S, N16V3, N16T)}
 
 
 def with_timing(spec: F2Spec, timing: MemTiming) -> F2Spec:

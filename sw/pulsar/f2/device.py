@@ -121,15 +121,19 @@ class ModelCard:
     ``timing``: DDR4 timing of the cycle model (default the spec's)."""
 
     def __init__(self, spec: S.F2Spec, cm=None, timing=None, mem_bytes: int = 1 << 28,
-                 phase_from_time: bool = False):
+                 phase_from_time: bool = False, llm=None):
         self.spec, self.cm = spec, cm
+        # a language model (pulsar.f2.llm.Bundle): its two programs run on a golden machine
+        # that keeps the transformer unit's state between runs (stage 18)
+        self.llm, self.llm_machine, self.llm_tfm = llm, None, {}
         self.timing = timing or spec.mem
         # False: every run starts at the timing's refresh phase (one cycle count per
         # program). True: the phase follows the card's virtual time, as on hardware.
         self.phase_from_time = phase_from_time
         self.mems = [bytearray(mem_bytes), bytearray(spec.sram_bytes)]
         self.mem_sel = 0                   # CL register MEM_SEL: 0 DDR4, 1 on-chip
-        self.regs = {S.CSR_PROG: 0, S.CSR_STATUS: 0, S.CSR_CTRL: 0, S.CL_SCRATCH: 0}
+        self.regs = {S.CSR_PROG: 0, S.CSR_STATUS: 0, S.CSR_CTRL: 0, S.CL_SCRATCH: 0, S.CSR_TOKEN: 0,
+                     S.CSR_POS: 0, S.CSR_NEXT: 0}
         self.counters = dict.fromkeys(S.COUNTERS, 0)
         self.probes = [dict.fromkeys(S.PROBE, 0), dict.fromkeys(S.PROBE, 0)]
         self.run_t = 0
@@ -166,7 +170,7 @@ class ModelCard:
                 self._run()
             elif off == S.CSR_STATUS:
                 self.regs[S.CSR_STATUS] &= ~(v & 0b110)
-            elif off in (S.CSR_PROG, S.CL_SCRATCH):
+            elif off in (S.CSR_PROG, S.CL_SCRATCH, S.CSR_TOKEN, S.CSR_POS):
                 self.regs[off] = v
             elif off == S.CL_MEM_SEL and self.spec.sram_aw:
                 self.mem_sel = v & 1
@@ -221,7 +225,21 @@ class ModelCard:
         from pulsar.golden.machine import Machine
         cm = self.cm
         prog = self.regs[S.CSR_PROG]
-        if cm is not None and prog == cm.prog_addr:
+        b = self.llm
+        if b is not None and prog in (b.init_addr, b.token_addr):
+            from pulsar.isa.encoding import Program
+            from pulsar.perf.cyclesim import simulate
+            if self.llm_machine is None:
+                self.llm_machine = Machine(self.spec.cfg, np.frombuffer(bytes(self.dram[:len(b.data)]), np.uint8))
+            m, which = self.llm_machine, "init" if prog == b.init_addr else "token"
+            m.tfm.token, m.tfm.pos = self.regs[S.CSR_TOKEN], self.regs[S.CSR_POS]
+            words = b.words(which)
+            m.run(Program.from_bytes(b"".join(w.to_bytes(16, "little") for w in words)), max_insns=10 ** 8)
+            self.regs[S.CSR_NEXT] = m.tfm.next
+            self.llm_tfm.update(token=m.tfm.token, pos=m.tfm.pos)
+            sim = simulate(words, self.spec.cfg, self.spec.path(self._timing(), S.PortProbe()), prog,
+                           tfm=self.llm_tfm)
+        elif cm is not None and prog == cm.prog_addr:
             top = cm.dram.top
             img = np.frombuffer(bytes(self.dram[:top]), np.uint8).copy()
             out = Machine(cm.cfg, img).run(cm.program, max_insns=10 ** 8).dram
