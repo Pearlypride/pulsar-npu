@@ -345,3 +345,28 @@ than in the others, while the outputs and PULSAR's instruction counter are the u
 ---
 
 **Кратко (RU)** — см. [f2-bringup.ru.md](f2-bringup.ru.md).
+
+## 10. Stage 18: a language model from the on-chip memory
+
+Configuration `n16t` (ADR-0030): `n16v3` plus the transformer unit and its KV memory. AFI
+`agfi-05420aa03c5406733` (`afi-0ebcc3d7f54e308b9`). `n16v3` and its AFI are unchanged.
+
+| step | result |
+|---|---|
+| CL simulation, Verilator (`test_cl.py::test_cl_n16t`) | a small random model: 16 tokens equal the reference from both memories; on-chip 8,836 cycles at every position, equal to the model (simulation) |
+| HDK XSIM with the real `sh_ddr` | not run for `n16t` |
+| Vivado 2025.2, one r6i.2xlarge | 3,911 s; post-route WNS **+0.013 ns** at 250 MHz, WHS +0.010 ns |
+| AFI | available 23 min after the upload |
+
+```bash
+make bench-llm-f2                                            # the bundle: image, reference tokens, cycle model
+scripts/f2_run.sh up --minutes 90 --session s4 && scripts/f2_run.sh setup
+scripts/f2_llm_session.sh agfi-05420aa03c5406733 10 s4       # the steps run detached on the instance
+scripts/f2_run.sh pull && scripts/f2_run.sh down             # hashes checked; instance terminated
+benchmarks/f2_llm.py pack build/f2/hw/s4 && make f2-llm      # -> benchmarks/results/f2_llm.md
+```
+
+Results ([benchmarks/results/f2_llm.md](../benchmarks/results/f2_llm.md); measured on AWS F2
+(VU47P), 22 minutes, $0.71): 26,520 token runs from the on-chip memory, 0 wrong, 1,741,573
+cycles each, equal to the cycle model; 22,440 through the DDR4, 0 wrong, 1,849,633 to
+1,853,935 cycles. More: [llm-f2.md](llm-f2.md).

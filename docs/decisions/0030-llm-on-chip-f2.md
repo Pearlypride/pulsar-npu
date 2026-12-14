@@ -171,3 +171,37 @@ the last 256 for the final numbers (65,280 tokens scored). Perplexity:
 поэтому время токена не зависит от позиции: одно число на весь прогон. Один запуск
 программы на токен, жадное декодирование на кристалле. Шаги 3–5 (RTL блока, компилятор,
 AFI) составляют основную часть работы.
+
+## Amendment, 2026-12-14: steps 3 to 6 done, measured on the card
+
+- **Step 3 (RTL).** The transformer unit is one module, `rtl/tfm/pulsar_tfm.sv`, driven by a
+  new instruction VEC (eight operations) and by LOADs whose address is indexed by the TOKEN
+  and POS registers ([isa.md](../isa.md)). Its KV memory is 65,536 rows of 128 bits of
+  UltraRAM with a pipelined read. Every operation has a fixed length
+  (`pulsar.perf.tfm.vec_cycles`). In simulation the unit equals the bit-exact model on three
+  shapes, and a small random model through `pulsar_top` and through the F2 CL gives the
+  reference tokens with all ten counters equal to the cycle model.
+- **Step 4 (compiler).** Indexed blocks are aligned to their bursts (the F2 memory path's
+  timing depends on the address inside a 64-byte beat group), so the image grew from 9.99 MB
+  to 11,403,408 bytes; the cycle model gives the same counters for every token and position.
+- **Step 5 (AFI).** Configuration `n16t`: Vivado 2025.2, 3,911 s on an r6i.2xlarge, post-route
+  WNS +0.013 ns and WHS +0.010 ns at 250 MHz, 546 UltraRAM blocks in the synthesis report.
+  The frequency was not lowered. AFI `agfi-05420aa03c5406733`.
+- **Step 6 (card, session s4).** Measured on AWS F2 (VU47P): 26,520 token runs from the
+  on-chip memory, every token bit-exact, 1,741,573 cycles each (one number for every
+  position), equal to the cycle model in all ten counters; 143.5 tokens/s of card time.
+  Through the DDR4: 22,440 runs, all right, 2,586 different cycle counts between 1,849,633 and
+  1,853,935. [benchmarks/results/f2_llm.md](../../benchmarks/results/f2_llm.md),
+  [docs/llm-f2.md](../llm-f2.md).
+- **Deviations from the request, as planned above.** The model has 15.2 M weights, below the
+  30–60 M guide, because the memory that exists is 16 MiB. Not done: HDK XSIM for `n16t`,
+  sampling, the tokenizer on the card; the licence of the Llama 2 vocabulary file is open.
+
+**Кратко (RU), 2026-12-14.** Шаги 3–6 выполнены. Блок трансформера — один модуль с командой
+VEC и LOAD с индексом по токену и позиции; каждая операция фиксированной длины. AFI `n16t`
+собран на 250 МГц с запасом +0,013 нс, частота не понижалась. На карте (сессия s4): 26 520
+запусков токена из памяти на кристалле, каждый токен бит в бит с эталоном и каждый за
+1 741 573 такта, число равно модели тактов; 143,5 токена/с времени карты. Через DDR4 все
+22 440 токенов верные, но тактов от 1 849 633 до 1 853 935 (2 586 разных значений). Модель
+меньше ориентира 30–60 млн, потому что построенной памяти 16 МиБ; XSIM для `n16t`,
+сэмплирование и токенизатор на карте не делались.

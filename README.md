@@ -71,6 +71,33 @@ Next to public Jetson, Coral and GPU numbers, with every limitation spelled out:
 [benchmarks/REPORT.md](benchmarks/REPORT.md). Raw data of every session, their hashes and how
 to check them yourself: [docs/evidence/](docs/evidence/README.md).
 
+## A language model on the chip
+
+**Measured on AWS F2 (VU47P)**, stage 18. `stories15M` (llama2.c, MIT; 15.2 M weights, 6 layers,
+context 256) with 4-bit AF4 weights lies whole in the 16 MiB of UltraRAM on the chip: image
+11.40 MB with the program, KV cache in its own on-chip memory. One bitstream (AFI
+`agfi-05420aa03c5406733`, N = 16, 250 MHz, post-route slack +0.013 ns), one program run per
+token, greedy decoding on the card:
+
+| memory | token runs | wrong tokens | different cycle counts | cycles per token | tokens/s (card time) | cycle model |
+|---|---:|---:|---:|---|---:|---|
+| on-chip (SRAM-only) | 26,520 | 0 | **1** | **1,741,573**, at every position 0 … 254 | 143.5 | 1,741,573: **equal in every run**, all ten counters |
+| DDR4 (the AWS shell's controller) | 22,440 | 0 | 2,586 | 1,849,633 … 1,853,935 | 135.1 | no exact number (1,854,907 at refresh phase 0) |
+
+Eight prompts were continued to the full context (2,040 tokens a pass, 13 passes from the
+on-chip memory); every token equals the integer reference in software. A sample from the card:
+
+> **Once upon a time**, there was a little girl named Lily. She loved to play outside and
+> explore the world around her. One day, she went on a walk with her mom and saw a big,
+> scary dog. Lily was scared and didn't know what to do.
+
+The quantized model has 1.093× the float perplexity on TinyStories (software, 65,280 tokens).
+What is new in hardware: one transformer unit next to the array (normalization, rotary
+positions, attention over the on-chip KV memory, gated MLP, arg-max), every operation with a
+fixed number of cycles. All numbers: [benchmarks/results/f2_llm.md](benchmarks/results/f2_llm.md);
+how it works: [docs/llm-f2.md](docs/llm-f2.md); the plan and its amendments:
+[ADR-0030](docs/decisions/0030-llm-on-chip-f2.md).
+
 ## Goals
 
 1. **Performance per watt on edge inference** — CNNs and small transformers,
@@ -141,6 +168,7 @@ Details: [docs/architecture.md](docs/architecture.md) · ISA draft: [docs/isa.md
 | 15    | ResNet-18 in SRAM-only on AWS F2: 16 MiB of UltraRAM on the chip (16 banks, read latency 16 cycles), a new AFI; evidence collected for every session (instance metadata, the AFI as the card reports it, SHA-256 of the raw files) | **measured on AWS F2 (VU47P)**, 250 MHz (slack +0.002 ns): ResNet-18 AF4, 8,206 runs, 10,016,402 cycles (40.066 ms) in each = the model; through DDR4 1,314 different counts in 2,000 runs |
 | 16    | Evidence package of the three F2 sessions (`docs/evidence/`: AFI, instance, card description, hashes, how to recompute and how to repeat) and `benchmarks/REPORT.md`: measured latency and determinism next to public Jetson / Coral / GPU numbers, TOPS/W as an estimate, limitations | **measured on AWS F2 (VU47P)** (from the stored sessions): ResNet-18 40.066 ms on-chip, spread 0; TOPS/W 0.010 – 0.015 (**estimate**, card power reading not taken during runs) |
 | 17    | Investor deck on the Lab's presentation engine (13 slides, RU / EN, PDF by `make lab-pdf-investor`): measured F2 results, the stack, compression, evidence, an honest comparison, limitations, roadmap, ask; every figure checked against `benchmarks/results` and `docs/evidence` by a test ([docs/lab.md](docs/lab.md)) | done; no new measurement |
+| 18    | A small language model whole on the chip of AWS F2: `stories15M` in AF4 in 16 MiB of UltraRAM, a transformer unit with fixed cycles per operation, on-chip KV cache, one program run per token | **measured on AWS F2 (VU47P)**: 26,520 token runs from the on-chip memory, every token bit-exact, 1,741,573 cycles each, equal to the cycle model; 143.5 tokens/s ([benchmarks/results/f2_llm.md](benchmarks/results/f2_llm.md), ADR-0030, [docs/llm-f2.md](docs/llm-f2.md)) |
 
 Each stage ends with green tests and a commit; the next stage does not start
 until the current one is covered by tests.

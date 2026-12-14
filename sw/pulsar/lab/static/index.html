@@ -866,6 +866,7 @@ function renderF2llm() {
   const meas = chip("ok", "●", t("lab.f2hw.measured"));
   const ms = (c) => fmt(c / ((H ? H.clock_mhz : 250) * 1e3), 3);
   const ok = v.equals_model && v.sram_wrong === 0 && v.sram_distinct_cycles === 1;
+  const cut = (x) => x.length > 420 ? x.slice(0, x.lastIndexOf(" ", 420)) + " …" : x;
   let h = `<div class="grid"><div class="card" style="grid-column:1/-1"><h3>${t("lab.f2llm.title")} ${meas}</h3>
     <div class="sub" style="margin-bottom:10px">${t("lab.f2llm.session", {i: esc(s.instance), z: esc(s.zone), a: esc(s.afi), d: esc(s.date), m: esc(D.model), dd: sh.d, l: sh.layers, hh: sh.heads, c: sh.ctx, mb: fmt((D.image_bytes || 0) / 1048576, 2)})}</div>
     <div class="big" style="font-size:20px">${ok ? t("lab.f2llm.yes", {r: fmt(v.sram_token_runs), c: fmt(v.sram_cycles), tc: ms(v.sram_cycles), s: fmt(v.tokens_per_s, 1)}) : t("lab.f2llm.no")}</div>`;
@@ -873,7 +874,8 @@ function renderF2llm() {
       <div><div class="legend"><span><i style="background:var(--s2)"></i>${t("lab.f2llm.ddr", {r: fmt(H.ddr_runs), d: fmt(H.ddr_distinct), a: fmt(H.ddr_min), b: fmt(H.ddr_max), ta: ms(H.ddr_min), tb: ms(H.ddr_max)})}</span></div><div id="f2llm-ddr"></div></div>
       <div><div class="legend"><span><i style="background:var(--s1)"></i>${t("lab.f2llm.sram", {r: fmt(H.sram_runs), c: fmt(H.sram_cycles), tc: ms(H.sram_cycles)})}</span></div><div id="f2llm-sram"></div></div></div>`;
   h += `<div style="margin-top:12px">${(D.texts || []).map((x) => `<div style="margin:0 0 10px"><div class="sub">${t("lab.f2llm.text", {n: x.tokens, w: x.tokens_wrong})}</div>
-      <div style="font-family:var(--serif, serif);line-height:1.45"><b>${esc(x.prompt)}</b>${esc(x.text.startsWith(x.prompt) ? x.text.slice(x.prompt.length) : " … " + x.text)}</div></div>`).join("")}</div>`;
+      <div style="font-family:var(--serif, serif);line-height:1.45"><b>${esc(x.prompt)}</b>${esc(cut(x.text.startsWith(x.prompt) ? x.text.slice(x.prompt.length) : " … " + x.text))}</div></div>`).join("")}
+      <div class="sub">${t("lab.f2llm.more")}</div></div>`;
   h += `<div style="overflow-x:auto;margin-top:10px"><table><tr><th>${t("lab.f2det.col_series")}</th><th>${t("lab.f2det.col_mem")}</th>
       <th class="num">${t("lab.f2llm.col_runs")}</th><th class="num">${t("lab.f2hw.col_wrong")}</th><th class="num">${t("lab.f2det.col_distinct")}</th>
       <th class="num">${t("lab.f2llm.col_cycles")}</th><th class="num">${t("lab.f2det.col_model")}</th><th class="num">${t("lab.f2llm.col_tps")}</th></tr>${

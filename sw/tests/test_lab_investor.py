@@ -99,6 +99,8 @@ def test_sessions_match_the_evidence():
     for t in d.values():
         assert _n(52, "en") in t["present.inv_logs.check"]
         for s in ev["sessions"]:
+            if s["session"] not in hashes:      # the deck covers the sessions of stages 13 to 15
+                continue
             assert f"{s['session']} {s['instance_id']}" in t["present.inv_logs.foot"]
             assert s["afi"] in t["present.notes.inv_aws2"]
         assert s3["afi"] in t["present.inv_wow.foot"]
