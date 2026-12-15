@@ -1,0 +1,18 @@
+{
+ "en": {
+  "seconds": 652.45,
+  "frames": 19574,
+  "phrases": 58,
+  "lufs": -16.1,
+  "true_peak_dbtp": -1.4,
+  "lra": 4.5
+ },
+ "ru": {
+  "seconds": 634.24,
+  "frames": 19027,
+  "phrases": 58,
+  "lufs": -16.1,
+  "true_peak_dbtp": -1.4,
+  "lra": 5.5
+ }
+}

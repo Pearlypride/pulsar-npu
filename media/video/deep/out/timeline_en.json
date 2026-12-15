@@ -1,0 +1,2098 @@
+{
+ "lang": "en",
+ "seconds": 652.45,
+ "fps": 30,
+ "items": [
+  {
+   "kind": "title",
+   "start": 0.0,
+   "dur": 3.5,
+   "chapter": "problem"
+  },
+  {
+   "kind": "chapter",
+   "start": 3.5,
+   "dur": 1.8,
+   "chapter": "problem",
+   "index": 1,
+   "title": "The problem"
+  },
+  {
+   "kind": "line",
+   "id": "en_p1",
+   "line": "p1",
+   "chapter": "problem",
+   "start": 5.3,
+   "dur": 8.43,
+   "voice_start": 5.5,
+   "voice_seconds": 7.88,
+   "vis": {
+    "k": "questions"
+   },
+   "offset": 0.0,
+   "shown": "An accelerator runs a neural network. Two questions: how long will the answer take, and will it be the same answer next time?",
+   "template": "An accelerator runs a neural network. Two questions: how long will the answer take, and will it be the same answer next time?",
+   "take": "en_p1.flac",
+   "subs": [
+    {
+     "start": 5.5,
+     "end": 7.851,
+     "text": "An accelerator runs a neural network."
+    },
+    {
+     "start": 7.851,
+     "end": 13.73,
+     "text": "Two questions: how long will the answer take, and will it be the same answer next time?"
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_p2",
+   "line": "p2",
+   "chapter": "problem",
+   "start": 13.73,
+   "dur": 16.13,
+   "voice_start": 13.93,
+   "voice_seconds": 15.58,
+   "vis": {
+    "k": "bigcounter",
+    "pill": [
+     "measured",
+     "AWS F2 · s4, s5"
+    ],
+    "src": "docs/evidence/s5/demo_sram.json · benchmarks/results/f2_hw/s4/"
+   },
+   "offset": 0.0,
+   "shown": "On the PULSAR accelerator, one token of a language model takes 1,741,573 cycles. Every token, every run, and the number is known before the run. Measured on the card.",
+   "template": "On the {t:PULSAR|Pulsar} accelerator, one token of a language model takes {n:sram_cycles} cycles. Every token, every run, and the number is known before the run. Measured on the card.",
+   "take": "en_p2.flac",
+   "subs": [
+    {
+     "start": 13.93,
+     "end": 21.53,
+     "text": "On the PULSAR accelerator, one token of a language model takes 1,741,573 cycles."
+    },
+    {
+     "start": 21.53,
+     "end": 27.515,
+     "text": "Every token, every run, and the number is known before the run."
+    },
+    {
+     "start": 27.515,
+     "end": 29.86,
+     "text": "Measured on the card."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_p3",
+   "line": "p3",
+   "chapter": "problem",
+   "start": 29.86,
+   "dur": 8.39,
+   "voice_start": 30.06,
+   "voice_seconds": 7.84,
+   "vis": {
+    "k": "gpubig",
+    "pill": [
+     "measured",
+     "NVIDIA A10G · g1"
+    ],
+    "src": "benchmarks/results/gpu_hw/g1/bf16.json.gz"
+   },
+   "offset": 0.0,
+   "shown": "A GPU with the same model, batched with other requests, changed its text in 66 of 88 runs.",
+   "template": "A {t:GPU|G P U} with the same model, batched with other requests, changed its text in {n:gpu_batched_changed} of {n:gpu_batched_runs} runs.",
+   "take": "en_p3.flac",
+   "subs": [
+    {
+     "start": 30.06,
+     "end": 38.25,
+     "text": "A GPU with the same model, batched with other requests, changed its text in 66 of 88 runs."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_p4",
+   "line": "p4",
+   "chapter": "problem",
+   "start": 38.25,
+   "dur": 4.47,
+   "voice_start": 38.45,
+   "voice_seconds": 3.92,
+   "vis": {
+    "k": "agenda"
+   },
+   "offset": 0.0,
+   "shown": "This talk is about that difference, and about its price.",
+   "template": "This talk is about that difference, and about its price.",
+   "take": "en_p4.flac",
+   "subs": [
+    {
+     "start": 38.45,
+     "end": 42.72,
+     "text": "This talk is about that difference, and about its price."
+    }
+   ]
+  },
+  {
+   "kind": "chapter",
+   "start": 42.72,
+   "dur": 1.8,
+   "chapter": "what",
+   "index": 2,
+   "title": "What PULSAR is"
+  },
+  {
+   "kind": "line",
+   "id": "en_w1",
+   "line": "w1",
+   "chapter": "what",
+   "start": 44.519999999999996,
+   "dur": 12.68,
+   "voice_start": 44.72,
+   "voice_seconds": 12.13,
+   "vis": {
+    "k": "code",
+    "path": "README.md",
+    "a": 1,
+    "b": 8,
+    "hl": [
+     5,
+     6
+    ]
+   },
+   "offset": 0.0,
+   "shown": "PULSAR is an open inference accelerator. The RTL, the cycle model, the compiler and the tests are in one repository, under Apache 2.0.",
+   "template": "{t:PULSAR|Pulsar} is an open inference accelerator. The {t:RTL|R T L}, the cycle model, the compiler and the tests are in one repository, under {t:Apache 2.0|Apache two point oh}.",
+   "take": "en_w1.flac",
+   "subs": [
+    {
+     "start": 44.72,
+     "end": 48.368,
+     "text": "PULSAR is an open inference accelerator."
+    },
+    {
+     "start": 48.368,
+     "end": 57.2,
+     "text": "The RTL, the cycle model, the compiler and the tests are in one repository, under Apache 2.0."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_w2",
+   "line": "w2",
+   "chapter": "what",
+   "start": 57.199999999999996,
+   "dur": 10.22,
+   "voice_start": 57.4,
+   "voice_seconds": 9.67,
+   "vis": {
+    "k": "onchip",
+    "src": "docs/decisions/0028-sram-only-mode-f2.md · 0029-sram-16mib-f2.md"
+   },
+   "offset": 0.0,
+   "shown": "The idea is narrow. The network, its weights and its activations live in memory on the chip, with no external memory in the loop.",
+   "template": "The idea is narrow. The network, its weights and its activations live in memory on the chip, with no external memory in the loop.",
+   "take": "en_w2.flac",
+   "subs": [
+    {
+     "start": 57.4,
+     "end": 58.835,
+     "text": "The idea is narrow."
+    },
+    {
+     "start": 58.835,
+     "end": 67.42,
+     "text": "The network, its weights and its activations live in memory on the chip, with no external memory in the loop."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_w3",
+   "line": "w3",
+   "chapter": "what",
+   "start": 67.41999999999999,
+   "dur": 15.58,
+   "voice_start": 67.62,
+   "voice_seconds": 15.03,
+   "vis": {
+    "k": "exactbound",
+    "src": "docs/decisions/0011-deterministic-latency.md · 0012-ddr-model-and-wcet.md"
+   },
+   "offset": 0.0,
+   "shown": "Then every instruction has a fixed cost, and the time of a run is computed before it starts: exactly from on-chip memory, and through external memory as an upper bound, a WCET, that no run has crossed.",
+   "template": "Then every instruction has a fixed cost, and the time of a run is computed before it starts: exactly from on-chip memory, and through external memory as an upper bound, a {t:WCET|W C E T}, that no run has crossed.",
+   "take": "en_w3.flac",
+   "subs": [
+    {
+     "start": 67.62,
+     "end": 80.846,
+     "text": "Then every instruction has a fixed cost, and the time of a run is computed before it starts: exactly from on-chip memory, and through external memory as an upper bound, a WCET,"
+    },
+    {
+     "start": 80.846,
+     "end": 83.0,
+     "text": "that no run has crossed."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_w4",
+   "line": "w4",
+   "chapter": "what",
+   "start": 82.99999999999999,
+   "dur": 4.19,
+   "voice_start": 83.2,
+   "voice_seconds": 3.64,
+   "vis": {
+    "k": "statement"
+   },
+   "offset": 0.0,
+   "shown": "We do not sell speed. We sell predictability.",
+   "template": "We do not sell speed. We sell predictability.",
+   "take": "en_w4.flac",
+   "subs": [
+    {
+     "start": 83.2,
+     "end": 87.19,
+     "text": "We do not sell speed. We sell predictability."
+    }
+   ]
+  },
+  {
+   "kind": "chapter",
+   "start": 87.18999999999998,
+   "dur": 1.8,
+   "chapter": "arch",
+   "index": 3,
+   "title": "Architecture"
+  },
+  {
+   "kind": "line",
+   "id": "en_a1",
+   "line": "a1",
+   "chapter": "arch",
+   "start": 88.98999999999998,
+   "dur": 11.01,
+   "voice_start": 89.19,
+   "voice_seconds": 10.46,
+   "vis": {
+    "k": "blocks",
+    "src": "README.md:121-143 · docs/architecture.md"
+   },
+   "offset": 0.0,
+   "shown": "The core is a 16 by 16 systolic array: 256 INT8 multipliers, weight-stationary, with INT32 accumulation.",
+   "template": "The core is a {n:array_n} by {n:array_n} systolic array: {n:macs} {t:INT|int }{n:in_bits} multipliers, weight-stationary, with {t:INT|int }{n:acc_bits} accumulation.",
+   "take": "en_a1.flac",
+   "subs": [
+    {
+     "start": 89.19,
+     "end": 100.0,
+     "text": "The core is a 16 by 16 systolic array: 256 INT8 multipliers, weight-stationary, with INT32 accumulation."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_a2",
+   "line": "a2",
+   "chapter": "arch",
+   "start": 99.99999999999999,
+   "dur": 8.56,
+   "voice_start": 100.2,
+   "voice_seconds": 8.01,
+   "vis": {
+    "k": "code",
+    "path": "rtl/pe/pulsar_pe.sv",
+    "a": 86,
+    "b": 97,
+    "hl": [
+     95,
+     96
+    ]
+   },
+   "offset": 0.0,
+   "shown": "This is one processing element in the RTL: multiply, add the partial sum from the element above, pass it on.",
+   "template": "This is one processing element in the {t:RTL|R T L}: multiply, add the partial sum from the element above, pass it on.",
+   "take": "en_a2.flac",
+   "subs": [
+    {
+     "start": 100.2,
+     "end": 108.56,
+     "text": "This is one processing element in the RTL: multiply, add the partial sum from the element above, pass it on."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_a3",
+   "line": "a3",
+   "chapter": "arch",
+   "start": 108.55999999999999,
+   "dur": 5.98,
+   "voice_start": 108.76,
+   "voice_seconds": 5.43,
+   "vis": {
+    "k": "code",
+    "path": "rtl/array/pulsar_systolic_array.sv",
+    "a": 134,
+    "b": 157,
+    "hl": [
+     134,
+     135
+    ],
+    "grid": true
+   },
+   "offset": 0.0,
+   "shown": "The array is 256 of them, wired by one generate loop.",
+   "template": "The array is {n:macs} of them, wired by one generate loop.",
+   "take": "en_a3.flac",
+   "subs": [
+    {
+     "start": 108.76,
+     "end": 114.54,
+     "text": "The array is 256 of them, wired by one generate loop."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_a4",
+   "line": "a4",
+   "chapter": "arch",
+   "start": 114.53999999999999,
+   "dur": 5.8,
+   "voice_start": 114.74,
+   "voice_seconds": 5.25,
+   "vis": {
+    "k": "code",
+    "path": "sw/pulsar/wfmt/affine.py",
+    "a": 4,
+    "b": 16,
+    "hl": [
+     8
+    ]
+   },
+   "offset": 0.0,
+   "shown": "Weights arrive packed. In the AF4 format a weight is 4 bits.",
+   "template": "Weights arrive packed. In the {t:AF4|A F four} format a weight is {n:af4_bits} bits.",
+   "take": "en_a4.flac",
+   "subs": [
+    {
+     "start": 114.74,
+     "end": 120.34,
+     "text": "Weights arrive packed. In the AF4 format a weight is 4 bits."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_a5",
+   "line": "a5",
+   "chapter": "arch",
+   "start": 120.33999999999999,
+   "dur": 15.63,
+   "voice_start": 120.54,
+   "voice_seconds": 15.08,
+   "vis": {
+    "k": "code",
+    "path": "rtl/wdec/pulsar_wcodebook.sv",
+    "a": 87,
+    "b": 107,
+    "hl": [
+     96,
+     97,
+     98
+    ]
+   },
+   "offset": 0.0,
+   "shown": "The decoder in front of the array turns each code into an INT8 weight: the code minus a zero point, times a multiplier, per lane. Its latency is fixed, the same for every format and every value.",
+   "template": "The decoder in front of the array turns each code into an {t:INT|int }{n:in_bits} weight: the code minus a zero point, times a multiplier, per lane. Its latency is fixed, the same for every format and every value.",
+   "take": "en_a5.flac",
+   "subs": [
+    {
+     "start": 120.54,
+     "end": 130.619,
+     "text": "The decoder in front of the array turns each code into an INT8 weight: the code minus a zero point, times a multiplier, per lane."
+    },
+    {
+     "start": 130.619,
+     "end": 135.97,
+     "text": "Its latency is fixed, the same for every format and every value."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_a6",
+   "line": "a6",
+   "chapter": "arch",
+   "start": 135.97,
+   "dur": 11.95,
+   "voice_start": 136.17,
+   "voice_seconds": 11.4,
+   "vis": {
+    "k": "code",
+    "path": "fpga/aws_f2/pulsar_f2_sram.sv",
+    "a": 99,
+    "b": 108,
+    "hl": [
+     102,
+     103
+    ],
+    "banks": true
+   },
+   "offset": 0.0,
+   "shown": "On the F2 card the memory is 16 banks of 1 mebibyte of UltraRAM. The read latency is longer than a single bank's, but it is always the same.",
+   "template": "On the {t:F2|F two} card the memory is {n:banks} banks of {n:bank_mib} mebibyte of {t:UltraRAM|Ultra RAM}. The read latency is longer than a single bank's, but it is always the same.",
+   "take": "en_a6.flac",
+   "subs": [
+    {
+     "start": 136.17,
+     "end": 141.419,
+     "text": "On the F2 card the memory is 16 banks of 1 mebibyte of UltraRAM."
+    },
+    {
+     "start": 141.419,
+     "end": 147.92,
+     "text": "The read latency is longer than a single bank's, but it is always the same."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_a7",
+   "line": "a7",
+   "chapter": "arch",
+   "start": 147.92,
+   "dur": 15.97,
+   "voice_start": 148.12,
+   "voice_seconds": 15.42,
+   "vis": {
+    "k": "code",
+    "path": "sw/pulsar/isa/encoding.py",
+    "a": 69,
+    "b": 79,
+    "hl": [
+     79
+    ]
+   },
+   "offset": 0.0,
+   "shown": "A small instruction set drives it all: load, store, matrix multiply, convolution, pooling, activation, a vector unit for the transformer, and synchronisation. One instruction is 16 bytes.",
+   "template": "A small instruction set drives it all: load, store, matrix multiply, convolution, pooling, activation, a vector unit for the transformer, and synchronisation. One instruction is {n:insn_bytes} bytes.",
+   "take": "en_a7.flac",
+   "subs": [
+    {
+     "start": 148.12,
+     "end": 161.219,
+     "text": "A small instruction set drives it all: load, store, matrix multiply, convolution, pooling, activation, a vector unit for the transformer, and synchronisation."
+    },
+    {
+     "start": 161.219,
+     "end": 163.89,
+     "text": "One instruction is 16 bytes."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_a8",
+   "line": "a8",
+   "chapter": "arch",
+   "start": 163.89,
+   "dur": 7.7,
+   "voice_start": 164.09,
+   "voice_seconds": 7.15,
+   "vis": {
+    "k": "code",
+    "path": "rtl/ctrl/pulsar_csr.sv",
+    "a": 138,
+    "b": 143,
+    "hl": [
+     141
+    ]
+   },
+   "offset": 0.0,
+   "shown": "And one register counts cycles from START to DONE. That counter is the number in every chart of this talk.",
+   "template": "And one register counts cycles from {t:START|start} to {t:DONE|done}. That counter is the number in every chart of this talk.",
+   "take": "en_a8.flac",
+   "subs": [
+    {
+     "start": 164.09,
+     "end": 167.495,
+     "text": "And one register counts cycles from START to DONE."
+    },
+    {
+     "start": 167.495,
+     "end": 171.59,
+     "text": "That counter is the number in every chart of this talk."
+    }
+   ]
+  },
+  {
+   "kind": "chapter",
+   "start": 171.58999999999997,
+   "dur": 1.8,
+   "chapter": "compiler",
+   "index": 4,
+   "title": "The compiler"
+  },
+  {
+   "kind": "line",
+   "id": "en_c1",
+   "line": "c1",
+   "chapter": "compiler",
+   "start": 173.39,
+   "dur": 11.04,
+   "voice_start": 173.59,
+   "voice_seconds": 10.49,
+   "vis": {
+    "k": "pipeline",
+    "src": "docs/compiler.md · sw/pulsar/wfmt/affine.py"
+   },
+   "offset": 0.0,
+   "shown": "The compiler takes a quantized ONNX network. It picks the 4-bit codes with GPTQ, on calibration data, layer by layer.",
+   "template": "The compiler takes a quantized {t:ONNX|onyx} network. It picks the {n:af4_bits}-bit codes with {t:GPTQ|G P T Q}, on calibration data, layer by layer.",
+   "take": "en_c1.flac",
+   "subs": [
+    {
+     "start": 173.59,
+     "end": 177.569,
+     "text": "The compiler takes a quantized ONNX network."
+    },
+    {
+     "start": 177.569,
+     "end": 184.43,
+     "text": "It picks the 4-bit codes with GPTQ, on calibration data, layer by layer."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_c2",
+   "line": "c2",
+   "chapter": "compiler",
+   "start": 184.42999999999998,
+   "dur": 6.42,
+   "voice_start": 184.63,
+   "voice_seconds": 5.87,
+   "vis": {
+    "k": "code",
+    "path": "docs/compiler.md",
+    "a": 9,
+    "b": 13,
+    "hl": [
+     10
+    ]
+   },
+   "offset": 0.0,
+   "shown": "Then it schedules every tile, and writes one program and one memory image.",
+   "template": "Then it schedules every tile, and writes one program and one memory image.",
+   "take": "en_c2.flac",
+   "subs": [
+    {
+     "start": 184.63,
+     "end": 190.85,
+     "text": "Then it schedules every tile, and writes one program and one memory image."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_c3",
+   "line": "c3",
+   "chapter": "compiler",
+   "start": 190.84999999999997,
+   "dur": 15.01,
+   "voice_start": 191.05,
+   "voice_seconds": 14.46,
+   "vis": {
+    "k": "code",
+    "path": "benchmarks/results/llm_f2_stories15M.json",
+    "a": 170,
+    "b": 177,
+    "hl": [
+     171,
+     174
+    ],
+    "pill": [
+     "simulation",
+     "compiler output"
+    ],
+    "fill": [
+     "llm_image_bytes",
+     "sram_mib"
+    ]
+   },
+   "offset": 0.0,
+   "shown": "This is its real output for the language model: 67,518 instructions, an image of 11,403,408 bytes, in 16 mebibytes of memory.",
+   "template": "This is its real output for the language model: {n:llm_insns} instructions, an image of {n:llm_image_bytes} bytes, in {n:sram_mib} mebibytes of memory.",
+   "take": "en_c3.flac",
+   "subs": [
+    {
+     "start": 191.05,
+     "end": 205.86,
+     "text": "This is its real output for the language model: 67,518 instructions, an image of 11,403,408 bytes, in 16 mebibytes of memory."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_c4",
+   "line": "c4",
+   "chapter": "compiler",
+   "start": 205.85999999999996,
+   "dur": 8.92,
+   "voice_start": 206.06,
+   "voice_seconds": 8.37,
+   "vis": {
+    "k": "code",
+    "path": "benchmarks/results/f2_det16.json",
+    "a": 2060,
+    "b": 2069,
+    "hl": [
+     2068
+    ],
+    "pill": [
+     "simulation",
+     "compiler output"
+    ]
+   },
+   "offset": 0.0,
+   "shown": "For ResNet-18 with AF4 weights: 169,153 instructions.",
+   "template": "For {t:ResNet-18|ResNet eighteen} with {t:AF4|A F four} weights: {n:r18_insns} instructions.",
+   "take": "en_c4.flac",
+   "subs": [
+    {
+     "start": 206.06,
+     "end": 214.78,
+     "text": "For ResNet-18 with AF4 weights: 169,153 instructions."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_c5",
+   "line": "c5",
+   "chapter": "compiler",
+   "start": 214.77999999999994,
+   "dur": 13.94,
+   "voice_start": 214.98,
+   "voice_seconds": 13.39,
+   "vis": {
+    "k": "accuracy",
+    "which": "woof",
+    "pill": [
+     "simulation",
+     "bit-exact integer model"
+    ],
+    "src": "benchmarks/results/wfmt_imagenette.json · wfmt.md"
+   },
+   "offset": 0.0,
+   "shown": "What do 4 bits cost? In simulation, on Imagewoof, ImageNet classes the calibration never saw, top-1 accuracy drops 0.97 points against INT8.",
+   "template": "What do {n:af4_bits} bits cost? In simulation, on {t:Imagewoof|Image woof}, ImageNet classes the calibration never saw, {t:top-1|top one} accuracy drops {n:af4_woof_pp:abs} points against {t:INT|int }{n:in_bits}.",
+   "take": "en_c5.flac",
+   "subs": [
+    {
+     "start": 214.98,
+     "end": 216.907,
+     "text": "What do 4 bits cost?"
+    },
+    {
+     "start": 216.907,
+     "end": 228.72,
+     "text": "In simulation, on Imagewoof, ImageNet classes the calibration never saw, top-1 accuracy drops 0.97 points against INT8."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_c6",
+   "line": "c6",
+   "chapter": "compiler",
+   "start": 228.71999999999994,
+   "dur": 8.1,
+   "voice_start": 228.92,
+   "voice_seconds": 7.55,
+   "vis": {
+    "k": "accuracy",
+    "which": "ppl",
+    "pill": [
+     "simulation",
+     "integer reference"
+    ],
+    "src": "benchmarks/results/llm_f2_stories15M.json"
+   },
+   "offset": 0.0,
+   "shown": "For the language model, perplexity is 1.093 times the float one. Also in simulation.",
+   "template": "For the language model, perplexity is {n:ppl_ratio} times the float one. Also in simulation.",
+   "take": "en_c6.flac",
+   "subs": [
+    {
+     "start": 228.92,
+     "end": 234.742,
+     "text": "For the language model, perplexity is 1.093 times the float one."
+    },
+    {
+     "start": 234.742,
+     "end": 236.82,
+     "text": "Also in simulation."
+    }
+   ]
+  },
+  {
+   "kind": "chapter",
+   "start": 236.81999999999994,
+   "dur": 1.8,
+   "chapter": "check",
+   "index": 5,
+   "title": "How we check"
+  },
+  {
+   "kind": "line",
+   "id": "en_v1",
+   "line": "v1",
+   "chapter": "check",
+   "start": 238.61999999999995,
+   "dur": 10.99,
+   "voice_start": 238.82,
+   "voice_seconds": 10.44,
+   "vis": {
+    "k": "ladder",
+    "upto": 2
+   },
+   "offset": 0.0,
+   "shown": "Four levels must give one answer. A NumPy reference computes the network directly. The golden machine executes the PULSAR program bit for bit.",
+   "template": "Four levels must give one answer. A {t:NumPy|num pie} reference computes the network directly. The golden machine executes the {t:PULSAR|Pulsar} program bit for bit.",
+   "take": "en_v1.flac",
+   "subs": [
+    {
+     "start": 238.82,
+     "end": 241.281,
+     "text": "Four levels must give one answer."
+    },
+    {
+     "start": 241.281,
+     "end": 244.86,
+     "text": "A NumPy reference computes the network directly."
+    },
+    {
+     "start": 244.86,
+     "end": 249.61,
+     "text": "The golden machine executes the PULSAR program bit for bit."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_v2",
+   "line": "v2",
+   "chapter": "check",
+   "start": 249.60999999999996,
+   "dur": 7.57,
+   "voice_start": 249.81,
+   "voice_seconds": 7.02,
+   "vis": {
+    "k": "ladder",
+    "upto": 4
+   },
+   "offset": 0.0,
+   "shown": "The cycle model predicts every counter. And the RTL runs in Verilator, under cocotb.",
+   "template": "The cycle model predicts every counter. And the {t:RTL|R T L} runs in Verilator, under {t:cocotb|coco T B}.",
+   "take": "en_v2.flac",
+   "subs": [
+    {
+     "start": 249.81,
+     "end": 253.109,
+     "text": "The cycle model predicts every counter."
+    },
+    {
+     "start": 253.109,
+     "end": 257.18,
+     "text": "And the RTL runs in Verilator, under cocotb."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_v3",
+   "line": "v3",
+   "chapter": "check",
+   "start": 257.17999999999995,
+   "dur": 10.71,
+   "voice_start": 257.38,
+   "voice_seconds": 10.16,
+   "vis": {
+    "k": "code",
+    "path": "sim/top/test_top.py",
+    "a": 183,
+    "b": 198,
+    "hl": [
+     194,
+     195,
+     196
+    ],
+    "pill": [
+     "simulation",
+     ""
+    ]
+   },
+   "offset": 0.0,
+   "shown": "The test does not ask whether they are close. It asserts they are equal: the memory byte for byte, every output, every counter, every queue event.",
+   "template": "The test does not ask whether they are close. It asserts they are equal: the memory byte for byte, every output, every counter, every queue event.",
+   "take": "en_v3.flac",
+   "subs": [
+    {
+     "start": 257.38,
+     "end": 260.533,
+     "text": "The test does not ask whether they are close."
+    },
+    {
+     "start": 260.533,
+     "end": 267.89,
+     "text": "It asserts they are equal: the memory byte for byte, every output, every counter, every queue event."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_v4",
+   "line": "v4",
+   "chapter": "check",
+   "start": 267.88999999999993,
+   "dur": 12.49,
+   "voice_start": 268.09,
+   "voice_seconds": 11.94,
+   "vis": {
+    "k": "cilog",
+    "pill": [
+     "simulation",
+     "make ci, cloud worker"
+    ],
+    "src": "media/video/deep/evidence/ci.log"
+   },
+   "offset": 0.0,
+   "shown": "This is a real run of make ci from this stage: 350 Python tests and 44 RTL tests passed, and 5 random initial states.",
+   "template": "This is a real run of {t:make ci|make C I} from this stage: {n:ci_py} Python tests and {n:ci_rtl} {t:RTL|R T L} tests passed, and {n:ci_seeds} random initial states.",
+   "take": "en_v4.flac",
+   "subs": [
+    {
+     "start": 268.09,
+     "end": 280.38,
+     "text": "This is a real run of make ci from this stage: 350 Python tests and 44 RTL tests passed, and 5 random initial states."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_v5",
+   "line": "v5",
+   "chapter": "check",
+   "start": 280.37999999999994,
+   "dur": 5.11,
+   "voice_start": 280.58,
+   "voice_seconds": 4.56,
+   "vis": {
+    "k": "cilog",
+    "pill": [
+     "simulation",
+     "make ci, cloud worker"
+    ],
+    "src": "media/video/deep/evidence/ci.log"
+   },
+   "offset": 12.49,
+   "shown": "The RTL equals the model before anything touches hardware.",
+   "template": "The RTL equals the model before anything touches hardware.",
+   "take": "en_v5.flac",
+   "subs": [
+    {
+     "start": 280.58,
+     "end": 285.49,
+     "text": "The RTL equals the model before anything touches hardware."
+    }
+   ]
+  },
+  {
+   "kind": "chapter",
+   "start": 285.48999999999995,
+   "dur": 1.8,
+   "chapter": "hw",
+   "index": 6,
+   "title": "The road to hardware"
+  },
+  {
+   "kind": "line",
+   "id": "en_h1",
+   "line": "h1",
+   "chapter": "hw",
+   "start": 287.28999999999996,
+   "dur": 13.38,
+   "voice_start": 287.49,
+   "voice_seconds": 12.83,
+   "vis": {
+    "k": "hostpath",
+    "src": "docs/f2-bringup.md · docs/decisions/0021-aws-f2-port.md"
+   },
+   "offset": 0.0,
+   "shown": "The hardware is an AWS EC2 F2 instance: an AMD Virtex UltraScale+ VU47P FPGA, behind the AWS shell.",
+   "template": "The hardware is an {t:AWS|A W S} {t:EC2|E C two} {t:F2|F two} instance: an AMD Virtex {t:UltraScale+|UltraScale plus} {t:VU47P|V U forty-seven P} {t:FPGA|F P G A}, behind the {t:AWS|A W S} shell.",
+   "take": "en_h1.flac",
+   "subs": [
+    {
+     "start": 287.49,
+     "end": 300.67,
+     "text": "The hardware is an AWS EC2 F2 instance: an AMD Virtex UltraScale+ VU47P FPGA, behind the AWS shell."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_h2",
+   "line": "h2",
+   "chapter": "hw",
+   "start": 300.66999999999996,
+   "dur": 11.47,
+   "voice_start": 300.87,
+   "voice_seconds": 10.92,
+   "vis": {
+    "k": "code",
+    "path": "media/video/deep/evidence/n16t_timing.txt",
+    "a": 18,
+    "b": 33,
+    "find": [
+     "Slack (MET)",
+     "Requirement:"
+    ],
+    "pill": [
+     "vivado",
+     "post-route, n16t"
+    ]
+   },
+   "offset": 0.0,
+   "shown": "Vivado builds the design at 250 megahertz. The language-model build closed timing with a slack of plus 0.013 nanoseconds.",
+   "template": "Vivado builds the design at {n:clock_mhz} megahertz. The language-model build closed timing with a slack of plus {n:wns_llm} nanoseconds.",
+   "take": "en_h2.flac",
+   "subs": [
+    {
+     "start": 300.87,
+     "end": 304.692,
+     "text": "Vivado builds the design at 250 megahertz."
+    },
+    {
+     "start": 304.692,
+     "end": 312.14,
+     "text": "The language-model build closed timing with a slack of plus 0.013 nanoseconds."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_h3",
+   "line": "h3",
+   "chapter": "hw",
+   "start": 312.14,
+   "dur": 14.34,
+   "voice_start": 312.34,
+   "voice_seconds": 13.79,
+   "vis": {
+    "k": "slack",
+    "pill": [
+     "vivado",
+     "n16t · n16v3"
+    ],
+    "src": "media/video/deep/evidence/n16t_timing.txt · n16v3_timing.txt"
+   },
+   "offset": 0.0,
+   "shown": "That is small: 13 picoseconds on a 4-nanosecond clock. The ResNet-18 build had plus 0.002. Both work as measured, but the next change will need timing work.",
+   "template": "That is small: {n:wns_llm_ps} picoseconds on a {n:period_ns}-nanosecond clock. The {t:ResNet-18|ResNet eighteen} build had plus {n:wns_r18}. Both work as measured, but the next change will need timing work.",
+   "take": "en_h3.flac",
+   "subs": [
+    {
+     "start": 312.34,
+     "end": 317.175,
+     "text": "That is small: 13 picoseconds on a 4-nanosecond clock."
+    },
+    {
+     "start": 317.175,
+     "end": 320.31,
+     "text": "The ResNet-18 build had plus 0.002."
+    },
+    {
+     "start": 320.31,
+     "end": 326.48,
+     "text": "Both work as measured, but the next change will need timing work."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_h4",
+   "line": "h4",
+   "chapter": "hw",
+   "start": 326.47999999999996,
+   "dur": 5.99,
+   "voice_start": 326.68,
+   "voice_seconds": 5.44,
+   "vis": {
+    "k": "image",
+    "path": "docs/img/aws/s4_afi_create.png",
+    "zoom": [
+     200,
+     120,
+     1440,
+     520
+    ]
+   },
+   "offset": 0.0,
+   "shown": "The build becomes an Amazon FPGA image, an AFI.",
+   "template": "The build becomes an Amazon {t:FPGA|F P G A} image, an {t:AFI|A F I}.",
+   "take": "en_h4.flac",
+   "subs": [
+    {
+     "start": 326.68,
+     "end": 332.47,
+     "text": "The build becomes an Amazon FPGA image, an AFI."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_h5",
+   "line": "h5",
+   "chapter": "hw",
+   "start": 332.46999999999997,
+   "dur": 8.24,
+   "voice_start": 332.67,
+   "voice_seconds": 7.69,
+   "vis": {
+    "k": "images",
+    "paths": [
+     "docs/img/aws/afi_history.png",
+     "docs/img/aws/s4_cloudtrail_run_terminate.png",
+     "docs/img/aws/s4_runinstances_f2.png"
+    ],
+    "zooms": [
+     [
+      190,
+      130,
+      1470,
+      450
+     ],
+     [
+      190,
+      130,
+      1470,
+      360
+     ],
+     [
+      220,
+      380,
+      900,
+      760
+     ]
+    ]
+   },
+   "offset": 0.0,
+   "shown": "CloudTrail keeps the record: every image created, the instance launched, and terminated about 22 minutes later.",
+   "template": "{t:CloudTrail|Cloud Trail} keeps the record: every image created, the instance launched, and terminated about {n:s4_minutes} minutes later.",
+   "take": "en_h5.flac",
+   "subs": [
+    {
+     "start": 332.67,
+     "end": 340.71,
+     "text": "CloudTrail keeps the record: every image created, the instance launched, and terminated about 22 minutes later."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_h6",
+   "line": "h6",
+   "chapter": "hw",
+   "start": 340.71,
+   "dur": 12.73,
+   "voice_start": 340.91,
+   "voice_seconds": 12.18,
+   "vis": {
+    "k": "images",
+    "paths": [
+     "docs/img/aws/f2_quota.png",
+     "docs/img/aws/billing_dec.png"
+    ],
+    "pill": [
+     "measured",
+     "AWS bill"
+    ]
+   },
+   "offset": 0.0,
+   "shown": "The quota for F instances, and the bill: 2.978 hours of f2.6xlarge, 5 dollars 90 before credits, for the first three sessions.",
+   "template": "The quota for {t:F|F} instances, and the bill: {n:bill_hours} hours of {t:f2.6xlarge|F two six x large}, {n:bill_usd} dollars {n:bill_cents} before credits, for the first three sessions.",
+   "take": "en_h6.flac",
+   "subs": [
+    {
+     "start": 340.91,
+     "end": 353.44,
+     "text": "The quota for F instances, and the bill: 2.978 hours of f2.6xlarge, 5 dollars 90 before credits, for the first three sessions."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_h7",
+   "line": "h7",
+   "chapter": "hw",
+   "start": 353.44,
+   "dur": 4.61,
+   "voice_start": 353.64,
+   "voice_seconds": 4.06,
+   "vis": {
+    "k": "code",
+    "path": "docs/evidence/sessions.json",
+    "a": 133,
+    "b": 149,
+    "hl": [
+     134,
+     148,
+     149
+    ],
+    "pill": [
+     "measured",
+     "AWS, session s4"
+    ]
+   },
+   "offset": 0.0,
+   "shown": "The language-model session cost 71 cents.",
+   "template": "The language-model session cost {n:s4_cents} cents.",
+   "take": "en_h7.flac",
+   "subs": [
+    {
+     "start": 353.64,
+     "end": 358.05,
+     "text": "The language-model session cost 71 cents."
+    }
+   ]
+  },
+  {
+   "kind": "chapter",
+   "start": 358.05,
+   "dur": 1.8,
+   "chapter": "cnn",
+   "index": 7,
+   "title": "Results on CNNs"
+  },
+  {
+   "kind": "line",
+   "id": "en_r1",
+   "line": "r1",
+   "chapter": "cnn",
+   "start": 359.85,
+   "dur": 14.68,
+   "voice_start": 360.05,
+   "voice_seconds": 14.13,
+   "vis": {
+    "k": "cnnruns",
+    "pill": [
+     "measured",
+     "AWS F2 · s1, s2, s3"
+    ],
+    "src": "benchmarks/results/f2_hw.json · f2_det.json · f2_det16.json"
+   },
+   "offset": 0.0,
+   "shown": "First, convolutional networks. In three sessions the card made 1,754,515 network runs, and every output was bit-exact with the golden model.",
+   "template": "First, convolutional networks. In three sessions the card made {n:cnn_runs} network runs, and every output was bit-exact with the golden model.",
+   "take": "en_r1.flac",
+   "subs": [
+    {
+     "start": 360.05,
+     "end": 363.1,
+     "text": "First, convolutional networks."
+    },
+    {
+     "start": 363.1,
+     "end": 374.53,
+     "text": "In three sessions the card made 1,754,515 network runs, and every output was bit-exact with the golden model."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_r2",
+   "line": "r2",
+   "chapter": "cnn",
+   "start": 374.53000000000003,
+   "dur": 18.66,
+   "voice_start": 374.73,
+   "voice_seconds": 18.11,
+   "vis": {
+    "k": "r18hist",
+    "stage": 1,
+    "pill": [
+     "measured",
+     "AWS F2 · s3"
+    ],
+    "src": "benchmarks/results/f2_det16.json"
+   },
+   "offset": 0.0,
+   "shown": "ResNet-18 with AF4 weights, from on-chip memory: 8,206 runs, one cycle count, 10,016,402. That is 40.066 milliseconds, the number the model gave before the session.",
+   "template": "{t:ResNet-18|ResNet eighteen} with {t:AF4|A F four} weights, from on-chip memory: {n:r18_runs} runs, one cycle count, {n:r18_cycles}. That is {n:r18_ms} milliseconds, the number the model gave before the session.",
+   "take": "en_r2.flac",
+   "subs": [
+    {
+     "start": 374.73,
+     "end": 384.618,
+     "text": "ResNet-18 with AF4 weights, from on-chip memory: 8,206 runs, one cycle count, 10,016,402."
+    },
+    {
+     "start": 384.618,
+     "end": 393.19,
+     "text": "That is 40.066 milliseconds, the number the model gave before the session."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_r3",
+   "line": "r3",
+   "chapter": "cnn",
+   "start": 393.19000000000005,
+   "dur": 14.39,
+   "voice_start": 393.39,
+   "voice_seconds": 13.84,
+   "vis": {
+    "k": "r18hist",
+    "stage": 2,
+    "pill": [
+     "measured",
+     "AWS F2 · s3"
+    ],
+    "src": "benchmarks/results/f2_det16.json"
+   },
+   "offset": 0.0,
+   "shown": "The same bitstream, with the network behind the DDR4 controller: 2,000 runs and 1,314 different counts. No run crossed the bound, but the time is no longer a constant.",
+   "template": "The same bitstream, with the network behind the {t:DDR4|D D R four} controller: {n:r18_ddr_runs} runs and {n:r18_ddr_distinct} different counts. No run crossed the bound, but the time is no longer a constant.",
+   "take": "en_r3.flac",
+   "subs": [
+    {
+     "start": 393.39,
+     "end": 401.977,
+     "text": "The same bitstream, with the network behind the DDR4 controller: 2,000 runs and 1,314 different counts."
+    },
+    {
+     "start": 401.977,
+     "end": 407.58,
+     "text": "No run crossed the bound, but the time is no longer a constant."
+    }
+   ]
+  },
+  {
+   "kind": "chapter",
+   "start": 407.58000000000004,
+   "dur": 1.8,
+   "chapter": "llm",
+   "index": 8,
+   "title": "The language model"
+  },
+  {
+   "kind": "line",
+   "id": "en_l1",
+   "line": "l1",
+   "chapter": "llm",
+   "start": 409.38000000000005,
+   "dur": 15.81,
+   "voice_start": 409.58,
+   "voice_seconds": 15.26,
+   "vis": {
+    "k": "modelcard",
+    "src": "benchmarks/results/llm_f2_stories15M.json · docs/llm-f2.md"
+   },
+   "offset": 0.0,
+   "shown": "Now a transformer. stories15M: 15.2 million weights, 6 layers, context 256. With AF4 weights the whole model lives on the chip.",
+   "template": "Now a transformer. {t:stories15M|Stories fifteen M}: {n:llm_params_m} million weights, {n:llm_layers} layers, context {n:llm_ctx}. With {t:AF4|A F four} weights the whole model lives on the chip.",
+   "take": "en_l1.flac",
+   "subs": [
+    {
+     "start": 409.58,
+     "end": 411.777,
+     "text": "Now a transformer."
+    },
+    {
+     "start": 411.777,
+     "end": 418.614,
+     "text": "stories15M: 15.2 million weights, 6 layers, context 256."
+    },
+    {
+     "start": 418.614,
+     "end": 425.19,
+     "text": "With AF4 weights the whole model lives on the chip."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_l2",
+   "line": "l2",
+   "chapter": "llm",
+   "start": 425.19000000000005,
+   "dur": 12.15,
+   "voice_start": 425.39,
+   "voice_seconds": 11.6,
+   "vis": {
+    "k": "code",
+    "path": "sw/pulsar/llm/compile.py",
+    "a": 301,
+    "b": 324,
+    "hl": [
+     303,
+     308,
+     311,
+     321
+    ]
+   },
+   "offset": 0.0,
+   "shown": "A transformer unit next to the array does normalisation, rotary positions, attention and the MLP. Every operation takes a fixed number of cycles.",
+   "template": "A transformer unit next to the array does normalisation, rotary positions, attention and the {t:MLP|M L P}. Every operation takes a fixed number of cycles.",
+   "take": "en_l2.flac",
+   "subs": [
+    {
+     "start": 425.39,
+     "end": 433.204,
+     "text": "A transformer unit next to the array does normalisation, rotary positions, attention and the MLP."
+    },
+    {
+     "start": 433.204,
+     "end": 437.34,
+     "text": "Every operation takes a fixed number of cycles."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_l3",
+   "line": "l3",
+   "chapter": "llm",
+   "start": 437.34000000000003,
+   "dur": 15.93,
+   "voice_start": 437.54,
+   "voice_seconds": 15.38,
+   "vis": {
+    "k": "code",
+    "path": "rtl/tfm/pulsar_tfm.sv",
+    "a": 371,
+    "b": 382,
+    "hl": [
+     373,
+     375
+    ]
+   },
+   "offset": 0.0,
+   "shown": "The KV cache sits in the unit's own on-chip memory, 884,736 bytes. Attention always walks all 256 positions, so the time does not depend on the place in the text.",
+   "template": "The {t:KV|K V} cache sits in the unit's own on-chip memory, {n:kv_bytes} bytes. Attention always walks all {n:llm_ctx} positions, so the time does not depend on the place in the text.",
+   "take": "en_l3.flac",
+   "subs": [
+    {
+     "start": 437.54,
+     "end": 443.845,
+     "text": "The KV cache sits in the unit's own on-chip memory, 884,736 bytes."
+    },
+    {
+     "start": 443.845,
+     "end": 453.27,
+     "text": "Attention always walks all 256 positions, so the time does not depend on the place in the text."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_l4",
+   "line": "l4",
+   "chapter": "llm",
+   "start": 453.27000000000004,
+   "dur": 12.2,
+   "voice_start": 453.47,
+   "voice_seconds": 11.6,
+   "vis": {
+    "k": "v20",
+    "scenes": [
+     "real",
+     "slow"
+    ]
+   },
+   "offset": 0.0,
+   "shown": "This is the card, recorded. Every token: 1,741,573 cycles, 6.966 milliseconds.",
+   "template": "This is the card, recorded. Every token: {n:sram_cycles} cycles, {n:sram_ms} milliseconds.",
+   "take": "en_l4.flac",
+   "subs": [
+    {
+     "start": 453.47,
+     "end": 457.538,
+     "text": "This is the card, recorded."
+    },
+    {
+     "start": 457.538,
+     "end": 465.47,
+     "text": "Every token: 1,741,573 cycles, 6.966 milliseconds."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_l5",
+   "line": "l5",
+   "chapter": "llm",
+   "start": 465.47,
+   "dur": 11.01,
+   "voice_start": 465.67,
+   "voice_seconds": 10.46,
+   "vis": {
+    "k": "v20",
+    "scenes": [
+     "real",
+     "slow"
+    ],
+    "note": "s4"
+   },
+   "offset": 12.2,
+   "shown": "In session s4, 26,520 token runs gave one count, equal to the model, and every token equal to the reference.",
+   "template": "In session {t:s4|S four}, {n:s4_sram_tokens} token runs gave one count, equal to the model, and every token equal to the reference.",
+   "take": "en_l5.flac",
+   "subs": [
+    {
+     "start": 465.67,
+     "end": 476.48,
+     "text": "In session s4, 26,520 token runs gave one count, equal to the model, and every token equal to the reference."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_l6",
+   "line": "l6",
+   "chapter": "llm",
+   "start": 476.48,
+   "dur": 9.74,
+   "voice_start": 476.68,
+   "voice_seconds": 9.19,
+   "vis": {
+    "k": "v20",
+    "scenes": [
+     "ddr"
+    ]
+   },
+   "offset": 0.0,
+   "shown": "The same program through DDR4: the same text, but 244 different counts in 255 tokens.",
+   "template": "The same program through {t:DDR4|D D R four}: the same text, but {n:ddr_distinct} different counts in {n:ddr_runs} tokens.",
+   "take": "en_l6.flac",
+   "subs": [
+    {
+     "start": 476.68,
+     "end": 486.22,
+     "text": "The same program through DDR4: the same text, but 244 different counts in 255 tokens."
+    }
+   ]
+  },
+  {
+   "kind": "chapter",
+   "start": 486.22,
+   "dur": 1.8,
+   "chapter": "gpu",
+   "index": 9,
+   "title": "Against a GPU"
+  },
+  {
+   "kind": "line",
+   "id": "en_g1",
+   "line": "g1",
+   "chapter": "gpu",
+   "start": 488.02000000000004,
+   "dur": 8.8,
+   "voice_start": 488.22,
+   "voice_seconds": 8.25,
+   "vis": {
+    "k": "code",
+    "path": "docs/gpu-vs-pulsar.md",
+    "ru_path": "docs/gpu-vs-pulsar.ru.md",
+    "a": 12,
+    "b": 17,
+    "hl": [
+     12,
+     13
+    ],
+    "wrap": true
+   },
+   "offset": 0.0,
+   "shown": "How does this compare with a GPU? The same model and the same weights, in PyTorch, on an NVIDIA A10G.",
+   "template": "How does this compare with a {t:GPU|G P U}? The same model and the same weights, in PyTorch, on an {t:NVIDIA A10G|NVIDIA A ten G}.",
+   "take": "en_g1.flac",
+   "subs": [
+    {
+     "start": 488.22,
+     "end": 490.943,
+     "text": "How does this compare with a GPU?"
+    },
+    {
+     "start": 490.943,
+     "end": 496.82,
+     "text": "The same model and the same weights, in PyTorch, on an NVIDIA A10G."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_g2",
+   "line": "g2",
+   "chapter": "gpu",
+   "start": 496.82000000000005,
+   "dur": 14.27,
+   "voice_start": 497.02,
+   "voice_seconds": 13.72,
+   "vis": {
+    "k": "code",
+    "path": "docs/gpu-vs-pulsar.md",
+    "ru_path": "docs/gpu-vs-pulsar.ru.md",
+    "a": 44,
+    "b": 51,
+    "hl": [
+     46,
+     48
+    ],
+    "pill": [
+     "measured",
+     "A10G · F2"
+    ]
+   },
+   "offset": 0.0,
+   "shown": "To be clear, the GPU is faster. In fp32 at batch one it is 1.42 times faster per token, and it serves 64 sequences in about the same step time.",
+   "template": "To be clear, the {t:GPU|G P U} is faster. In {t:fp32|F P thirty-two} at batch one it is {n:gpu_speedup} times faster per token, and it serves {n:gpu_serve} sequences in about the same step time.",
+   "take": "en_g2.flac",
+   "subs": [
+    {
+     "start": 497.02,
+     "end": 500.015,
+     "text": "To be clear, the GPU is faster."
+    },
+    {
+     "start": 500.015,
+     "end": 511.09,
+     "text": "In fp32 at batch one it is 1.42 times faster per token, and it serves 64 sequences in about the same step time."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_g3",
+   "line": "g3",
+   "chapter": "gpu",
+   "start": 511.09000000000003,
+   "dur": 8.02,
+   "voice_start": 511.29,
+   "voice_seconds": 7.47,
+   "vis": {
+    "k": "code",
+    "path": "docs/gpu-vs-pulsar.md",
+    "ru_path": "docs/gpu-vs-pulsar.ru.md",
+    "a": 25,
+    "b": 32,
+    "hl": [
+     27,
+     29,
+     31
+    ],
+    "pill": [
+     "measured",
+     "A10G · g1"
+    ]
+   },
+   "offset": 0.0,
+   "shown": "At batch one it is also deterministic, even under load. The difference appears when requests share a batch.",
+   "template": "At batch one it is also deterministic, even under load. The difference appears when requests share a batch.",
+   "take": "en_g3.flac",
+   "subs": [
+    {
+     "start": 511.29,
+     "end": 515.166,
+     "text": "At batch one it is also deterministic, even under load."
+    },
+    {
+     "start": 515.166,
+     "end": 519.11,
+     "text": "The difference appears when requests share a batch."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_g4",
+   "line": "g4",
+   "chapter": "gpu",
+   "start": 519.11,
+   "dur": 9.18,
+   "voice_start": 519.31,
+   "voice_seconds": 8.63,
+   "vis": {
+    "k": "code",
+    "path": "docs/gpu-vs-pulsar.md",
+    "ru_path": "docs/gpu-vs-pulsar.ru.md",
+    "a": 25,
+    "b": 32,
+    "hl": [
+     30,
+     32
+    ],
+    "pill": [
+     "measured",
+     "A10G · g1"
+    ]
+   },
+   "offset": 0.0,
+   "shown": "In bf16 the text changed in 66 of 88 batched runs. In int8 it changed in all of them.",
+   "template": "In {t:bf16|B F sixteen} the text changed in {n:gpu_batched_changed} of {n:gpu_batched_runs} batched runs. In {t:int8|int eight} it changed in all of them.",
+   "take": "en_g4.flac",
+   "subs": [
+    {
+     "start": 519.31,
+     "end": 524.447,
+     "text": "In bf16 the text changed in 66 of 88 batched runs."
+    },
+    {
+     "start": 524.447,
+     "end": 528.29,
+     "text": "In int8 it changed in all of them."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_g5",
+   "line": "g5",
+   "chapter": "gpu",
+   "start": 528.29,
+   "dur": 14.34,
+   "voice_start": 528.49,
+   "voice_seconds": 13.79,
+   "vis": {
+    "k": "public",
+    "pill": [
+     "public",
+     "Thinking Machines Lab, 2025"
+    ],
+    "src": "thinkingmachines.ai/blog/defeating-nondeterminism-in-llm-inference"
+   },
+   "offset": 0.0,
+   "shown": "GPUs can be made batch-invariant. Public work from Thinking Machines shows such kernels in vLLM, at a cost in speed: 42 seconds against 26 on their test.",
+   "template": "{t:GPU|G P U}s can be made batch-invariant. Public work from Thinking Machines shows such kernels in {t:vLLM|V L L M}, at a cost in speed: {n:tm_invariant_s} seconds against {n:tm_default_s} on their test.",
+   "take": "en_g5.flac",
+   "subs": [
+    {
+     "start": 528.49,
+     "end": 531.484,
+     "text": "GPUs can be made batch-invariant."
+    },
+    {
+     "start": 531.484,
+     "end": 542.63,
+     "text": "Public work from Thinking Machines shows such kernels in vLLM, at a cost in speed: 42 seconds against 26 on their test."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_g6",
+   "line": "g6",
+   "chapter": "gpu",
+   "start": 542.63,
+   "dur": 7.5,
+   "voice_start": 542.83,
+   "voice_seconds": 6.32,
+   "vis": {
+    "k": "v20",
+    "scenes": [
+     "gpu"
+    ]
+   },
+   "offset": 0.0,
+   "shown": "On PULSAR the determinism is in the hardware: the answer depends on the input only.",
+   "template": "On {t:PULSAR|Pulsar} the determinism is in the hardware: the answer depends on the input only.",
+   "take": "en_g6.flac",
+   "subs": [
+    {
+     "start": 542.83,
+     "end": 549.55,
+     "text": "On PULSAR the determinism is in the hardware: the answer depends on the input only."
+    }
+   ]
+  },
+  {
+   "kind": "chapter",
+   "start": 550.13,
+   "dur": 1.8,
+   "chapter": "receipt",
+   "index": 10,
+   "title": "The receipt"
+  },
+  {
+   "kind": "line",
+   "id": "en_e1",
+   "line": "e1",
+   "chapter": "receipt",
+   "start": 551.93,
+   "dur": 12.69,
+   "voice_start": 552.13,
+   "voice_seconds": 12.14,
+   "vis": {
+    "k": "code",
+    "path": "docs/evidence/receipts/s5-prompt0.json",
+    "a": 548,
+    "b": 556,
+    "hl": [
+     551,
+     552
+    ]
+   },
+   "offset": 0.0,
+   "shown": "Every answer comes with a receipt: hashes of the model image, the programs, the logits of every step, and the cycle count. pulsar verify recomputes it on the golden machine.",
+   "template": "Every answer comes with a receipt: hashes of the model image, the programs, the logits of every step, and the cycle count. {t:pulsar verify|Pulsar verify} recomputes it on the golden machine.",
+   "take": "en_e1.flac",
+   "subs": [
+    {
+     "start": 552.13,
+     "end": 560.741,
+     "text": "Every answer comes with a receipt: hashes of the model image, the programs, the logits of every step, and the cycle count."
+    },
+    {
+     "start": 560.741,
+     "end": 564.62,
+     "text": "pulsar verify recomputes it on the golden machine."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_e2",
+   "line": "e2",
+   "chapter": "receipt",
+   "start": 564.62,
+   "dur": 9.05,
+   "voice_start": 564.82,
+   "voice_seconds": 8.5,
+   "vis": {
+    "k": "v20",
+    "scenes": [
+     "verify"
+    ]
+   },
+   "offset": 0.0,
+   "shown": "Here it is on the s5 receipt: 255 tokens, OK. Change one byte of the model image: REJECTED.",
+   "template": "Here it is on the {t:s5|S five} receipt: {n:verify_runs} tokens, {t:OK|okay}. Change one byte of the model image: {t:REJECTED|rejected}.",
+   "take": "en_e2.flac",
+   "subs": [
+    {
+     "start": 564.82,
+     "end": 569.07,
+     "text": "Here it is on the s5 receipt: 255 tokens, OK."
+    },
+    {
+     "start": 569.07,
+     "end": 573.67,
+     "text": "Change one byte of the model image: REJECTED."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_e3",
+   "line": "e3",
+   "chapter": "receipt",
+   "start": 573.67,
+   "dur": 9.95,
+   "voice_start": 573.87,
+   "voice_seconds": 9.4,
+   "vis": {
+    "k": "code",
+    "path": "docs/gpu-vs-pulsar.md",
+    "ru_path": "docs/gpu-vs-pulsar.ru.md",
+    "a": 61,
+    "b": 65,
+    "hl": [
+     64,
+     65
+    ],
+    "wrap": true
+   },
+   "offset": 0.0,
+   "shown": "A receipt does not prove which card made the answer; nothing on the card signs. It proves that the answer follows from this model and this input.",
+   "template": "A receipt does not prove which card made the answer; nothing on the card signs. It proves that the answer follows from this model and this input.",
+   "take": "en_e3.flac",
+   "subs": [
+    {
+     "start": 573.87,
+     "end": 579.027,
+     "text": "A receipt does not prove which card made the answer; nothing on the card signs."
+    },
+    {
+     "start": 579.027,
+     "end": 583.62,
+     "text": "It proves that the answer follows from this model and this input."
+    }
+   ]
+  },
+  {
+   "kind": "chapter",
+   "start": 583.62,
+   "dur": 1.8,
+   "chapter": "limits",
+   "index": 11,
+   "title": "Limits"
+  },
+  {
+   "kind": "line",
+   "id": "en_x1",
+   "line": "x1",
+   "chapter": "limits",
+   "start": 585.42,
+   "dur": 10.22,
+   "voice_start": 585.62,
+   "voice_seconds": 9.67,
+   "vis": {
+    "k": "limits",
+    "upto": 2
+   },
+   "offset": 0.0,
+   "shown": "Now the limits. This is an FPGA prototype, not silicon. The language model is small: 15.2 million weights.",
+   "template": "Now the limits. This is an {t:FPGA|F P G A} prototype, not silicon. The language model is small: {n:llm_params_m} million weights.",
+   "take": "en_x1.flac",
+   "subs": [
+    {
+     "start": 585.62,
+     "end": 590.685,
+     "text": "Now the limits. This is an FPGA prototype, not silicon."
+    },
+    {
+     "start": 590.685,
+     "end": 595.64,
+     "text": "The language model is small: 15.2 million weights."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_x2",
+   "line": "x2",
+   "chapter": "limits",
+   "start": 595.64,
+   "dur": 18.63,
+   "voice_start": 595.84,
+   "voice_seconds": 18.08,
+   "vis": {
+    "k": "limits",
+    "upto": 3
+   },
+   "offset": 0.0,
+   "shown": "In absolute speed PULSAR is far behind, and the networks differ: ResNet-18 takes 40 milliseconds here, while in public MLPerf results a Jetson AGX Orin runs the heavier ResNet-50 in 0.64 milliseconds.",
+   "template": "In absolute speed {t:PULSAR|Pulsar} is far behind, and the networks differ: {t:ResNet-18|ResNet eighteen} takes {n:r18_ms_int} milliseconds here, while in public {t:MLPerf|M L perf} results a Jetson {t:AGX|A G X} Orin runs the heavier {t:ResNet-50|ResNet fifty} in {n:orin_r50_ms} milliseconds.",
+   "take": "en_x2.flac",
+   "subs": [
+    {
+     "start": 595.84,
+     "end": 605.107,
+     "text": "In absolute speed PULSAR is far behind, and the networks differ: ResNet-18 takes 40 milliseconds here,"
+    },
+    {
+     "start": 605.107,
+     "end": 614.27,
+     "text": "while in public MLPerf results a Jetson AGX Orin runs the heavier ResNet-50 in 0.64 milliseconds."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_x3",
+   "line": "x3",
+   "chapter": "limits",
+   "start": 614.27,
+   "dur": 12.42,
+   "voice_start": 614.47,
+   "voice_seconds": 11.87,
+   "vis": {
+    "k": "limits",
+    "upto": 5
+   },
+   "offset": 0.0,
+   "shown": "TOPS per watt is only an estimate, 0.010 to 0.015, because power was not read during the runs. And the timing slack is small.",
+   "template": "{t:TOPS|Tops} per watt is only an estimate, {n:tops_w_lo} to {n:tops_w_hi}, because power was not read during the runs. And the timing slack is small.",
+   "take": "en_x3.flac",
+   "subs": [
+    {
+     "start": 614.47,
+     "end": 623.468,
+     "text": "TOPS per watt is only an estimate, 0.010 to 0.015, because power was not read during the runs."
+    },
+    {
+     "start": 623.468,
+     "end": 626.69,
+     "text": "And the timing slack is small."
+    }
+   ]
+  },
+  {
+   "kind": "chapter",
+   "start": 626.6899999999999,
+   "dur": 1.8,
+   "chapter": "next",
+   "index": 12,
+   "title": "What next"
+  },
+  {
+   "kind": "line",
+   "id": "en_n1",
+   "line": "n1",
+   "chapter": "next",
+   "start": 628.4899999999999,
+   "dur": 9.67,
+   "voice_start": 628.69,
+   "voice_seconds": 9.12,
+   "vis": {
+    "k": "roadmap",
+    "pill": [
+     "plan",
+     ""
+    ],
+    "src": "docs/decisions/0030-llm-on-chip-f2.md · 0026-llm-path.md · docs/asic.md"
+   },
+   "offset": 0.0,
+   "shown": "Next: two FPGAs and a larger model, then a test chip. These are plans, and their timing depends on funding.",
+   "template": "Next: two {t:FPGA|F P G A}s and a larger model, then a test chip. These are plans, and their timing depends on funding.",
+   "take": "en_n1.flac",
+   "subs": [
+    {
+     "start": 628.69,
+     "end": 633.25,
+     "text": "Next: two FPGAs and a larger model, then a test chip."
+    },
+    {
+     "start": 633.25,
+     "end": 638.16,
+     "text": "These are plans, and their timing depends on funding."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_n2",
+   "line": "n2",
+   "chapter": "next",
+   "start": 638.1599999999999,
+   "dur": 8.42,
+   "voice_start": 638.36,
+   "voice_seconds": 7.87,
+   "vis": {
+    "k": "cast",
+    "path": "media/video/deep/evidence/evidence_check.cast"
+   },
+   "offset": 0.0,
+   "shown": "Everything shown here can be checked: make evidence-check verifies the hashes of the raw files of every session.",
+   "template": "Everything shown here can be checked: {t:make evidence-check|make evidence check} verifies the hashes of the raw files of every session.",
+   "take": "en_n2.flac",
+   "subs": [
+    {
+     "start": 638.36,
+     "end": 646.58,
+     "text": "Everything shown here can be checked: make evidence-check verifies the hashes of the raw files of every session."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_n3",
+   "line": "n3",
+   "chapter": "next",
+   "start": 646.5799999999998,
+   "dur": 5.87,
+   "voice_start": 646.78,
+   "voice_seconds": 5.32,
+   "vis": {
+    "k": "final"
+   },
+   "offset": 0.0,
+   "shown": "The repository is on GitHub; the link is on the screen and in the description.",
+   "template": "The repository is on {t:GitHub|GitHub}; the link is on the screen and in the description.",
+   "take": "en_n3.flac",
+   "subs": [
+    {
+     "start": 646.78,
+     "end": 652.45,
+     "text": "The repository is on GitHub; the link is on the screen and in the description."
+    }
+   ]
+  }
+ ],
+ "chapters": [
+  {
+   "id": "problem",
+   "title": "The problem",
+   "start": 0.0
+  },
+  {
+   "id": "what",
+   "title": "What PULSAR is",
+   "start": 42.72
+  },
+  {
+   "id": "arch",
+   "title": "Architecture",
+   "start": 87.19
+  },
+  {
+   "id": "compiler",
+   "title": "The compiler",
+   "start": 171.59
+  },
+  {
+   "id": "check",
+   "title": "How we check",
+   "start": 236.82
+  },
+  {
+   "id": "hw",
+   "title": "The road to hardware",
+   "start": 285.49
+  },
+  {
+   "id": "cnn",
+   "title": "Results on CNNs",
+   "start": 358.05
+  },
+  {
+   "id": "llm",
+   "title": "The language model",
+   "start": 407.58
+  },
+  {
+   "id": "gpu",
+   "title": "Against a GPU",
+   "start": 486.22
+  },
+  {
+   "id": "receipt",
+   "title": "The receipt",
+   "start": 550.13
+  },
+  {
+   "id": "limits",
+   "title": "Limits",
+   "start": 583.62
+  },
+  {
+   "id": "next",
+   "title": "What next",
+   "start": 626.69
+  }
+ ],
+ "voice": true
+}

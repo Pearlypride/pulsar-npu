@@ -1,0 +1,27 @@
+# EN (652.5 s)
+0:00 The problem
+0:42 What PULSAR is
+1:27 Architecture
+2:51 The compiler
+3:56 How we check
+4:45 The road to hardware
+5:58 Results on CNNs
+6:47 The language model
+8:06 Against a GPU
+9:10 The receipt
+9:43 Limits
+10:26 What next
+
+# RU (634.2 s)
+0:00 Проблема
+0:42 Что такое PULSAR
+1:21 Архитектура
+2:45 Компилятор
+3:47 Как мы проверяем
+4:34 Дорога к железу
+5:47 Результаты на CNN
+6:34 Языковая модель
+7:48 Сравнение с GPU
+8:53 Чек
+9:25 Ограничения
+10:11 Что дальше

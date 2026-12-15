@@ -1,0 +1,229 @@
+# `make ci` log of stage 21 (cloud worker), cleaned for publication by media/video/deep/clean_log.py
+# SHA-256 of the raw log: a52af19eba2e7548844b23049c2a091f7afc8179e162c4e54bd66a5c16b929ab
+# 1 line(s) dropped (they name the IAM user); account numbers, IPs, host names and the worker's instance id replaced
+cloud: no spot for c7a.4xlarge in us-east-1a (InsufficientInstanceCapacity)
+cloud: no spot for c7i.4xlarge in us-east-1a (InsufficientInstanceCapacity)
+cloud: launched <removed: worker instance>: m7a.4xlarge (16 vCPU) spot at $0.357900/h in us-east-1a
+cloud: waiting for the worker to set itself up (a new volume: a few minutes, otherwise about a minute)
+bootstrap: OSS CAD Suite 2026-11-27
+bootstrap: Verible v0.0-4298-g085eef05
+bootstrap: aws-fpga v2.4.0
+bootstrap: venv Python 3.12.3 (deps 0affbf74595fa526)
+cloud: job 20261215-183215-make-ci-local on <removed: worker instance>: make ci-local
+spdx-check: all source files carry 'SPDX-License-Identifier: Apache-2.0'
+verible-verilog-lint --rules_config=/data/home/pulsar/.rules.verible_lint /data/home/pulsar/fpga/aws_f2/cl_pulsar.sv /data/home/pulsar/fpga/aws_f2/pulsar_cl_core.sv /data/home/pulsar/fpga/aws_f2/pulsar_f2_axi_pipe.sv /data/home/pulsar/fpga/aws_f2/pulsar_f2_axi_pipe2.sv /data/home/pulsar/fpga/aws_f2/pulsar_f2_axil_pipe.sv /data/home/pulsar/fpga/aws_f2/pulsar_f2_memsel.sv /data/home/pulsar/fpga/aws_f2/pulsar_f2_mux.sv /data/home/pulsar/fpga/aws_f2/pulsar_f2_ocl.sv /data/home/pulsar/fpga/aws_f2/pulsar_f2_path.sv /data/home/pulsar/fpga/aws_f2/pulsar_f2_probe.sv /data/home/pulsar/fpga/aws_f2/pulsar_f2_sram.sv /data/home/pulsar/fpga/aws_f2/pulsar_f2_sram_bank.sv /data/home/pulsar/fpga/aws_f2/pulsar_f2_upsizer.sv /data/home/pulsar/fpga/aws_f2/verif/tests/test_pulsar_trace.sv /data/home/pulsar/fpga/common/pulsar_axi_bram.sv /data/home/pulsar/fpga/common/pulsar_loader.sv /data/home/pulsar/fpga/common/pulsar_uart_rx.sv /data/home/pulsar/fpga/common/pulsar_uart_tx.sv /data/home/pulsar/fpga/common/pulsar_wb_bridge.sv /data/home/pulsar/fpga/qmtech_xc7a100t/pulsar_qmtech_ddr3_top.sv /data/home/pulsar/fpga/qmtech_xc7a100t/pulsar_qmtech_top.sv /data/home/pulsar/fpga/qmtech_xc7a100t/qmtech_blink_top.sv /data/home/pulsar/fpga/sim/pulsar_clkgen.sv /data/home/pulsar/fpga/sim/pulsar_ddr3_mem.sv /data/home/pulsar/fpga/xilinx/pulsar_clkgen.sv /data/home/pulsar/fpga/xilinx/pulsar_ddr3_mem.sv /data/home/pulsar/rtl/array/pulsar_systolic_array.sv /data/home/pulsar/rtl/common/pulsar_chain_break.sv /data/home/pulsar/rtl/common/pulsar_delay.sv /data/home/pulsar/rtl/common/pulsar_fifo.sv /data/home/pulsar/rtl/common/pulsar_isa_pkg.sv /data/home/pulsar/rtl/common/pulsar_sram_1r1w.sv /data/home/pulsar/rtl/common/pulsar_sram_pipe.sv /data/home/pulsar/rtl/ctrl/pulsar_compute.sv /data/home/pulsar/rtl/ctrl/pulsar_csr.sv /data/home/pulsar/rtl/ctrl/pulsar_fetch.sv /data/home/pulsar/rtl/ctrl/pulsar_sem.sv /data/home/pulsar/rtl/dma/pulsar_axi_rd_arb.sv /data/home/pulsar/rtl/dma/pulsar_dma.sv /data/home/pulsar/rtl/dma/pulsar_dma_queue.sv /data/home/pulsar/rtl/pe/pulsar_pe.sv /data/home/pulsar/rtl/post/pulsar_lut_lane.sv /data/home/pulsar/rtl/post/pulsar_postproc.sv /data/home/pulsar/rtl/tfm/pulsar_tfm.sv /data/home/pulsar/rtl/top/pulsar_top.sv /data/home/pulsar/rtl/wdec/pulsar_wcodebook.sv /data/home/pulsar/rtl/wdec/pulsar_wdec.sv /data/home/pulsar/rtl/wdec/pulsar_wunpack.sv
+verilator --lint-only -Wall -Wno-MULTITOP -F /data/home/pulsar/rtl/pulsar.f
+- V e r i l a t i o n   R e p o r t: Verilator 5.055 devel rev v5.054-410-g43872a413 (mod)
+- Verilator: Built from 1.310 MB sources in 24 modules, into 2.920 MB in 7 C++ files needing 0.000 MB
+- Verilator: Walltime 0.646 s (elab=0.116, cvt=0.459, bld=0.000); cpu 0.505 s on 1 threads; allocated 65.086 MB
+verilator --lint-only -Wall -F /data/home/pulsar/rtl/pulsar.f --top-module pulsar_top -GW_PACK=1
+- V e r i l a t i o n   R e p o r t: Verilator 5.055 devel rev v5.054-410-g43872a413 (mod)
+- Verilator: Built from 1.310 MB sources in 24 modules, into 3.001 MB in 7 C++ files needing 0.000 MB
+- Verilator: Walltime 0.501 s (elab=0.068, cvt=0.383, bld=0.000); cpu 0.501 s on 1 threads; allocated 66.555 MB
+verilator --lint-only -Wall -F /data/home/pulsar/rtl/pulsar.f --top-module pulsar_top -GW_PACK=1 -GW_AFF=1
+- V e r i l a t i o n   R e p o r t: Verilator 5.055 devel rev v5.054-410-g43872a413 (mod)
+- Verilator: Built from 1.310 MB sources in 24 modules, into 3.041 MB in 7 C++ files needing 0.000 MB
+- Verilator: Walltime 0.508 s (elab=0.069, cvt=0.390, bld=0.000); cpu 0.508 s on 1 threads; allocated 67.098 MB
+verilator --lint-only -Wall -F /data/home/pulsar/rtl/pulsar.f --top-module pulsar_top -GW_PACK=1 -GW_AFF=1 -GW_ZP=1
+- V e r i l a t i o n   R e p o r t: Verilator 5.055 devel rev v5.054-410-g43872a413 (mod)
+- Verilator: Built from 1.310 MB sources in 24 modules, into 3.053 MB in 7 C++ files needing 0.000 MB
+- Verilator: Walltime 0.497 s (elab=0.072, cvt=0.376, bld=0.000); cpu 0.497 s on 1 threads; allocated 67.082 MB
+verilator --lint-only -Wall -F /data/home/pulsar/rtl/pulsar.f --top-module pulsar_top -GW_PACK=1 -GW_AFF=1 -GW_ZP=1 -GTFM=1
+- V e r i l a t i o n   R e p o r t: Verilator 5.055 devel rev v5.054-410-g43872a413 (mod)
+- Verilator: Built from 1.310 MB sources in 24 modules, into 3.324 MB in 7 C++ files needing 0.000 MB
+- Verilator: Walltime 0.551 s (elab=0.073, cvt=0.425, bld=0.000); cpu 0.549 s on 1 threads; allocated 70.141 MB
+verilator --lint-only -Wall -F /data/home/pulsar/fpga/qmtech_xc7a100t/board_sim.f --top-module pulsar_qmtech_top
+- V e r i l a t i o n   R e p o r t: Verilator 5.055 devel rev v5.054-410-g43872a413 (mod)
+- Verilator: Built from 2.468 MB sources in 30 modules, into 1.167 MB in 6 C++ files needing 0.000 MB
+- Verilator: Walltime 0.176 s (elab=0.037, cvt=0.104, bld=0.000); cpu 0.175 s on 1 threads; allocated 37.844 MB
+verilator --lint-only -Wall /data/home/pulsar/fpga/litedram/generated.vlt \
+  /data/home/pulsar/build/litedram/sim/pulsar_litedram_sim.v -F /data/home/pulsar/fpga/qmtech_xc7a100t/board_ddr3_sim.f \
+  --top-module pulsar_qmtech_ddr3_top
+- V e r i l a t i o n   R e p o r t: Verilator 5.055 devel rev v5.054-410-g43872a413 (mod)
+- Verilator: Built from 26.016 MB sources in 31 modules, into 3.493 MB in 6 C++ files needing 0.000 MB
+- Verilator: Walltime 0.637 s (elab=0.103, cvt=0.413, bld=0.000); cpu 0.632 s on 1 threads; allocated 87.645 MB
+verilator --lint-only -Wall -F /data/home/pulsar/fpga/aws_f2/cl_core.f --top-module pulsar_cl_core
+- V e r i l a t i o n   R e p o r t: Verilator 5.055 devel rev v5.054-410-g43872a413 (mod)
+- Verilator: Built from 3.835 MB sources in 36 modules, into 3.523 MB in 7 C++ files needing 0.000 MB
+- Verilator: Walltime 0.588 s (elab=0.079, cvt=0.443, bld=0.000); cpu 0.588 s on 1 threads; allocated 73.781 MB
+verilator --lint-only -Wall -F /data/home/pulsar/fpga/aws_f2/cl_core.f --top-module pulsar_cl_core \
+  -GN=32 -GAXI_DATA_W=256
+- V e r i l a t i o n   R e p o r t: Verilator 5.055 devel rev v5.054-410-g43872a413 (mod)
+- Verilator: Built from 3.835 MB sources in 36 modules, into 11.635 MB in 11 C++ files needing 0.000 MB
+- Verilator: Walltime 3.115 s (elab=0.269, cvt=2.700, bld=0.000); cpu 3.115 s on 1 threads; allocated 184.430 MB
+verilator --lint-only -Wall /data/home/pulsar/fpga/common/pulsar_uart_rx.sv \
+  /data/home/pulsar/fpga/common/pulsar_uart_tx.sv /data/home/pulsar/fpga/qmtech_xc7a100t/qmtech_blink_top.sv
+- V e r i l a t i o n   R e p o r t: Verilator 5.055 devel rev v5.054-410-g43872a413 (mod)
+- Verilator: Built from 0.070 MB sources in 5 modules, into 0.031 MB in 3 C++ files needing 0.000 MB
+- Verilator: Walltime 0.008 s (elab=0.001, cvt=0.003, bld=0.000); cpu 0.008 s on 1 threads; allocated 20.438 MB
+fmt-check: 48 files formatted
+/data/home/pulsar/.venv/bin/python /data/home/pulsar/scripts/reset_audit.py
+reset-audit: 278 unreset registers/memories in 25 modules, all reviewed (rtl/reset_audit.allow)
+/data/home/pulsar/.venv/bin/python -m pytest /data/home/pulsar/sw/tests 
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /data/home/pulsar
+configfile: pyproject.toml
+plugins: anyio-4.16.0, xdist-3.8.0
+collected 350 items / 1 skipped
+
+sw/tests/test_axi_mem_cmd.py .....                                       [  1%]
+sw/tests/test_board_cli.py ...                                           [  2%]
+sw/tests/test_board_protocol.py ....                                     [  3%]
+sw/tests/test_chipsim.py ......                                          [  5%]
+sw/tests/test_cloud.py ..........                                        [  8%]
+sw/tests/test_compiler.py ........                                       [ 10%]
+sw/tests/test_ddr3.py ....                                               [ 11%]
+sw/tests/test_f2.py ...........................                          [ 19%]
+sw/tests/test_f2_run.py ......                                           [ 20%]
+sw/tests/test_golden_array.py ..................................         [ 30%]
+sw/tests/test_golden_pe.py ...............                               [ 34%]
+sw/tests/test_gptq.py .............                                      [ 38%]
+sw/tests/test_isa_machine.py ........................................... [ 50%]
+....                                                                     [ 52%]
+sw/tests/test_lab.py ...........                                         [ 55%]
+sw/tests/test_lab_7c.py ....                                             [ 56%]
+sw/tests/test_lab_investor.py ......                                     [ 58%]
+sw/tests/test_litedram_model.py .....                                    [ 59%]
+sw/tests/test_live.py ...                                                [ 60%]
+sw/tests/test_llm.py .............                                       [ 64%]
+sw/tests/test_llm_compile.py ....                                        [ 65%]
+sw/tests/test_onnx_frontend.py ....                                      [ 66%]
+sw/tests/test_package.py ......                                          [ 68%]
+sw/tests/test_receipt.py ........                                        [ 70%]
+sw/tests/test_residual.py ...............                                [ 74%]
+sw/tests/test_silicon_tiles.py ...                                       [ 75%]
+sw/tests/test_video_numbers.py ..                                        [ 76%]
+sw/tests/test_voice_script.py ......                                     [ 77%]
+sw/tests/test_wfmt.py .................................................. [ 92%]
+............................                                             [100%]
+
+=============================== warnings summary ===============================
+sw/tests/test_f2.py: 8 warnings
+sw/tests/test_gptq.py: 11 warnings
+sw/tests/test_wfmt.py: 2 warnings
+  /usr/lib/python3.12/multiprocessing/popen_fork.py:66: DeprecationWarning: This process (pid=4485) is multi-threaded, use of fork() may lead to deadlocks in the child.
+    self.pid = os.fork()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] sw/tests/test_gpu_llama.py:7: could not import 'torch': No module named 'torch'
+=========== 350 passed, 1 skipped, 21 warnings in 100.08s (0:01:40) ============
+make[1]: Entering directory '/data/home/pulsar'
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /data/home/pulsar
+configfile: pyproject.toml
+plugins: anyio-4.16.0, xdist-3.8.0
+created: 8/8 workers
+8 workers [53 items]
+
+s..........s....s...s..........s.......s.s.s.......s.                    [100%]
+=========================== short test summary info ============================
+SKIPPED [1] sim/aws_f2/test_cl.py:488: set F2_N32=1 to run
+SKIPPED [1] sim/board_ddr3/test_board_ddr3.py:476: set LATENCY_RUNS to run
+SKIPPED [1] sim/board_ddr3/test_board_ddr3.py:492: opt-in: RESNET18_FULL=1 and benchmarks/models/resnet18.py
+SKIPPED [1] sim/board_ddr3/test_board_ddr3.py:463: set CHARACTERIZE=1 to run
+SKIPPED [1] sim/aws_f2/test_cl.py:481: set RESNET18_F2=1 to run
+SKIPPED [1] sim/top/test_top.py:973: opt-in: PULSAR_BENCH=1 (pulsar-lab virtual bench)
+SKIPPED [1] sim/top/test_top.py:982: set RESNET18_FULL=1 to run
+SKIPPED [1] sim/top/test_top.py:1008: set MNIST_LATENCY_IMAGES to run
+SKIPPED [1] sim/top/test_top.py:991: set RESNET_GPTQ_SAMPLE to run
+================== 44 passed, 9 skipped in 370.04s (0:06:10) ===================
+make[1]: Leaving directory '/data/home/pulsar'
+/data/home/pulsar/.venv/bin/python /data/home/pulsar/scripts/random_init.py --jobs 8 --seeds "22,904377364" \
+  --random 3 sim/board/test_board.py sim/top/test_top.py::test_top[N4] sim/top/test_top.py::test_top[N8] sim/top/test_top.py::test_top[N4-wp]
+random-init [1/5] PULSAR_VSEED=22
+bringing up nodes...
+bringing up nodes...
+
+......                                                                   [100%]
+6 passed in 44.38s
+random-init [2/5] PULSAR_VSEED=904377364
+bringing up nodes...
+bringing up nodes...
+
+......                                                                   [100%]
+6 passed in 44.56s
+random-init [3/5] PULSAR_VSEED=1288870553
+bringing up nodes...
+bringing up nodes...
+
+......                                                                   [100%]
+6 passed in 44.08s
+random-init [4/5] PULSAR_VSEED=1320342443
+bringing up nodes...
+bringing up nodes...
+
+......                                                                   [100%]
+6 passed in 43.87s
+random-init [5/5] PULSAR_VSEED=1931554057
+bringing up nodes...
+bringing up nodes...
+
+......                                                                   [100%]
+6 passed in 44.42s
+random-init: 5/5 seeds passed in 222 s
+/data/home/pulsar/.venv/bin/python /data/home/pulsar/syn/run_yosys.py \
+  --yosys yosys --filelist /data/home/pulsar/rtl/pulsar.f --top pulsar_top \
+  --param N/AXI_DATA_W=2/16,4/32,6/64,8/64,12/128,16/128 --jobs 8 \
+  --out /data/home/pulsar/build/syn xilinx xcup ecp5
+synth: N=2, AXI_DATA_W=16 ecp5     done
+synth: N=4, AXI_DATA_W=32 ecp5     done
+synth: N=2, AXI_DATA_W=16 xilinx   done
+synth: N=2, AXI_DATA_W=16 xcup     done
+synth: N=4, AXI_DATA_W=32 xilinx   done
+synth: N=4, AXI_DATA_W=32 xcup     done
+synth: N=6, AXI_DATA_W=64 xilinx   done
+synth: N=6, AXI_DATA_W=64 ecp5     done
+synth: N=6, AXI_DATA_W=64 xcup     done
+synth: N=8, AXI_DATA_W=64 ecp5     done
+synth: N=8, AXI_DATA_W=64 xilinx   done
+synth: N=8, AXI_DATA_W=64 xcup     done
+synth: N=12, AXI_DATA_W=128 ecp5     done
+synth: N=12, AXI_DATA_W=128 xilinx   done
+synth: N=12, AXI_DATA_W=128 xcup     done
+synth: N=16, AXI_DATA_W=128 xilinx   done
+synth: N=16, AXI_DATA_W=128 ecp5     done
+synth: N=16, AXI_DATA_W=128 xcup     done
+## Yosys resource estimate: `pulsar_top`
+
+> Technology-mapping estimate only (no P&R, no timing). Not a vendor-tool result.
+
+| params | target | LUT | FF | DSP | BRAM | LUTRAM | CARRY | IO | other | total |
+|---|---|---|---|---|---|---|---|---|---|---|
+| N=2, AXI_DATA_W=16 | xilinx | 2941 | 2390 | 17 | 7 | 106 | 415 | 1 | 299 | 6176 |
+| N=2, AXI_DATA_W=16 | xcup | 3092 | 2686 | 17 | 7 | 55 | 452 | 1 | 289 | 6599 |
+| N=2, AXI_DATA_W=16 | ecp5 | 3174 | 3004 | 17 | 14 | 135 | 976 | 0 | 303 | 7623 |
+| N=4, AXI_DATA_W=32 | xilinx | 4733 | 3822 | 37 | 12 | 177 | 567 | 1 | 327 | 9676 |
+| N=4, AXI_DATA_W=32 | xcup | 5209 | 4426 | 37 | 12 | 144 | 692 | 1 | 314 | 10835 |
+| N=4, AXI_DATA_W=32 | ecp5 | 4901 | 5242 | 37 | 28 | 139 | 1557 | 0 | 452 | 12356 |
+| N=6, AXI_DATA_W=64 | xilinx | 6769 | 5384 | 65 | 26 | 297 | 718 | 1 | 357 | 13617 |
+| N=6, AXI_DATA_W=64 | xcup | 7812 | 6614 | 65 | 26 | 251 | 1000 | 1 | 340 | 16109 |
+| N=6, AXI_DATA_W=64 | ecp5 | 6829 | 8176 | 65 | 35 | 335 | 2274 | 0 | 513 | 18227 |
+| N=8, AXI_DATA_W=64 | xilinx | 8930 | 7269 | 101 | 31 | 418 | 868 | 1 | 387 | 18005 |
+| N=8, AXI_DATA_W=64 | xcup | 10821 | 9381 | 101 | 31 | 358 | 1372 | 1 | 366 | 22431 |
+| N=8, AXI_DATA_W=64 | ecp5 | 8857 | 11825 | 101 | 47 | 406 | 3115 | 0 | 653 | 25004 |
+| N=12, AXI_DATA_W=128 | xilinx | 13970 | 11833 | 197 | 34 | 791 | 1167 | 1 | 447 | 28440 |
+| N=12, AXI_DATA_W=128 | xcup | 18354 | 16477 | 197 | 34 | 632 | 2306 | 1 | 418 | 38419 |
+| N=12, AXI_DATA_W=128 | ecp5 | 13506 | 21385 | 197 | 68 | 542 | 5188 | 0 | 972 | 41858 |
+| N=16, AXI_DATA_W=128 | xilinx | 19635 | 17616 | 325 | 67 | 1079 | 1467 | 1 | 508 | 40698 |
+| N=16, AXI_DATA_W=128 | xcup | 27483 | 25816 | 325 | 67 | 868 | 3498 | 1 | 470 | 58528 |
+| N=16, AXI_DATA_W=128 | ecp5 | 18759 | 33830 | 325 | 90 | 684 | 7771 | 0 | 1233 | 62692 |
+
+### Does it fit? (binding resource and its utilization)
+
+| params | Arty A7-100T (XC7A100T) | QMTECH XC7A100T DDR3 core board (XC7A100T-2FGG676I) | ECP5-85F (LFE5U-85F) | Kria KV260 (XCK26 (K26 SOM)) | Colorlight 5A-75B (LFE5U-25F) | Colorlight i9 (LFE5U-45F) |
+|---|---|---|---|---|---|---|
+| N=2, AXI_DATA_W=16 | yes (DSP 7%) | yes (DSP 7%) | yes (DSP 11%) | yes (BRAM18 4%) | yes (DSP 61%) | yes (DSP 24%) |
+| N=4, AXI_DATA_W=32 | yes (DSP 15%) | yes (DSP 15%) | yes (DSP 24%) | yes (BRAM18 8%) | **NO** (DSP 37/28 = 132%) | yes (DSP 51%) |
+| N=6, AXI_DATA_W=64 | yes (DSP 27%) | yes (DSP 27%) | yes (DSP 42%) | yes (BRAM18 12%) | **NO** (DSP 65/28 = 232%) | yes (DSP 90%) |
+| N=8, AXI_DATA_W=64 | yes (DSP 42%) | yes (DSP 42%) | yes (DSP 65%) | yes (BRAM18 16%) | **NO** (DSP 101/28 = 361%) | **NO** (DSP 101/72 = 140%) |
+| N=12, AXI_DATA_W=128 | yes (DSP 82%) | yes (DSP 82%) | **NO** (DSP 197/156 = 126%) | yes (BRAM18 24%) | **NO** (DSP 197/28 = 704%) | **NO** (DSP 197/72 = 274%) |
+| N=16, AXI_DATA_W=128 | **NO** (DSP 325/240 = 135%) | **NO** (DSP 325/240 = 135%) | **NO** (DSP 325/156 = 208%) | yes (BRAM18 31%) | **NO** (DSP 325/28 = 1161%) | **NO** (DSP 325/72 = 451%) |
+
+LUT includes the LUT-equivalents of LUTRAM/SRL (Xilinx: RAM32M = 4 LUTs) and 2 LUT4 per CCU2C carry cell (ECP5). BRAM in 18 Kb units. Capacities and sources: `syn/boards.json`. Yosys maps every multiplier to a DSP block; a design over the DSP budget would need LUT multipliers.
+
+cloud: pulled results to build/, benchmarks/results/, asic/*/runs/
+cloud: job 20261215-183215-make-ci-local: exit 0 after 13 min; worker stays up for 20 min idle (cloud.sh down to stop now)
+exit=0

@@ -37,3 +37,9 @@ benchmarks/results/llm_f2_bundle/
 
 # Stage 20: listening samples of the voice trial (mp3); the raw takes stay in build/, the chosen ones are in media/video/voice/takes
 /media/video/voice/samples/
+
+# Stage 21: the videos and subtitles go to the GitHub release video-inside-v1 (their SHA-256 are in out/SHA256SUMS);
+# the chosen voice takes too (takes.SHA256SUMS); the raw AWS screenshots are never published
+/media/video/deep/out/*.mp4
+/media/video/deep/out/*.srt
+/media/video/deep/takes/

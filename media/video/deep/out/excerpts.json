@@ -1,0 +1,191 @@
+[
+ {
+  "line": "w1",
+  "path": "README.md",
+  "a": 1,
+  "b": 8,
+  "sha256": "fbdcc63a327d979037bdf61a7d5a5d12f49b85ed50e5f9422523e46bb314d43f"
+ },
+ {
+  "line": "a2",
+  "path": "rtl/pe/pulsar_pe.sv",
+  "a": 86,
+  "b": 97,
+  "sha256": "8d69f092f0887a79f4db5e6a9e47a03b1a7e978f7ed53eeb69e1e7decff120bc"
+ },
+ {
+  "line": "a3",
+  "path": "rtl/array/pulsar_systolic_array.sv",
+  "a": 134,
+  "b": 157,
+  "sha256": "d1524b38f5c882c174bca32bbcae17a9ae58b6e180289a1de7ad051201950bd3"
+ },
+ {
+  "line": "a4",
+  "path": "sw/pulsar/wfmt/affine.py",
+  "a": 4,
+  "b": 16,
+  "sha256": "d4c253f6348846edfcb0336a5b0ab9de8894e5661fa862639f26735f8569751f"
+ },
+ {
+  "line": "a5",
+  "path": "rtl/wdec/pulsar_wcodebook.sv",
+  "a": 87,
+  "b": 107,
+  "sha256": "7ba4c515bd345398b5bbe09f0422aed52bc749a6fa7e5b89d95c23d517c13ceb"
+ },
+ {
+  "line": "a6",
+  "path": "fpga/aws_f2/pulsar_f2_sram.sv",
+  "a": 99,
+  "b": 108,
+  "sha256": "4ac067bb9780c294ab46db9fc547ff735a0f354854933e87d2bc5e9c28af241e"
+ },
+ {
+  "line": "a7",
+  "path": "sw/pulsar/isa/encoding.py",
+  "a": 69,
+  "b": 79,
+  "sha256": "bcf6379d74e4bb83c776038b90bc6abfffe1776f1d5c96b21dbe23923b5014f9"
+ },
+ {
+  "line": "a8",
+  "path": "rtl/ctrl/pulsar_csr.sv",
+  "a": 138,
+  "b": 143,
+  "sha256": "010338878d6cae206c0c1d8c7f6bff5f0670724e382a806977979077d70ab1cc"
+ },
+ {
+  "line": "c2",
+  "path": "docs/compiler.md",
+  "a": 9,
+  "b": 13,
+  "sha256": "53361c5b39e867aceedc3ae70e947f78952ae520ba1750aaa6170525350270a8"
+ },
+ {
+  "line": "c3",
+  "path": "benchmarks/results/llm_f2_stories15M.json",
+  "a": 170,
+  "b": 177,
+  "sha256": "dbb539652f6c39dd39a33e78353def8fc0f0fcbb5c2574e9a4a8ac9322d83556"
+ },
+ {
+  "line": "c4",
+  "path": "benchmarks/results/f2_det16.json",
+  "a": 2060,
+  "b": 2069,
+  "sha256": "323f6b25397745c1fcc53cb1dd9f15eedcd6adbd1d65a6b30f6900261f58f57b"
+ },
+ {
+  "line": "v3",
+  "path": "sim/top/test_top.py",
+  "a": 183,
+  "b": 198,
+  "sha256": "ac175528ed1a0b60af59089001f761aa2d8b9ef5dc2547df69eb013104102a22"
+ },
+ {
+  "line": "h2",
+  "path": "media/video/deep/evidence/n16t_timing.txt",
+  "a": 18,
+  "b": 33,
+  "sha256": "6b960e3a959ca828a3a5e2f3a82e6501849e7830f313c6076506b13977ef1559"
+ },
+ {
+  "line": "h7",
+  "path": "docs/evidence/sessions.json",
+  "a": 133,
+  "b": 149,
+  "sha256": "5d5665f4aa7270ca8587563066e5190245d1099698b97a7cff55fa39a41adcce"
+ },
+ {
+  "line": "l2",
+  "path": "sw/pulsar/llm/compile.py",
+  "a": 301,
+  "b": 324,
+  "sha256": "95f82d341168ac68630dfe87317192ed5b44917dd221f60c2721c73d981cd6c6"
+ },
+ {
+  "line": "l3",
+  "path": "rtl/tfm/pulsar_tfm.sv",
+  "a": 371,
+  "b": 382,
+  "sha256": "a3c599f72a9e5693cb4264a097d97aa9f45527f13af9bc6859244ccc2831dd64"
+ },
+ {
+  "line": "g1",
+  "path": "docs/gpu-vs-pulsar.ru.md",
+  "a": 12,
+  "b": 17,
+  "sha256": "9bfb94ef28990b4c047c4894769bdaa1c3156eabcc43732393fee692643f8115"
+ },
+ {
+  "line": "g1",
+  "path": "docs/gpu-vs-pulsar.md",
+  "a": 12,
+  "b": 17,
+  "sha256": "a295de658d1bf2d26fa1f7ab2d8840b1acbc14ae177eccb1de0e4d69651ee7f2"
+ },
+ {
+  "line": "g2",
+  "path": "docs/gpu-vs-pulsar.ru.md",
+  "a": 44,
+  "b": 51,
+  "sha256": "bff74675429ce7c57f609ddc85b1ac9c3e14cb21ba8cacac20a9bdb3b1e488af"
+ },
+ {
+  "line": "g2",
+  "path": "docs/gpu-vs-pulsar.md",
+  "a": 44,
+  "b": 51,
+  "sha256": "dc870ea10f6e8e756fd6cce445b67767d7d1d5b4308b90d465edb244c327a881"
+ },
+ {
+  "line": "g3",
+  "path": "docs/gpu-vs-pulsar.ru.md",
+  "a": 25,
+  "b": 32,
+  "sha256": "ad843f6572946525f56b18a2158677e61f2955fb4e165d7bd026dbf93718edd6"
+ },
+ {
+  "line": "g3",
+  "path": "docs/gpu-vs-pulsar.md",
+  "a": 25,
+  "b": 32,
+  "sha256": "de6e1cef227568ed2a245c3e162bff8e0cd54206c83f7f9c2185e560427473f6"
+ },
+ {
+  "line": "g4",
+  "path": "docs/gpu-vs-pulsar.ru.md",
+  "a": 25,
+  "b": 32,
+  "sha256": "ad843f6572946525f56b18a2158677e61f2955fb4e165d7bd026dbf93718edd6"
+ },
+ {
+  "line": "g4",
+  "path": "docs/gpu-vs-pulsar.md",
+  "a": 25,
+  "b": 32,
+  "sha256": "de6e1cef227568ed2a245c3e162bff8e0cd54206c83f7f9c2185e560427473f6"
+ },
+ {
+  "line": "e1",
+  "path": "docs/evidence/receipts/s5-prompt0.json",
+  "a": 548,
+  "b": 556,
+  "sha256": "637efa445a28fd6f09131b9c7f2668d266fcea4277f09406984768e212c75453"
+ },
+ {
+  "line": "e3",
+  "path": "docs/gpu-vs-pulsar.ru.md",
+  "a": 61,
+  "b": 65,
+  "sha256": "e4c5714b1b5b6935a403edca5710550f05433561a4ca7b774984e450c3940b3d"
+ },
+ {
+  "line": "e3",
+  "path": "docs/gpu-vs-pulsar.md",
+  "a": 61,
+  "b": 65,
+  "sha256": "3546dbe3c6e7315dea66c57c62d9ecaffc5f10db10686024ea80f28a9d46bf22"
+ }
+]

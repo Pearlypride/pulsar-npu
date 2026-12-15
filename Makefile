@@ -81,7 +81,7 @@ SV_SRCS := $(sort $(shell find $(ROOT)/rtl $(ROOT)/fpga -type f \( -name '*.sv' 
 BOARD_DIR := $(ROOT)/fpga/qmtech_xc7a100t
 
 
-.PHONY: video video-local video-here video-voice video-voice-gen video-voice-select video-voice-check video-shots receipts-s5 receipts-s5-local receipts-s4 receipts-s4-local gpu-prep gpu-prep-local f2-llm f2-hw f2-hw-local f2-bus f2-bus-local f2-det f2-det-local f2-det16 f2-det16-local evidence-check evidence-recompute evidence-recompute-local bench-llm-f2 bench-llm-f2-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
+.PHONY: deep-video deep-video-local deep-stills deep-voice-gen deep-voice-select video video-local video-here video-voice video-voice-gen video-voice-select video-voice-check video-shots receipts-s5 receipts-s5-local receipts-s4 receipts-s4-local gpu-prep gpu-prep-local f2-llm f2-hw f2-hw-local f2-bus f2-bus-local f2-det f2-det-local f2-det16 f2-det16-local evidence-check evidence-recompute evidence-recompute-local bench-llm-f2 bench-llm-f2-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
 .PHONY: lab lab-vendor lab-pdf lab-pdf-investor lab-shot help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
         test test-sw test-rtl test-rtl-local test-random-init test-random-init-local test-random-init-ci \
         reset-audit synth synth-wfmt synth-wfmt-local ci ci-local clean distclean
@@ -315,6 +315,23 @@ video-voice-check: ## Stage 20: Whisper on the voice of the finished videos, ful
 	cd $(ROOT) && modal volume put --force pulsar-voice-work build/video/voice/check/wav check
 	cd $(ROOT) && modal run media/video/voice/modal_tts.py --jobs build/video/voice/check/jobs.json --out build/video/voice/check/results.json --score-only
 	$(PYTHON) $(ROOT)/media/video/voice/script.py phone-read
+deep-video: ## Stage 21: "PULSAR inside" EN and RU from media/video/deep (cloud worker); mp4 go to the release, not git
+	$(call cloud_heavy,deep-video-local)
+	mkdir -p $(ROOT)/media/video/deep/out && mv $(ROOT)/benchmarks/results/deep_out/* $(ROOT)/media/video/deep/out/
+	rmdir $(ROOT)/benchmarks/results/deep_out
+deep-video-local:
+	rm -rf $(ROOT)/benchmarks/results/deep_out
+	$(PYTHON) $(ROOT)/media/video/deep/build.py --out $(ROOT)/benchmarks/results/deep_out
+deep-stills: ## Stage 21: one still per line and a sheet per language (this machine, no voice needed)
+	$(PYTHON) $(ROOT)/media/video/deep/build.py --stills --out $(ROOT)/build/video/deep/preview
+deep-voice-gen: ## Stage 21: every line, 3 takes, on a Modal GPU (Libra TTS, voice jon) + Whisper; needs ~/.modal.toml
+	$(PYTHON) $(ROOT)/media/video/deep/data.py > /dev/null
+	$(PYTHON) $(ROOT)/media/video/deep/script.py render
+	$(PYTHON) $(ROOT)/media/video/deep/script.py gen
+	cd $(ROOT) && modal run media/video/voice/modal_tts.py --jobs build/video/deep/voice/jobs.json --out build/video/deep/voice/results.json
+	cd $(ROOT) && modal volume get --force pulsar-voice-work deep build/video/deep/voice/wav
+deep-voice-select: ## Stage 21: choose the takes (lowest WER) into media/video/deep/takes
+	$(PYTHON) $(ROOT)/media/video/deep/script.py select
 video-shots: ## Stage 20: pictures for the deck in docs/img/llm (video frames at 2x; Lab blocks need `make lab` running)
 	$(PYTHON) $(ROOT)/media/video/build.py --shots --out $(ROOT)/build/video/out
 	node $(ROOT)/scripts/lab_shot.mjs --dir $(ROOT)/docs/img/llm --only lab_f2llm,lab_gpuvs --theme dark
