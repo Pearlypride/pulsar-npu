@@ -225,7 +225,7 @@ T = {
         "title1": "Языковая модель на моём ИИ-чипе",
         "title2": "Реальное железо: AWS F2 FPGA",
         "honest": "Прототип на FPGA, не кремний. GPU быстрее; мы продаём предсказуемость.",
-        "cyc": "тактов на токен", "ms_word": "{ms} мс на каждое слово",
+        "cyc": "тактов на токен", "ms_word": "{ms} мс на каждое слово", "ms_this": "{ms} мс у этого слова",
         "tok": "токен {i} из {n}", "strip": "такты токена минус медиана прогона", "same": "одно и то же число {k} раз подряд",
         "distinct": "разных значений: {k}",
         "real": "реальная скорость", "slow": "замедлено в {n} раз", "slow2": "та же запись, замедлено в {n} раз", "fast": "ускорено в {n} раз",
@@ -248,7 +248,7 @@ T = {
         "title1": "A language model on my AI chip",
         "title2": "Real hardware: AWS F2 FPGA",
         "honest": "An FPGA prototype, not silicon. The GPU is faster; we sell predictability.",
-        "cyc": "cycles per token", "ms_word": "{ms} ms for every word",
+        "cyc": "cycles per token", "ms_word": "{ms} ms for every word", "ms_this": "{ms} ms for this word",
         "tok": "token {i} of {n}", "strip": "cycles of each token minus the run's median", "same": "the same number {k} times in a row",
         "distinct": "distinct values: {k}",
         "real": "real speed", "slow": "slowed down {n}×", "slow2": "the same recording, slowed down {n}×", "fast": "sped up {n}×",
@@ -461,7 +461,7 @@ class Video:
             cx = x0 + 28 + c.width(last, "mono", mono)
             c.d.rectangle(c.P(cx + 2, y - lh + 4, cx + mono * 0.58, y - lh + mono + 6), fill=INK2)
 
-    def counter(self, cycles, ms_cycles, i, n, color, extra, box=None, row=None, note=None):
+    def counter(self, cycles, ms_cycles, i, n, color, extra, box=None, row=None, note=None, this=False):
         B = self.boxes()
         x0, y0, x1, y1 = box or B["count"]
         c = self.c
@@ -473,7 +473,7 @@ class Video:
         s = fint(cycles, self.lang) if cycles is not None else "—"
         px = c.fit(s, "monob", big, x1 - x0 - 60)
         c.text((cx, top + 60), s, "monob", px, color, anchor="ma")
-        c.text((cx, top + 60 + px + 30), self.t["ms_word"].format(ms=self.fmt_ms(ms_cycles)), "semi", 34, INK, anchor="ma")
+        c.text((cx, top + 60 + px + 30), self.t["ms_this" if this else "ms_word"].format(ms=self.fmt_ms(ms_cycles)), "semi", 34, INK, anchor="ma")
         if n:
             c.text((cx, top + 60 + px + 100), self.t["tok"].format(i=i, n=n), "sans", 26, MUTED, anchor="ma")
         if extra:
@@ -599,7 +599,8 @@ class Video:
         cy = ev[k - 1]["cycles"] if k else None
         distinct = len({e["cycles"] for e in ev[:k]})
         self.counter(cy, cy or self.v["ddr_min"], k, len(ev), AMBER,
-                     self.t["distinct"].format(k=fint(distinct, self.lang)) if k else None, row=row, note=same)
+                     self.t["distinct"].format(k=fint(distinct, self.lang)) if k else None, row=row, note=same,
+                     this=True)                          # each token has its own count here
         self.label(self.t["slow"].format(n=SLOW), AMBER)
         self.source(self.t["src_f2"].format(inst=self.v["instance"]))
 
