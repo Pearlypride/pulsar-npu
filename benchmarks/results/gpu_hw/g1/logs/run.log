@@ -1,0 +1,9 @@
+/opt/pytorch/lib/python3.12/site-packages/torch/cuda/__init__.py:61: FutureWarning: The pynvml package is deprecated. Please install nvidia-ml-py instead. If you did not install pynvml directly, please report this to the maintainers of the package that installed pynvml for you.
+  import pynvml  # type: ignore[import]
+/opt/pytorch/lib/python3.12/site-packages/torch/cuda/__init__.py:61: FutureWarning: The pynvml package is deprecated. Please install nvidia-ml-py instead. If you did not install pynvml directly, please report this to the maintainers of the package that installed pynvml for you.
+  import pynvml  # type: ignore[import]
+{"torch": "2.7.0+cu128", "cuda": "12.8", "cudnn": 91002, "gpu": "NVIDIA A10G", "capability": [8, 6], "allow_tf32_matmul": false, "python": "3.12.10", "bitsandbytes": "0.51.0", "model_sha256": "cd590644d963867a2b6e5a1107f51fad663c41d79c149fbecbbb1f95fa81f49a", "inputs_sha256": "427db9df6c56bc1448ae07d3ef2d6011659fb634f586cd8b375cee871075a151", "started_utc": "2026-12-14T18:58:12Z"}
+fp32: 128 runs in 176 s; tokens equal batch 1: 128/128; logits equal: 40/128
+bf16: 128 runs in 208 s; tokens equal batch 1: 62/128; logits equal: 40/128
+int8: 128 runs in 2226 s; tokens equal batch 1: 40/128; logits equal: 40/128
+RUN DONE rc=0

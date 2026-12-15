@@ -1,0 +1,18 @@
+
+=== 20:41:17 sha256sum build/llm_f2/stories15M/image.bin build/llm_f2/stories15M/bundle.json
+726c321990bb00c7805015f40ec03f24f35df94e705eb09ce0e040cfc74e29a0  build/llm_f2/stories15M/image.bin
+adaad2158654348b719f31b5c04f8a3333bd686d18d12c975e03903d0331cdb6  build/llm_f2/stories15M/bundle.json
+
+=== 20:41:17 sudo env PATH=/home/rocky/.local/bin:/home/rocky/bin:/opt/Xilinx/2025.2/Vitis_HLS/bin:/opt/Xilinx/2025.2/Vitis/bin:/opt/Xilinx/2025.2/Vivado/bin:/usr/share/Modules/bin:/usr/local/bin:/usr/bin:/usr/local/sbin:/usr/sbin:/usr/local/bin .venv/bin/pulsar-f2 --config n16t probe --seconds 10
+PULSAR AFI: N = 16, AXI 128 bit, ID 0x50530110, DDR4 ready
+memory: DDR4
+CL clock: 250.0199 MHz measured against the host clock (2,500,232,109 cycles in 10.000134 s, read jitter <= 37.8 us); the shell's 4 ns counter does not run; nominal 250 MHz
+
+=== 20:41:28 .venv/bin/asciinema rec --overwrite -q --cols 110 --rows 32 -c sudo env PATH=/home/rocky/.local/bin:/home/rocky/bin:/opt/Xilinx/2025.2/Vitis_HLS/bin:/opt/Xilinx/2025.2/Vitis/bin:/opt/Xilinx/2025.2/Vivado/bin:/usr/share/Modules/bin:/usr/local/bin:/usr/bin:/usr/local/sbin:/usr/sbin:/usr/local/bin .venv/bin/pulsar-f2 --config n16t --mem sram demo --bundle build/llm_f2/stories15M --reload --prompts 0,1,2,3 --afi agfi-05420aa03c5406733 --out build/f2/hw/s5/demo_sram.json build/f2/hw/s5/demo_sram.cast
+
+=== 20:41:37 .venv/bin/asciinema rec --overwrite -q --cols 110 --rows 32 -c sudo env PATH=/home/rocky/.local/bin:/home/rocky/bin:/opt/Xilinx/2025.2/Vitis_HLS/bin:/opt/Xilinx/2025.2/Vitis/bin:/opt/Xilinx/2025.2/Vivado/bin:/usr/share/Modules/bin:/usr/local/bin:/usr/bin:/usr/local/sbin:/usr/sbin:/usr/local/bin .venv/bin/pulsar-f2 --config n16t demo --bundle build/llm_f2/stories15M --reload --prompts 0 --afi agfi-05420aa03c5406733 --out build/f2/hw/s5/demo_ddr.json build/f2/hw/s5/demo_ddr.cast
+
+=== 20:41:42 .venv/bin/asciinema rec --overwrite -q --cols 110 --rows 32 -c sudo env PATH=/home/rocky/.local/bin:/home/rocky/bin:/opt/Xilinx/2025.2/Vitis_HLS/bin:/opt/Xilinx/2025.2/Vitis/bin:/opt/Xilinx/2025.2/Vivado/bin:/usr/share/Modules/bin:/usr/local/bin:/usr/bin:/usr/local/sbin:/usr/sbin:/usr/local/bin .venv/bin/pulsar-f2 --config n16t --mem sram demo --bundle build/llm_f2/stories15M --reload --prompts 0 --afi agfi-05420aa03c5406733 --out build/f2/hw/s5/demo_sram_again.json build/f2/hw/s5/demo_sram_again.cast
+
+session steps failed: 0
+SESSION DONE

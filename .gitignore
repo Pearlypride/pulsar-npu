@@ -16,6 +16,10 @@ __pycache__/
 # Vendor tool clutter (Vivado / Radiant / Diamond)
 *.jou
 *.log
+# ...but the raw logs of the evidence are evidence: their hashes are in the sessions' SHA256SUMS
+!/docs/evidence/**/*.log
+!/benchmarks/results/gpu_hw/**/*.log
+!/media/video/deep/evidence/*.log
 .Xil/
 vivado*.str
 *.cache/
