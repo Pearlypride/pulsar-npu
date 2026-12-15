@@ -72,15 +72,23 @@ class Probe:
 def simulate(words: list[int], cfg: PulsarConfig,
              timing,
              prog_addr: int = 0, max_cycles: int = 100_000_000,
-             probe: Probe | None = None, tfm: dict | None = None) -> SimResult:
+             probe: Probe | None = None, tfm: dict | None = None,
+             whatif: dict | None = None) -> SimResult:
     """Run a program (list of 128-bit instruction words, at ``prog_addr``). ``timing``:
     a MemTiming (pulsar.perf.axi_mem), the initial state of the LiteDRAM controller
     of the phase-B board (pulsar.perf.litedram), or a memory model with outputs() /
     edge() / copy() such as pulsar.perf.f2.F2Path (models are copied, not changed).
     ``tfm`` (builds with the transformer unit): the host registers "token" and "pos" and
     the shape "d", "heads", "hd", "ctx" a CFG of an earlier run left (a CFG in this
-    program updates the dictionary)."""
+    program updates the dictionary).
+    ``whatif`` (ADR-0032, estimates of hardware that does not exist; None = the RTL as it
+    is): "burst" = beats of a weight burst (N in the RTL: one weight row per beat),
+    "cb" = False drops the two cycles a codebook / affine tile spends before its burst,
+    "argmax_lanes" / "kv_wide": see pulsar.perf.tfm.vec_cycles."""
     tfm = tfm if tfm is not None else {}
+    whatif = whatif or {}
+    nb = whatif.get("burst", cfg.n)             # beats of a weight burst
+    wi_cb = whatif.get("cb", True)
     n, bb = cfg.n, cfg.beat_bytes
     beats_per_insn = max(1, 128 // cfg.axi_w)  # AXI beats per instruction (port <= 128 bit)
     ipb = max(1, cfg.axi_w // 128)            # instructions per beat (wider port)
@@ -215,7 +223,7 @@ def simulate(words: list[int], cfg: PulsarConfig,
         is_vec = cfg.tfm and op == Op.VEC
         vec_done = front == "VEC_RUN" and vec_left == 1
         f_act = _f(cw, 5, 1)
-        is_cb = bool(wdec) and is_mm and bool(_f(cw, 124, 1))   # codebook tile: w_fmt >= 4
+        is_cb = wi_cb and bool(wdec) and is_mm and bool(_f(cw, 124, 1))   # codebook tile: w_fmt >= 4
         f_wait, f_sig, f_chan = _f(cw, 5, 1), _f(cw, 6, 1), _f(cw, 8, 2)
         f_mx = _f(cw, 70, 12)
         f_my = 1 if op == Op.GEMM else _f(cw, 82, 12)
@@ -224,7 +232,7 @@ def simulate(words: list[int], cfg: PulsarConfig,
         act_busy = (slot is not None and slot["act"]) or (as_busy and as_act) or act_inflight != 0
         burst_start = front == "BURST_WAIT" and slot is None
         w_iss = burst_start or front == "BURST"
-        burst_last_now = w_iss and ((n == 1) if burst_start else beat_w == n - 1)
+        burst_last_now = w_iss and ((nb == 1) if burst_start else beat_w == nb - 1)
         act_inj = front == "ACT_RUN"
         act_m = f_mx * f_my
         is_pool = op == Op.POOL
@@ -297,6 +305,8 @@ def simulate(words: list[int], cfg: PulsarConfig,
                 "r_id": mo.rid, "dma_busy": dma_busy, "out": d_out, "insn": dispatch,
                 "insn_idx": head[1] if dispatch else -1, "op": h_op if dispatch else -1,
                 "d2c": tuple(d2c), "c2d": tuple(c2d), "inflight": inflight, "front": front,
+                "cmp_idx": cmpq[0][1] if q_valid else -1, "dq": dq, "dq_wait": dq_wait,
+                "take": take, "slot": slot is not None,
                 "mem": mem})
 
         # ============================ memory edge ============================
@@ -456,7 +466,7 @@ def simulate(words: list[int], cfg: PulsarConfig,
                 v = decode(cw)
                 if Sub(v.sub) == Sub.CFG:
                     tfm.update(d=v.n, heads=v.src, hd=v.dst, ctx=v.p)
-                vec_left = vec_cycles(v, tfm["d"], tfm["heads"], tfm["hd"], tfm["ctx"], n)
+                vec_left = vec_cycles(v, tfm["d"], tfm["heads"], tfm["hd"], tfm["ctx"], n, whatif)
                 nf = "VEC_RUN"
         elif front == "VEC_RUN":
             if vec_done:
@@ -469,7 +479,7 @@ def simulate(words: list[int], cfg: PulsarConfig,
         elif front == "BURST_WAIT":
             if burst_start:
                 beat_w = 1
-                nf = "IDLE" if n == 1 else "BURST"
+                nf = "IDLE" if nb == 1 else "BURST"
         elif front == "BURST":
             beat_w += 1
             if burst_last_now:
@@ -498,7 +508,7 @@ def simulate(words: list[int], cfg: PulsarConfig,
         as_acc_now = as_acc
         if burst_start:
             new_slot = {"act": bool(f_act), "acc": bool(_f(cw, 4, 1)), "mx": f_mx, "my": f_my,
-                        "bdone": n == 1 and not wdec}
+                        "bdone": nb == 1 and not wdec}
         elif take:
             new_slot = None
         elif land and slot is not None:

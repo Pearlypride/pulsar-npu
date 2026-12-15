@@ -1,0 +1,259 @@
+{
+ "model": "stories15M",
+ "config": "n16t",
+ "memory": "on-chip",
+ "clock_mhz": 250.0,
+ "measured_cycles_s4": 1741573,
+ "bundle_sha256": "726c321990bb00c7805015f40ec03f24f35df94e705eb09ce0e040cfc74e29a0",
+ "profile": {
+  "cycles": 1741573,
+  "counters": {
+   "cycles": 1741573,
+   "array_rows": 59616,
+   "array_wait_data": 388669,
+   "array_wait_drain": 279435,
+   "array_starve": 31,
+   "dma_busy": 639571,
+   "dma_wait_sync": 0,
+   "insns": 67517,
+   "prologue": 506,
+   "array_wait_data_steady": 388217
+  },
+  "categories": {
+   "burst": 949536,
+   "dma_wait": 389781,
+   "decode": 118692,
+   "attn_kv": 57096,
+   "attn_rest": 24702,
+   "argmax": 53344,
+   "rq": 19200,
+   "norm": 13364,
+   "rope_mlp_emb": 12716,
+   "overhead": 62348,
+   "drain": 40794
+  },
+  "array_row_cycles": 59616,
+  "dma_busy_cycles": 639571,
+  "instructions": {
+   "Load": 2978,
+   "Sync": 4446,
+   "Gemm": 59346,
+   "Vec": 747,
+   "End": 1
+  },
+  "tiles": 59346,
+  "steps": 1112
+ },
+ "variants": {
+  "baseline": {
+   "kind": "simulation",
+   "port_bits": 128,
+   "whatif": {},
+   "reordered": false,
+   "counters": {
+    "cycles": 1741573,
+    "array_rows": 59616,
+    "array_wait_data": 388669,
+    "array_wait_drain": 279435,
+    "array_starve": 31,
+    "dma_busy": 639571,
+    "dma_wait_sync": 0,
+    "insns": 67517,
+    "prologue": 506,
+    "array_wait_data_steady": 388217
+   }
+  },
+  "reorder": {
+   "kind": "simulation",
+   "port_bits": 128,
+   "whatif": {},
+   "reordered": true,
+   "counters": {
+    "cycles": 1353362,
+    "array_rows": 59616,
+    "array_wait_data": 281,
+    "array_wait_drain": 279435,
+    "array_starve": 208,
+    "dma_busy": 649568,
+    "dma_wait_sync": 370469,
+    "insns": 67517,
+    "prologue": 506,
+    "array_wait_data_steady": 6
+   }
+  },
+  "reorder_nocb": {
+   "kind": "estimate",
+   "port_bits": 128,
+   "whatif": {
+    "cb": false
+   },
+   "reordered": true,
+   "counters": {
+    "cycles": 1293229,
+    "array_rows": 59616,
+    "array_wait_data": 606,
+    "array_wait_drain": 218977,
+    "array_starve": 208,
+    "dma_busy": 650191,
+    "dma_wait_sync": 363439,
+    "insns": 67517,
+    "prologue": 504,
+    "array_wait_data_steady": 331
+   }
+  },
+  "rows2_128": {
+   "kind": "estimate",
+   "port_bits": 128,
+   "whatif": {
+    "cb": false,
+    "burst": 8
+   },
+   "reordered": true,
+   "counters": {
+    "cycles": 846322,
+    "array_rows": 59616,
+    "array_wait_data": 6309,
+    "array_wait_drain": 218936,
+    "array_starve": 22330,
+    "dma_busy": 661200,
+    "dma_wait_sync": 170934,
+    "insns": 67517,
+    "prologue": 496,
+    "array_wait_data_steady": 6034
+   }
+  },
+  "rows4_256": {
+   "kind": "estimate",
+   "port_bits": 256,
+   "whatif": {
+    "cb": false,
+    "burst": 4
+   },
+   "reordered": true,
+   "counters": {
+    "cycles": 610350,
+    "array_rows": 59616,
+    "array_wait_data": 853,
+    "array_wait_drain": 218927,
+    "array_starve": 29141,
+    "dma_busy": 364703,
+    "dma_wait_sync": 216371,
+    "insns": 67517,
+    "prologue": 337,
+    "array_wait_data_steady": 660
+   }
+  },
+  "rows8_512": {
+   "kind": "estimate",
+   "port_bits": 512,
+   "whatif": {
+    "cb": false,
+    "burst": 2
+   },
+   "reordered": true,
+   "counters": {
+    "cycles": 490361,
+    "array_rows": 59616,
+    "array_wait_data": 152,
+    "array_wait_drain": 218976,
+    "array_starve": 28442,
+    "dma_busy": 218323,
+    "dma_wait_sync": 226572,
+    "insns": 67517,
+    "prologue": 256,
+    "array_wait_data_steady": 0
+   }
+  },
+  "rows8_512_cb": {
+   "kind": "estimate",
+   "port_bits": 512,
+   "whatif": {
+    "burst": 2
+   },
+   "reordered": true,
+   "counters": {
+    "cycles": 528124,
+    "array_rows": 59616,
+    "array_wait_data": 152,
+    "array_wait_drain": 279827,
+    "array_starve": 5478,
+    "dma_busy": 217883,
+    "dma_wait_sync": 256303,
+    "insns": 67517,
+    "prologue": 258,
+    "array_wait_data_steady": 0
+   }
+  },
+  "rows8_512_asis": {
+   "kind": "estimate",
+   "port_bits": 512,
+   "whatif": {
+    "cb": false,
+    "burst": 2
+   },
+   "reordered": false,
+   "counters": {
+    "cycles": 559369,
+    "array_rows": 59616,
+    "array_wait_data": 97563,
+    "array_wait_drain": 218976,
+    "array_starve": 31,
+    "dma_busy": 215465,
+    "dma_wait_sync": 0,
+    "insns": 67517,
+    "prologue": 256,
+    "array_wait_data_steady": 97345
+   }
+  },
+  "rows8_argmax": {
+   "kind": "estimate",
+   "port_bits": 512,
+   "whatif": {
+    "cb": false,
+    "burst": 2,
+    "argmax_lanes": 16
+   },
+   "reordered": true,
+   "counters": {
+    "cycles": 466498,
+    "array_rows": 59616,
+    "array_wait_data": 152,
+    "array_wait_drain": 188976,
+    "array_starve": 35406,
+    "dma_busy": 218645,
+    "dma_wait_sync": 197477,
+    "insns": 67517,
+    "prologue": 256,
+    "array_wait_data_steady": 0
+   }
+  },
+  "rows8_argmax_kv": {
+   "kind": "estimate",
+   "port_bits": 512,
+   "whatif": {
+    "cb": false,
+    "burst": 2,
+    "argmax_lanes": 16,
+    "kv_wide": true
+   },
+   "reordered": true,
+   "counters": {
+    "cycles": 429634,
+    "array_rows": 59616,
+    "array_wait_data": 152,
+    "array_wait_drain": 152112,
+    "array_starve": 35406,
+    "dma_busy": 218645,
+    "dma_wait_sync": 160613,
+    "insns": 67517,
+    "prologue": 256,
+    "array_wait_data_steady": 0
+   }
+  }
+ },
+ "n32": {
+  "kind": "estimate",
+  "tiles": 14841,
+  "cycles": 745223
+ }
+}
