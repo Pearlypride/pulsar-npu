@@ -13,7 +13,7 @@ Their SHA-256 are in [out/SHA256SUMS](out/SHA256SUMS) and the YouTube chapters a
 | [script.en.md](script.en.md), [script.ru.md](script.ru.md) | the text as it is shown and said |
 | [build.py](build.py) | the pictures, subtitles (burned in and `.srt`), chapters, the sound and the video |
 | [clean_log.py](clean_log.py), [record_cast.py](record_cast.py) | the cleaned `make ci` log and the `make evidence-check` recording in [evidence/](evidence/) |
-| [selection.json](selection.json), [takes.SHA256SUMS](takes.SHA256SUMS) | the chosen voice takes with their Whisper transcripts and WER (the FLAC files are on the release) |
+| [selection.json](selection.json), [takes.SHA256SUMS](takes.SHA256SUMS) | the chosen voice takes with their Whisper transcripts and WER (the FLAC files themselves are not published; `make deep-voice-gen deep-voice-select` makes them again from the same seeds) |
 
 Rules the builder and `sw/tests/test_deep_video.py` hold:
 
