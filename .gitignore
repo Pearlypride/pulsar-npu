@@ -34,3 +34,6 @@ benchmarks/data/
 
 # The image and vocabulary of the stage-18 card session (make bench-llm-f2 writes them)
 benchmarks/results/llm_f2_bundle/
+
+# Stage 20: listening samples of the voice trial (mp3); the raw takes stay in build/, the chosen ones are in media/video/voice/takes
+/media/video/voice/samples/

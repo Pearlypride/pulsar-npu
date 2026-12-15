@@ -786,10 +786,14 @@ def render(job):
     for (n, _), im in zip(v.scenes, sheet):
         im.save(stills / f"{name}_{n}.png")
     if stills_only:
-        return name, None
+        return name, None, None
     import imageio_ffmpeg
+    import sound
     nfr = int(round(v.total * FPS))
-    wr = imageio_ffmpeg.write_frames(str(out / f"{name}.mp4"), (w, h), fps=FPS, codec="libx264", quality=None,
+    tmp = ROOT / "build" / "video" / "tmp" / name
+    tmp.mkdir(parents=True, exist_ok=True)
+    silent = tmp / "silent.mp4"
+    wr = imageio_ffmpeg.write_frames(str(silent), (w, h), fps=FPS, codec="libx264", quality=None,
                                      pix_fmt_out="yuv420p", macro_block_size=8,
                                      output_params=["-crf", "20", "-preset", "medium", "-movflags", "+faststart",
                                                     "-tune", "stillimage"])
@@ -797,7 +801,12 @@ def render(job):
     for i in range(nfr):
         wr.send(v.frame(i / FPS).tobytes())
     wr.close()
-    return name, nfr
+    track, placed = sound.mix(lang, {n: (v.start[n], v.start[n] + d) for n, d in v.scenes}, v.cues(), v.total)
+    master, m = sound.master(track, tmp)
+    sound.mux(silent, master, out / f"{name}.mp4")
+    audio = {"voice": placed, "loudnorm_pass1": {k: m[k] for k in ("input_i", "input_tp", "input_lra")},
+             **sound.measure(out / f"{name}.mp4")}
+    return name, nfr, audio
 
 
 def shots(F):
@@ -866,6 +875,7 @@ def main() -> None:
     ap.add_argument("--stills", action="store_true", help="per-scene stills and sheets only, no video")
     ap.add_argument("--shots", action="store_true", help="docs/img/llm pictures")
     ap.add_argument("--out", default=str(OUT), help="where the videos, sheets, numbers and cues go")
+    ap.add_argument("--jobs", type=int, default=4, help="videos rendered at the same time")
     a = ap.parse_args()
     out = Path(a.out)
     F = fetch_fonts()
@@ -875,7 +885,9 @@ def main() -> None:
     (out / "numbers.json").write_text(json.dumps(N.items, indent=1, ensure_ascii=False) + "\n")
     v = Video(D, N, F, "16x9", "en")
     cues = v.cues()
-    (out / "cues.json").write_text(json.dumps({"fps": FPS, "seconds": round(v.total, 3), "cues": cues}, indent=1) + "\n")
+    scenes = [{"name": n, "start": round(v.start[n], 3), "end": round(v.start[n] + d, 3)} for n, d in v.scenes]
+    (out / "cues.json").write_text(json.dumps({"fps": FPS, "seconds": round(v.total, 3), "scenes": scenes, "cues": cues},
+                                              indent=1) + "\n")
     with open(out / "cues.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["seconds", "frame", "event"])
@@ -886,9 +898,16 @@ def main() -> None:
         print("wrote docs/img/llm/")
         return
     jobs = [(x.split("-")[0], x.split("-")[1], a.stills, str(out)) for x in a.only.split(",")]
-    with ProcessPoolExecutor(min(4, len(jobs))) as ex:
-        for name, n in ex.map(render, jobs):
-            print(f"{name}: {'stills' if n is None else f'{n} frames, {n / FPS:.1f} s'}", flush=True)
+    audio = {}
+    with ProcessPoolExecutor(min(a.jobs, len(jobs))) as ex:
+        for name, n, au in ex.map(render, jobs):
+            print(f"{name}: {'stills' if n is None else f'{n} frames, {n / FPS:.1f} s'}"
+                  + (f", {len(au['voice'])} phrases, {au['lufs']} LUFS, true peak {au['true_peak_dbtp']} dBTP" if au else ""),
+                  flush=True)
+            if au:
+                audio[name] = au
+    if audio:
+        (out / "audio.json").write_text(json.dumps(audio, ensure_ascii=False, indent=1) + "\n")
 
 
 if __name__ == "__main__":

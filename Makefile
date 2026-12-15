@@ -81,7 +81,7 @@ SV_SRCS := $(sort $(shell find $(ROOT)/rtl $(ROOT)/fpga -type f \( -name '*.sv' 
 BOARD_DIR := $(ROOT)/fpga/qmtech_xc7a100t
 
 
-.PHONY: video video-local video-shots receipts-s5 receipts-s5-local receipts-s4 receipts-s4-local gpu-prep gpu-prep-local f2-llm f2-hw f2-hw-local f2-bus f2-bus-local f2-det f2-det-local f2-det16 f2-det16-local evidence-check evidence-recompute evidence-recompute-local bench-llm-f2 bench-llm-f2-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
+.PHONY: video video-local video-here video-voice video-voice-gen video-voice-select video-voice-check video-shots receipts-s5 receipts-s5-local receipts-s4 receipts-s4-local gpu-prep gpu-prep-local f2-llm f2-hw f2-hw-local f2-bus f2-bus-local f2-det f2-det-local f2-det16 f2-det16-local evidence-check evidence-recompute evidence-recompute-local bench-llm-f2 bench-llm-f2-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
 .PHONY: lab lab-vendor lab-pdf lab-pdf-investor lab-shot help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
         test test-sw test-rtl test-rtl-local test-random-init test-random-init-local test-random-init-ci \
         reset-audit synth synth-wfmt synth-wfmt-local ci ci-local clean distclean
@@ -296,6 +296,25 @@ video-local:
 	$(PYTHON) -m pip install -q imageio-ffmpeg==0.8.2
 	rm -rf $(ROOT)/benchmarks/results/video_out
 	$(PYTHON) $(ROOT)/media/video/build.py --out $(ROOT)/benchmarks/results/video_out
+video-here: ## Stage 20: the four videos on this machine, two at a time (no cloud; ~15 min)
+	$(PYTHON) -m pip install -q imageio-ffmpeg==0.8.2
+	$(PYTHON) $(ROOT)/media/video/build.py --jobs 2
+video-voice: ## Stage 20: voice-over text (script.en/ru.md) from numbers.json and cues.json
+	$(PYTHON) -m pip install -q num2words==0.5.14
+	$(PYTHON) $(ROOT)/media/video/voice/script.py render
+video-voice-gen: ## Stage 20: every line, 3 takes, on a Modal GPU (Libra TTS, voice jon) + Whisper check; needs ~/.modal.toml
+	$(PYTHON) -m pip install -q num2words==0.5.14
+	$(PYTHON) $(ROOT)/media/video/voice/script.py gen
+	cd $(ROOT) && modal run media/video/voice/modal_tts.py --jobs build/video/voice/full/jobs.json --out build/video/voice/full/results.json
+	cd $(ROOT) && modal volume get --force pulsar-voice-work full build/video/voice/full/wav
+video-voice-select: ## Stage 20: choose the takes (Whisper WER 0, fits its scene) into media/video/voice/takes
+	$(PYTHON) -m pip install -q num2words==0.5.14 imageio-ffmpeg==0.8.2
+	$(PYTHON) $(ROOT)/media/video/voice/script.py select
+video-voice-check: ## Stage 20: Whisper on the voice of the finished videos, full band and phone band (Modal GPU)
+	$(PYTHON) $(ROOT)/media/video/voice/script.py phone
+	cd $(ROOT) && modal volume put --force pulsar-voice-work build/video/voice/check/wav check
+	cd $(ROOT) && modal run media/video/voice/modal_tts.py --jobs build/video/voice/check/jobs.json --out build/video/voice/check/results.json --score-only
+	$(PYTHON) $(ROOT)/media/video/voice/script.py phone-read
 video-shots: ## Stage 20: pictures for the deck in docs/img/llm (video frames at 2x; Lab blocks need `make lab` running)
 	$(PYTHON) $(ROOT)/media/video/build.py --shots --out $(ROOT)/build/video/out
 	node $(ROOT)/scripts/lab_shot.mjs --dir $(ROOT)/docs/img/llm --only lab_f2llm,lab_gpuvs --theme dark
