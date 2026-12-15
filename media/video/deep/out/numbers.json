@@ -1,0 +1,634 @@
+{
+ "sram_cycles": {
+  "value": 1741573,
+  "places": null,
+  "source": "docs/evidence/s5/demo_sram.json",
+  "sha256": "ba63a5c23aeeedfe4b8650eeb76d18dde4f2e262e607ab99911adfa3d64510de",
+  "how": "rows[*].cycles, every token run of the 4 prompts (one value) (stage-20 loader, SHA-256 checked)",
+  "label": "measured"
+ },
+ "s4_sram_tokens": {
+  "value": 26520,
+  "places": null,
+  "source": "benchmarks/results/f2_hw/s4/sram_llm*.json.gz",
+  "sha256": null,
+  "how": "token runs from the on-chip memory (stage-20 loader, SHA-256 checked)",
+  "label": "measured"
+ },
+ "s4_sram_distinct": {
+  "value": 1,
+  "places": null,
+  "source": "same",
+  "sha256": null,
+  "how": "distinct cycle counts (stage-20 loader, SHA-256 checked)",
+  "label": "measured"
+ },
+ "ddr_distinct": {
+  "value": 244,
+  "places": null,
+  "source": "docs/evidence/s5/demo_ddr.json",
+  "sha256": "33d81304cc9efd1437d275e98e59bec61ff137b96e9811f6a1d25bebffb21009",
+  "how": "distinct values among the 255 token runs (stage-20 loader, SHA-256 checked)",
+  "label": "measured"
+ },
+ "ddr_runs": {
+  "value": 255,
+  "places": null,
+  "source": "docs/evidence/s5/demo_ddr.json",
+  "sha256": "33d81304cc9efd1437d275e98e59bec61ff137b96e9811f6a1d25bebffb21009",
+  "how": "token runs (stage-20 loader, SHA-256 checked)",
+  "label": "measured"
+ },
+ "ddr_same_tokens": {
+  "value": 256,
+  "places": null,
+  "source": "docs/evidence/s5/demo_sram.json + docs/evidence/s5/demo_ddr.json",
+  "sha256": null,
+  "how": "tokens equal between the DDR4 and the on-chip run of prompt 0 (stage-20 loader, SHA-256 checked)",
+  "label": "measured"
+ },
+ "ddr_total_tokens": {
+  "value": 256,
+  "places": null,
+  "source": "docs/evidence/s5/demo_sram.json",
+  "sha256": "ba63a5c23aeeedfe4b8650eeb76d18dde4f2e262e607ab99911adfa3d64510de",
+  "how": "prompt + generated tokens of prompt 0 (stage-20 loader, SHA-256 checked)",
+  "label": "measured"
+ },
+ "gpu_batched_changed": {
+  "value": 66,
+  "places": null,
+  "source": "benchmarks/results/gpu_hw/g1/bf16.json.gz",
+  "sha256": "302bb97582a662536876a3c4c89adbe107b14bed6adccf8c92860d17bfe62984",
+  "how": "of those, runs whose token sequence differs from batch 1 of the same prompt (stage-20 loader, SHA-256 checked)",
+  "label": "measured"
+ },
+ "gpu_batched_runs": {
+  "value": 88,
+  "places": null,
+  "source": "benchmarks/results/gpu_hw/g1/bf16.json.gz",
+  "sha256": "302bb97582a662536876a3c4c89adbe107b14bed6adccf8c92860d17bfe62984",
+  "how": "bf16 runs at batch 4 / 16 / 64 (also under load) (stage-20 loader, SHA-256 checked)",
+  "label": "measured"
+ },
+ "verify_runs": {
+  "value": 255,
+  "places": null,
+  "source": "docs/evidence/receipts/verify-s5-0.json",
+  "sha256": "bc426bc5eeff4714d2f218c2dac4dd335737dd16ea282360979fcb1043787b29",
+  "how": "token runs checked on the golden machine (stage-20 loader, SHA-256 checked)",
+  "label": "measured"
+ },
+ "s4_passes": {
+  "value": 192,
+  "places": null,
+  "source": "benchmarks/results/f2_hw/s4/sram_llm.json.gz; benchmarks/results/f2_hw/s4/sram_llm_repeat.json.gz; benchmarks/results/f2_hw/s4/sram_llm_again.json.gz; benchmarks/results/f2_hw/s4/ddr_llm.json.gz; benchmarks/results/f2_hw/s4/ddr_llm_repeat.json.gz",
+  "sha256": null,
+  "how": "rows (one prompt to the full context) of all llm files of s4 (stage-20 loader, SHA-256 checked)",
+  "label": "measured"
+ },
+ "s4_changed": {
+  "value": 0,
+  "places": null,
+  "source": "same",
+  "sha256": null,
+  "how": "rows with any token other than the integer reference (stage-20 loader, SHA-256 checked)",
+  "label": "measured"
+ },
+ "sram_ms": {
+  "value": 6.966,
+  "places": 3,
+  "source": "docs/evidence/s5/demo_sram.json",
+  "sha256": "ba63a5c23aeeedfe4b8650eeb76d18dde4f2e262e607ab99911adfa3d64510de",
+  "how": "cycles / 250 MHz, 3 places",
+  "label": "measured"
+ },
+ "instance_s5": {
+  "value": "i-01f587b91058eeee3",
+  "places": null,
+  "source": "docs/evidence/s5/demo_sram.json",
+  "sha256": null,
+  "how": "meta.instance_id",
+  "label": "measured"
+ },
+ "array_n": {
+  "value": 16,
+  "places": null,
+  "source": "sw/pulsar/f2/spec.py",
+  "sha256": "00ff31ea64f1385ded870f769b4c5bd84498335fa477143fa5a59b997ab62602",
+  "how": "PulsarConfig.n of n16t (the array is N x N)",
+  "label": "design"
+ },
+ "macs": {
+  "value": 256,
+  "places": null,
+  "source": "sw/pulsar/f2/spec.py",
+  "sha256": "00ff31ea64f1385ded870f769b4c5bd84498335fa477143fa5a59b997ab62602",
+  "how": "N x N multipliers",
+  "label": "design"
+ },
+ "clock_mhz": {
+  "value": 250,
+  "places": null,
+  "source": "sw/pulsar/perf/f2.py",
+  "sha256": "509d4f9aa375c5f27987e5ea099133e65a0806d56242e02211367927e57979b5",
+  "how": "F2_MHZ: clk_main_a0 of the F2 shell",
+  "label": "design"
+ },
+ "banks": {
+  "value": 16,
+  "places": null,
+  "source": "sw/pulsar/perf/f2.py",
+  "sha256": "509d4f9aa375c5f27987e5ea099133e65a0806d56242e02211367927e57979b5",
+  "how": "2**(SRAM16_AW - SRAM_AW): banks of the 16 MiB memory",
+  "label": "design"
+ },
+ "bank_mib": {
+  "value": 1,
+  "places": null,
+  "source": "sw/pulsar/perf/f2.py",
+  "sha256": "509d4f9aa375c5f27987e5ea099133e65a0806d56242e02211367927e57979b5",
+  "how": "64-byte beats << SRAM_AW, in MiB",
+  "label": "design"
+ },
+ "sram_mib": {
+  "value": 16,
+  "places": null,
+  "source": "sw/pulsar/perf/f2.py",
+  "sha256": "509d4f9aa375c5f27987e5ea099133e65a0806d56242e02211367927e57979b5",
+  "how": "64-byte beats << SRAM16_AW, in MiB",
+  "label": "design"
+ },
+ "insn_bytes": {
+  "value": 16,
+  "places": null,
+  "source": "sw/pulsar/isa/encoding.py",
+  "sha256": "544644a4c90b311f49625be3b2ae2d75ff925368bcb78a9d8c40b053962432c7",
+  "how": "Program.to_bytes of one instruction",
+  "label": "design"
+ },
+ "af4_bits": {
+  "value": 4,
+  "places": null,
+  "source": "sw/pulsar/wfmt/formats.py",
+  "sha256": "be17a2cd0c22c1d53a293abe6b424badb89f75941ffbace816c39d646932d364",
+  "how": "bits_of(Fmt.AF4)",
+  "label": "design"
+ },
+ "in_bits": {
+  "value": 8,
+  "places": null,
+  "source": "sw/pulsar/config.py",
+  "sha256": "86a0afcb78da572de4920f3dee5a02e530c5a967d51d4df373ac4a8fe18a31ed",
+  "how": "IN_W: operand width",
+  "label": "design"
+ },
+ "acc_bits": {
+  "value": 32,
+  "places": null,
+  "source": "sw/pulsar/config.py",
+  "sha256": "86a0afcb78da572de4920f3dee5a02e530c5a967d51d4df373ac4a8fe18a31ed",
+  "how": "ACC_W: accumulator width",
+  "label": "design"
+ },
+ "llm_insns": {
+  "value": 67518,
+  "places": null,
+  "source": "benchmarks/results/llm_f2_stories15M.json",
+  "sha256": "03c2d7bf1f7ff7c52a7fda64d2f47135be22e7a2959441a49267e50d5b502793",
+  "how": "image.instructions (init + per-token program)",
+  "label": "simulation"
+ },
+ "llm_image_bytes": {
+  "value": 11403408,
+  "places": null,
+  "source": "benchmarks/results/llm_f2_stories15M.json",
+  "sha256": "03c2d7bf1f7ff7c52a7fda64d2f47135be22e7a2959441a49267e50d5b502793",
+  "how": "image.bytes",
+  "label": "simulation"
+ },
+ "kv_bytes": {
+  "value": 884736,
+  "places": null,
+  "source": "benchmarks/results/llm_f2_stories15M.json",
+  "sha256": "03c2d7bf1f7ff7c52a7fda64d2f47135be22e7a2959441a49267e50d5b502793",
+  "how": "image.kv_bytes: layers x context x (key + value) x d",
+  "label": "simulation"
+ },
+ "llm_layers": {
+  "value": 6,
+  "places": null,
+  "source": "benchmarks/results/llm_f2_stories15M.json",
+  "sha256": "03c2d7bf1f7ff7c52a7fda64d2f47135be22e7a2959441a49267e50d5b502793",
+  "how": "shape.layers",
+  "label": "simulation"
+ },
+ "llm_ctx": {
+  "value": 256,
+  "places": null,
+  "source": "benchmarks/results/llm_f2_stories15M.json",
+  "sha256": "03c2d7bf1f7ff7c52a7fda64d2f47135be22e7a2959441a49267e50d5b502793",
+  "how": "shape.context",
+  "label": "simulation"
+ },
+ "llm_params_m": {
+  "value": 15.2,
+  "places": 1,
+  "source": "benchmarks/results/llm_f2_stories15M.json",
+  "sha256": "03c2d7bf1f7ff7c52a7fda64d2f47135be22e7a2959441a49267e50d5b502793",
+  "how": "weights / 10**6, 1 place",
+  "label": "simulation"
+ },
+ "llm_d": {
+  "value": 288,
+  "places": null,
+  "source": "benchmarks/results/llm_f2_stories15M.json",
+  "sha256": "03c2d7bf1f7ff7c52a7fda64d2f47135be22e7a2959441a49267e50d5b502793",
+  "how": "shape.d",
+  "label": "simulation"
+ },
+ "llm_heads": {
+  "value": 6,
+  "places": null,
+  "source": "benchmarks/results/llm_f2_stories15M.json",
+  "sha256": "03c2d7bf1f7ff7c52a7fda64d2f47135be22e7a2959441a49267e50d5b502793",
+  "how": "shape.heads",
+  "label": "simulation"
+ },
+ "llm_ffn": {
+  "value": 768,
+  "places": null,
+  "source": "benchmarks/results/llm_f2_stories15M.json",
+  "sha256": "03c2d7bf1f7ff7c52a7fda64d2f47135be22e7a2959441a49267e50d5b502793",
+  "how": "shape.ffn",
+  "label": "simulation"
+ },
+ "llm_vocab": {
+  "value": 32000,
+  "places": null,
+  "source": "benchmarks/results/llm_f2_stories15M.json",
+  "sha256": "03c2d7bf1f7ff7c52a7fda64d2f47135be22e7a2959441a49267e50d5b502793",
+  "how": "shape.vocab",
+  "label": "simulation"
+ },
+ "ppl_fp": {
+  "value": 5.103,
+  "places": 3,
+  "source": "benchmarks/results/llm_f2_stories15M.json",
+  "sha256": "03c2d7bf1f7ff7c52a7fda64d2f47135be22e7a2959441a49267e50d5b502793",
+  "how": "test perplexity, float",
+  "label": "simulation"
+ },
+ "ppl_af4": {
+  "value": 5.579,
+  "places": 3,
+  "source": "benchmarks/results/llm_f2_stories15M.json",
+  "sha256": "03c2d7bf1f7ff7c52a7fda64d2f47135be22e7a2959441a49267e50d5b502793",
+  "how": "test perplexity, AF4 GPTQ G = 1, all activations INT8",
+  "label": "simulation"
+ },
+ "ppl_ratio": {
+  "value": 1.093,
+  "places": 3,
+  "source": "benchmarks/results/llm_f2_stories15M.json",
+  "sha256": "03c2d7bf1f7ff7c52a7fda64d2f47135be22e7a2959441a49267e50d5b502793",
+  "how": "test perplexity AF4 GPTQ G=1 INT8 activations / float, 5.579 / 5.103",
+  "label": "simulation"
+ },
+ "r18_insns": {
+  "value": 169153,
+  "places": null,
+  "source": "benchmarks/results/f2_det16.json",
+  "sha256": "fb3a57d10044a17359d0bd73e064becb0e175690701c4f7bfb3808e8c2105008",
+  "how": "instructions of the ResNet-18 AF4 program of s3",
+  "label": "simulation"
+ },
+ "af4_woof_pp": {
+  "value": -0.97,
+  "places": 2,
+  "source": "benchmarks/results/wfmt_imagenette.json",
+  "sha256": "c6a078a4fc42956b45fdf61f3c856e11192870aeedfa279ebe2ba940aa1b8e25",
+  "how": "top-1 on Imagewoof, AF4 + GPTQ minus INT8, points",
+  "label": "simulation"
+ },
+ "int8_woof": {
+  "value": 76.89,
+  "places": 2,
+  "source": "benchmarks/results/wfmt_imagenette.json",
+  "sha256": "c6a078a4fc42956b45fdf61f3c856e11192870aeedfa279ebe2ba940aa1b8e25",
+  "how": "top-1 on Imagewoof, PULSAR INT8, %",
+  "label": "simulation"
+ },
+ "af4_woof": {
+  "value": 75.92,
+  "places": 2,
+  "source": "benchmarks/results/wfmt_imagenette.json",
+  "sha256": "c6a078a4fc42956b45fdf61f3c856e11192870aeedfa279ebe2ba940aa1b8e25",
+  "how": "top-1 on Imagewoof, AF4 + GPTQ, %",
+  "label": "simulation"
+ },
+ "woof_images": {
+  "value": 3929,
+  "places": null,
+  "source": "benchmarks/results/wfmt_imagenette.json",
+  "sha256": "c6a078a4fc42956b45fdf61f3c856e11192870aeedfa279ebe2ba940aa1b8e25",
+  "how": "imagewoof_images",
+  "label": "simulation"
+ },
+ "ci_py": {
+  "value": 350,
+  "places": null,
+  "source": "media/video/deep/evidence/ci.log",
+  "sha256": "913a71dfc18ff95c2769e5fd276e325a144a74f6d2ae84648b8dd53039b76193",
+  "how": "pytest summary line of test-sw",
+  "label": "simulation"
+ },
+ "ci_rtl": {
+  "value": 44,
+  "places": null,
+  "source": "media/video/deep/evidence/ci.log",
+  "sha256": "913a71dfc18ff95c2769e5fd276e325a144a74f6d2ae84648b8dd53039b76193",
+  "how": "pytest summary line of test-rtl (cocotb + Verilator)",
+  "label": "simulation"
+ },
+ "ci_seeds": {
+  "value": 5,
+  "places": null,
+  "source": "media/video/deep/evidence/ci.log",
+  "sha256": "913a71dfc18ff95c2769e5fd276e325a144a74f6d2ae84648b8dd53039b76193",
+  "how": "random-init seeds, all passed",
+  "label": "simulation"
+ },
+ "wns_llm": {
+  "value": 0.013,
+  "places": 3,
+  "source": "media/video/deep/evidence/n16t_timing.txt",
+  "sha256": "94b36c538b3b7576551e806bf69fbb22367137730650bcd2c7bbd1aefe7156ba",
+  "how": "post-route worst setup slack of n16t, ns (Vivado report_timing)",
+  "label": "vivado"
+ },
+ "wns_r18": {
+  "value": 0.002,
+  "places": 3,
+  "source": "media/video/deep/evidence/n16v3_timing.txt",
+  "sha256": "e3ef8f1124c205f454bdbb43ab141a633c6e451ea558d804ba660fe683f56fcb",
+  "how": "post-route worst setup slack of n16v3, ns (Vivado report_timing)",
+  "label": "vivado"
+ },
+ "period_ns": {
+  "value": 4,
+  "places": null,
+  "source": "media/video/deep/evidence/n16t_timing.txt",
+  "sha256": "94b36c538b3b7576551e806bf69fbb22367137730650bcd2c7bbd1aefe7156ba",
+  "how": "clock period, ns",
+  "label": "vivado"
+ },
+ "wns_llm_ps": {
+  "value": 13,
+  "places": null,
+  "source": "media/video/deep/evidence/n16t_timing.txt",
+  "sha256": "94b36c538b3b7576551e806bf69fbb22367137730650bcd2c7bbd1aefe7156ba",
+  "how": "the same slack in ps",
+  "label": "vivado"
+ },
+ "bill_hours": {
+  "value": 2.978,
+  "places": 3,
+  "source": "docs/img/aws/README.md",
+  "sha256": "fbf5726d9f88c79d6c7356fec709c46d1bc183662c44671c768c3826be305fef",
+  "how": "Billing, December 2026: f2.6xlarge hours (billing_dec.png)",
+  "label": "measured"
+ },
+ "bill_usd": {
+  "value": 5,
+  "places": null,
+  "source": "docs/img/aws/README.md",
+  "sha256": "fbf5726d9f88c79d6c7356fec709c46d1bc183662c44671c768c3826be305fef",
+  "how": "the same, whole dollars",
+  "label": "measured"
+ },
+ "bill_cents": {
+  "value": 90,
+  "places": null,
+  "source": "docs/img/aws/README.md",
+  "sha256": "fbf5726d9f88c79d6c7356fec709c46d1bc183662c44671c768c3826be305fef",
+  "how": "the same, cents",
+  "label": "measured"
+ },
+ "s4_minutes": {
+  "value": 22,
+  "places": null,
+  "source": "docs/evidence/sessions.json",
+  "sha256": "f9cb36132a0603a82f781be1f424c0a78694fbc8c7178dab0a3899d835fea01d",
+  "how": "sessions[s4].minutes (launch to terminate, CloudTrail)",
+  "label": "measured"
+ },
+ "s4_cents": {
+  "value": 71,
+  "places": null,
+  "source": "docs/evidence/sessions.json",
+  "sha256": "f9cb36132a0603a82f781be1f424c0a78694fbc8c7178dab0a3899d835fea01d",
+  "how": "sessions[s4].usd, in cents",
+  "label": "measured"
+ },
+ "s1_runs": {
+  "value": 1088705,
+  "places": null,
+  "source": "benchmarks/results/f2_hw.json",
+  "sha256": "09eba11b17b1b5860b5a107bfd15fe0042e7032dc54e10daa74c86b9ff61c246",
+  "how": "network runs of session s1 (every series)",
+  "label": "measured"
+ },
+ "s2_runs": {
+  "value": 635604,
+  "places": null,
+  "source": "benchmarks/results/f2_det.json",
+  "sha256": "c7cb95ba03a119e0ca6ce9158ac47a810c8b12ada33d3c92663cc3147d8774c3",
+  "how": "network runs of session s2 (every series)",
+  "label": "measured"
+ },
+ "s3_runs": {
+  "value": 30206,
+  "places": null,
+  "source": "benchmarks/results/f2_det16.json",
+  "sha256": "fb3a57d10044a17359d0bd73e064becb0e175690701c4f7bfb3808e8c2105008",
+  "how": "network runs of session s3 (every series)",
+  "label": "measured"
+ },
+ "cnn_runs": {
+  "value": 1754515,
+  "places": null,
+  "source": "benchmarks/results/f2_hw.json + f2_det.json + f2_det16.json",
+  "sha256": "6eead1c55eb6b46bba17924dacfc72a016ff8ba1e6fd7a8c79b540f3f35e518d",
+  "how": "network runs of sessions s1, s2, s3 (the sum of every series); wrong outputs: 0",
+  "label": "measured"
+ },
+ "r18_runs": {
+  "value": 8206,
+  "places": null,
+  "source": "benchmarks/results/f2_det16.json",
+  "sha256": "fb3a57d10044a17359d0bd73e064becb0e175690701c4f7bfb3808e8c2105008",
+  "how": "ResNet-18 AF4 runs from on-chip memory, s3",
+  "label": "measured"
+ },
+ "r18_cycles": {
+  "value": 10016402,
+  "places": null,
+  "source": "benchmarks/results/f2_det16.json",
+  "sha256": "fb3a57d10044a17359d0bd73e064becb0e175690701c4f7bfb3808e8c2105008",
+  "how": "their cycle count (min = max in every series)",
+  "label": "measured"
+ },
+ "r18_ms": {
+  "value": 40.066,
+  "places": 3,
+  "source": "benchmarks/results/f2_det16.json",
+  "sha256": "fb3a57d10044a17359d0bd73e064becb0e175690701c4f7bfb3808e8c2105008",
+  "how": "cycles / 250 MHz",
+  "label": "measured"
+ },
+ "r18_ms_int": {
+  "value": 40,
+  "places": null,
+  "source": "benchmarks/results/f2_det16.json",
+  "sha256": "fb3a57d10044a17359d0bd73e064becb0e175690701c4f7bfb3808e8c2105008",
+  "how": "the same, whole ms",
+  "label": "measured"
+ },
+ "r18_ddr_runs": {
+  "value": 2000,
+  "places": null,
+  "source": "benchmarks/results/f2_det16.json",
+  "sha256": "fb3a57d10044a17359d0bd73e064becb0e175690701c4f7bfb3808e8c2105008",
+  "how": "ResNet-18 AF4 runs through DDR4, s3",
+  "label": "measured"
+ },
+ "r18_ddr_distinct": {
+  "value": 1314,
+  "places": null,
+  "source": "benchmarks/results/f2_det16.json",
+  "sha256": "fb3a57d10044a17359d0bd73e064becb0e175690701c4f7bfb3808e8c2105008",
+  "how": "distinct cycle counts among them",
+  "label": "measured"
+ },
+ "r18_ddr_min": {
+  "value": 10117954,
+  "places": null,
+  "source": "benchmarks/results/f2_det16.json",
+  "sha256": "fb3a57d10044a17359d0bd73e064becb0e175690701c4f7bfb3808e8c2105008",
+  "how": "their smallest cycle count",
+  "label": "measured"
+ },
+ "r18_ddr_max": {
+  "value": 10121446,
+  "places": null,
+  "source": "benchmarks/results/f2_det16.json",
+  "sha256": "fb3a57d10044a17359d0bd73e064becb0e175690701c4f7bfb3808e8c2105008",
+  "how": "their largest cycle count",
+  "label": "measured"
+ },
+ "r18_ddr_bound": {
+  "value": 11036903,
+  "places": null,
+  "source": "benchmarks/results/f2_det16.json",
+  "sha256": "fb3a57d10044a17359d0bd73e064becb0e175690701c4f7bfb3808e8c2105008",
+  "how": "the cycle model's upper bound (WCET) for this series",
+  "label": "simulation"
+ },
+ "gpu_name": {
+  "value": "NVIDIA A10G",
+  "places": null,
+  "source": "benchmarks/results/gpu_vs_pulsar.json",
+  "sha256": "c7d119b964b12b7b498226b12fc33296f11a7f336e8e9c949d650d5308d5845e",
+  "how": "gpu.name",
+  "label": "measured"
+ },
+ "gpu_fp32_ms": {
+  "value": 4.903,
+  "places": 3,
+  "source": "benchmarks/results/gpu_vs_pulsar.json",
+  "sha256": "c7d119b964b12b7b498226b12fc33296f11a7f336e8e9c949d650d5308d5845e",
+  "how": "fp32, batch 1, no load: p50 ms per token",
+  "label": "measured"
+ },
+ "gpu_speedup": {
+  "value": 1.42,
+  "places": 2,
+  "source": "benchmarks/results/gpu_vs_pulsar.json",
+  "sha256": "c7d119b964b12b7b498226b12fc33296f11a7f336e8e9c949d650d5308d5845e",
+  "how": "PULSAR on-chip p50 / GPU fp32 batch-1 p50 (per token)",
+  "label": "measured"
+ },
+ "gpu_serve": {
+  "value": 64,
+  "places": null,
+  "source": "benchmarks/results/gpu_vs_pulsar.json",
+  "sha256": "c7d119b964b12b7b498226b12fc33296f11a7f336e8e9c949d650d5308d5845e",
+  "how": "largest batch measured (fp32)",
+  "label": "measured"
+ },
+ "gpu_b64_ms": {
+  "value": 5.038,
+  "places": 3,
+  "source": "benchmarks/results/gpu_vs_pulsar.json",
+  "sha256": "c7d119b964b12b7b498226b12fc33296f11a7f336e8e9c949d650d5308d5845e",
+  "how": "fp32 at that batch: p50 ms per step",
+  "label": "measured"
+ },
+ "gpu_int8_runs": {
+  "value": 88,
+  "places": null,
+  "source": "benchmarks/results/gpu_vs_pulsar.json",
+  "sha256": "c7d119b964b12b7b498226b12fc33296f11a7f336e8e9c949d650d5308d5845e",
+  "how": "int8 runs at batch 4 / 16 / 64",
+  "label": "measured"
+ },
+ "gpu_int8_changed": {
+  "value": 88,
+  "places": null,
+  "source": "benchmarks/results/gpu_vs_pulsar.json",
+  "sha256": "c7d119b964b12b7b498226b12fc33296f11a7f336e8e9c949d650d5308d5845e",
+  "how": "of those, runs whose tokens differ from batch 1",
+  "label": "measured"
+ },
+ "orin_r50_ms": {
+  "value": 0.64,
+  "places": 2,
+  "source": "benchmarks/REPORT.md",
+  "sha256": "86a350789c3c5848df52c2ad204ea41aafad33d5f18a3be8990b5775bf0a366a",
+  "how": "Jetson AGX Orin, ResNet-50 v1.5 INT8, MLPerf v3.1 SingleStream median (0.636 ms), 2 places",
+  "label": "public"
+ },
+ "tops_w_lo": {
+  "value": 0.01,
+  "places": 3,
+  "source": "benchmarks/REPORT.md",
+  "sha256": "86a350789c3c5848df52c2ad204ea41aafad33d5f18a3be8990b5775bf0a366a",
+  "how": "TOPS/W on ResNet-18, low end",
+  "label": "estimate"
+ },
+ "tops_w_hi": {
+  "value": 0.015,
+  "places": 3,
+  "source": "benchmarks/REPORT.md",
+  "sha256": "86a350789c3c5848df52c2ad204ea41aafad33d5f18a3be8990b5775bf0a366a",
+  "how": "TOPS/W on ResNet-18, high end",
+  "label": "estimate"
+ },
+ "tm_default_s": {
+  "value": 26,
+  "places": null,
+  "source": "media/video/deep/sources.json",
+  "sha256": "25a7016a780747a9d9499056d38761266ddda1b1dac66425873593498b88e190",
+  "how": "vLLM default, Qwen3-8B on one GPU, 1000 sequences, output 90-110 tokens: time, s — https://thinkingmachines.ai/blog/defeating-nondeterminism-in-llm-inference/ (2025-09-10, Horace He and Thinking Machines Lab)",
+  "label": "public"
+ },
+ "tm_invariant_s": {
+  "value": 42,
+  "places": null,
+  "source": "media/video/deep/sources.json",
+  "sha256": "25a7016a780747a9d9499056d38761266ddda1b1dac66425873593498b88e190",
+  "how": "the same with batch-invariant kernels (+ improved attention kernel): time, s — https://thinkingmachines.ai/blog/defeating-nondeterminism-in-llm-inference/ (2025-09-10, Horace He and Thinking Machines Lab)",
+  "label": "public"
+ }
+}

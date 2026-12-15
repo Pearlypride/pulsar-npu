@@ -1,0 +1,8 @@
+{"version": 2, "width": 100, "height": 24, "timestamp": 1797341938, "command": "make evidence-check", "env": {"TERM": "xterm-256color"}}
+[0.007469, "o", "~/PULSAR/.venv/bin/python ~/PULSAR/benchmarks/evidence.py check\r\n"]
+[0.133847, "o", "s1: SHA256SUMS.published (made on the published files): 20 files match\r\n"]
+[0.163765, "o", "s2: SHA256SUMS.published (made on the published files): 15 files match\r\n"]
+[0.176771, "o", "s3: SHA256SUMS (made on the instance): 17 files match\r\n"]
+[0.189088, "o", "s4: SHA256SUMS (made on the instance): 17 files match\r\n"]
+[0.191111, "o", "s5: SHA256SUMS (made on the instance): 15 files match\r\n"]
+[0.191498, "o", "s5: SHA256SUMS.after-termination (made here after the termination): 1 files match\r\n"]

@@ -1,0 +1,46 @@
+# Excerpt of the Vivado post-route timing report of build n16t, AFI agfi-05420aa03c5406733 (s4, s5).
+# Source: build/f2/n16t/cl_pulsar/build/reports/cl_pulsar.2026_12_14-134252.post_route_timing.rpt (not in git, build/ is ignored)
+# SHA-256 of the full report: 910f6e4850becc762498dd7c27686fb61e89382b7a445b5e08a69026875c028d
+# Changes: lines 1..40 kept; the Host line and the -file path removed; the rest of the report
+# (the path itself, cell by cell) left out. Netlist names are <hidden> in the original (encrypted shell).
+
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version      : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
+| Date              : Mon Dec 14 14:47:57 2026
+| Host              : <removed: build instance name>
+| Command           : report_timing -delay_type max -path_type full_clock_expanded -max_paths 10 -nworst 1 -input_pins -slice_pins -sort_by group -significant_digits 3 -file <removed>
+| Design            : top
+| Device            : xcvu47p-fsvh2892
+| Speed File        : -2  PRODUCTION 1.30 05-01-2022
+| Design State      : Routed
+| Temperature Grade : E
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+Timing Report
+
+Slack (MET) :             0.013ns  (required time - arrival time)
+  Source:                 <hidden>/<hidden>/<hidden>/<hidden>/<hidden>
+                            (rising edge-triggered cell FDRE clocked by clk_main_a0  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            <hidden>/<hidden>/<hidden>/<hidden>/<hidden>/<hidden>
+                            (rising edge-triggered cell URAM288 clocked by clk_main_a0  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk_main_a0
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk_main_a0 rise@4.000ns - clk_main_a0 rise@0.000ns)
+  Data Path Delay:        3.300ns  (logic 0.294ns (8.909%)  route 3.006ns (91.091%))
+  Logic Levels:           1  (URAM288=1)
+  Clock Path Skew:        -0.138ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    5.983ns = ( 9.983 - 4.000 )
+    Source Clock Delay      (SCD):    5.818ns
+    Clock Pessimism Removal (CPR):    -0.304ns
+  Clock Uncertainty:      0.059ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Discrete Jitter          (DJ):    0.094ns
+    Phase Error              (PE):    0.000ns
+  Inter-SLR Compensation: 0.270ns  ((DCD - CCD) * PF)
+    Destination Clock Delay (DCD):    5.983ns
+    Common Clock Delay      (CCD):    4.182ns
+    Prorating Factor         (PF):    0.150
+  Clock Net Delay (Source):      2.400ns (routing 0.461ns, distribution 1.939ns)
+  Clock Net Delay (Destination): 2.222ns (routing 0.421ns, distribution 1.801ns)
+

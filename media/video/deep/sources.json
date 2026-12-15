@@ -1,0 +1,11 @@
+{
+ "note": "Public numbers shown in the video that are not in the repository's own results. Typed once here, with the source; the video shows the URL.",
+ "numbers": {
+  "tm_default_s": {"value": 26, "what": "vLLM default, Qwen3-8B on one GPU, 1000 sequences, output 90-110 tokens: time, s",
+                   "url": "https://thinkingmachines.ai/blog/defeating-nondeterminism-in-llm-inference/",
+                   "date": "2025-09-10, Horace He and Thinking Machines Lab"},
+  "tm_invariant_s": {"value": 42, "what": "the same with batch-invariant kernels (+ improved attention kernel): time, s",
+                     "url": "https://thinkingmachines.ai/blog/defeating-nondeterminism-in-llm-inference/",
+                     "date": "2025-09-10, Horace He and Thinking Machines Lab"}
+ }
+}
