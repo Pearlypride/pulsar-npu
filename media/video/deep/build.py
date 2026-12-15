@@ -455,8 +455,9 @@ class Painter:
             return 3.0
         if k == "images":
             return 1e9 if len(it["vis"]["paths"]) > 1 else 0.4
+        # the seconds after which the picture no longer moves (it is drawn once and kept): the end of its last fade
         return {"bigcounter": 1.4, "cnnruns": 1.2, "r18hist": 1.2, "accuracy": 1.0, "public": 1.0,
-                "slack": 1.0, "gpubig": 1.0}.get(k, 0.4)
+                "slack": 1.0, "gpubig": 1.2, "questions": 2.3}.get(k, 0.4)
 
     def src_of(self, vis) -> str:
         if "src" in vis:
