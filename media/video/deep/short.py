@@ -11,7 +11,9 @@ Nothing new is written or said. The cut is SHORT, eight lines of media/video/dee
 order problem -> the counter of one token -> DDR4 -> the GPU -> the receipt -> the link to the
 full video. Each line keeps its chosen voice take (selection.json, SHA-256 checked), its numbers
 (out/numbers.json) and its picture; the 16:9 pictures are the ones of the full video, the 9:16
-ones are the same scenes laid out for a phone (the stage-20 scenes in their own 9:16 layout).
+ones are the same scenes laid out for a phone: the DDR4, GPU and receipt recordings are redrawn
+from the same stage-20 data, large (the counter and the last lines of text; the two counts and
+one histogram; the command, four result rows and OK / REJECTED).
 The last card adds the link of the full video and the repository.
 """
 from __future__ import annotations
@@ -208,11 +210,16 @@ class Short9(Short16):
         for i, r in enumerate(rows):
             c.text((540, y0 + i * lh), r, "semi", px, INK, anchor="ma")
 
-    def v20_scene(self, vis, tt):
+    def vid(self):
         if self._v20v is None:
             mod, N, D = data.stage20()
-            self._v20v = mod.Video(D, N, self.F, "9x16", self.lang)
-        v = self._v20v
+            self._v20v = (mod, mod.Video(D, N, self.F, "9x16", self.lang))
+        return self._v20v
+
+    def v20_scene(self, vis, tt):
+        if vis["scenes"] in (["ddr"], ["gpu"], ["verify"]):
+            return getattr(self, "v_" + vis["scenes"][0])(tt)
+        mod, v = self.vid()
         d = dict([("real", 3.2), ("slow", 9.0), ("ddr", 9.0), ("gpu", 7.5), ("verify", 7.0)])
         scenes = vis["scenes"]
         t0, name_, local = 0.0, scenes[-1], None
@@ -232,6 +239,137 @@ class Short9(Short16):
         self.c.im.paste(im, (x, V9_BOX[0]))
         self.c.d = ImageDraw.Draw(self.c.im)
         self.c.d.rectangle(self.c.P(x, V9_BOX[0], x + im.width, V9_BOX[1]), outline=EDGE)
+
+    # the stage-20 recordings, laid out large for a phone -------------------------------------
+    def title9(self, s, y=150):
+        px = self.c.fit(s, "bold", 54, 980)
+        self.c.text((540, y), s, "bold", px, INK, anchor="ma")
+
+    def term9(self, rows, y0, mono, header):
+        """A terminal box from y0 with the given (text, colour) rows; returns its bottom."""
+        c = self.c
+        rows = [r if len(r) == 3 else (r[0], r[1], mono) for r in rows]
+        y1 = y0 + 62 + sum(r[2] * 1.42 for r in rows) + 14
+        c.rect((40, y0, 1040, y1), fill=(10, 12, 17), outline=EDGE, r=16)
+        for i, col in enumerate(((235, 93, 85), (240, 182, 60), (80, 200, 120))):
+            c.d.ellipse(c.P(64 + i * 24, y0 + 20, 78 + i * 24, y0 + 34), fill=col)
+        c.text((144, y0 + 16), header, "mono", 20, MUTED)
+        y = y0 + 62
+        for r, col, px in rows:
+            c.text((64, y), r, "mono", px, col)
+            y += px * 1.42
+        return y1
+
+    def cols(self, mono):
+        return int((1000 - 48) / (mono * 0.6))
+
+    def v_ddr(self, tt):
+        mod, v = self.vid()
+        c, L, row = self.c, self.lang, v.D["ddr"]
+        self.title9(v.t["s3"])
+        c.pill(50, 232, v.t["slow"].format(n=mod.SLOW), AMBER, px=26)
+        prompt = "> " + row["prompt"]
+        k, text = v.stream(row, tt / mod.SLOW, prompt)
+        ev = row["events"]
+        cy = ev[k - 1]["cycles"] if k else None
+        c.text((540, 360), v.t["cyc"], "semi", 42, INK2, anchor="ma")
+        s = mod.fint(cy, L) if cy is not None else "—"
+        c.text((540, 420), s, "monob", c.fit(s, "monob", 170, 980), AMBER, anchor="ma")
+        c.text((540, 640), v.t["ms_this"].format(ms=v.fmt_ms(cy or v.v["ddr_min"])), "semi", 54, INK, anchor="ma")
+        if k:
+            c.text((540, 730), v.t["tok"].format(i=k, n=len(ev)), "sans", 38, MUTED, anchor="ma")
+            dist = len({e["cycles"] for e in ev[:k]})
+            c.text((540, 790), v.t["distinct"].format(k=mod.fint(dist, L)), "semi", 44, AMBER, anchor="ma")
+        mono = 42
+        lines = mod.wrap_words(text, self.cols(mono))[-4:]
+        rows = [(ln, BLUE if ln.startswith("> ") else INK) for ln in lines]
+        rows += [("", INK)] * (4 - len(rows))
+        y = self.term9(rows, 900, mono, v.D["header_ddr"][:70])
+        same = v.t["s3b"].format(a=mod.fint(v.v["ddr_same_tokens"], L), b=mod.fint(v.v["ddr_total_tokens"], L))
+        c.text((540, y + 40), same, "semi", 40, GREEN, anchor="ma")
+        self.source(v.t["src_f2"].format(inst=v.v["instance"]))
+
+    def v_gpu(self, tt):
+        mod, v = self.vid()
+        c, L, val = self.c, self.lang, v.v
+        self.title9(v.t["s4"])
+        s1 = v.t["s4c"].format(a=val["gpu_batched_changed"], b=val["gpu_batched_runs"])
+        s2 = v.t["s4d"].format(a=val["s4_changed"], b=val["s4_passes"])
+        y = self.lines_at(250, self.wrap(s1, "semi", 54), "semi", 54, ORANGE, alpha=ease((tt - 0.1) / 0.5))
+        y = self.lines_at(y + 16, [s2], "semi", 54, GREEN, alpha=ease((tt - 0.7) / 0.5))
+        p_ms, g_ms = v.D["s4_ms"], v.D["gpu_ms"]
+        lo = mod.math.floor(min(p_ms.min(), g_ms.min()) * 2) / 2 - 0.5
+        hi = mod.math.ceil(max(p_ms.max(), g_ms.max()) * 2) / 2 + 0.5
+        edges = mod.np.arange(lo, hi + 1e-9, 0.1)
+        hp = mod.np.histogram(p_ms, edges)[0] / len(p_ms)
+        hg = mod.np.histogram(g_ms, edges)[0] / len(g_ms)
+        x0, y0, x1, y1 = 40, y + 50, 1040, 1300
+        c.rect((x0, y0, x1, y1), fill=B.PANEL, outline=EDGE, r=18)
+        ly = y0 + 22
+        for col, a_, b_ in ((GREEN, v.t["h_p"], v.t["h_p2"].format(n=mod.fint(val["s4_sram_tokens"], L),
+                                                                     d=val["s4_sram_distinct"])),
+                            (ORANGE, v.t["h_g"].format(gpu=val["gpu"]),
+                             v.t["h_g2"].format(n=mod.fint(val["gpu_hist_tokens"], L), a=mod.fdec(val["gpu_hist_min"], 2, L),
+                                                b=mod.fdec(val["gpu_hist_max"], 2, L)))):
+            c.d.rectangle(c.P(x0 + 24, ly + 6, x0 + 46, ly + 28), fill=col)
+            for r in self.wrap(f"{a_}: {b_}", "sans", 28, 900):
+                c.text((x0 + 60, ly), r, "sans", 28, INK2)
+                ly += 36
+            ly += 8
+        px0, px1, py0, py1 = x0 + 80, x1 - 30, ly + 20, y1 - 80
+        grow = ease((tt - 1.0) / 1.2)
+        for f in (0.25, 0.5, 0.75, 1.0):
+            yy = py1 - (py1 - py0) * f
+            c.d.line(c.P(px0, yy, px1, yy), fill=EDGE, width=1)
+            c.text((px0 - 10, yy), f"{int(f * 100)}%", "sans", 24, MUTED, anchor="rm")
+        bw = (px1 - px0) / len(hp)
+        for h, col in ((hg, ORANGE), (hp, GREEN)):
+            for i, x in enumerate(h):
+                if x > 0:
+                    bh = max(2.0, (py1 - py0) * x * grow)
+                    c.d.rectangle(c.P(px0 + i * bw, py1 - bh, px0 + (i + 1) * bw - 1, py1), fill=col)
+        c.d.line(c.P(px0, py1, px1, py1), fill=INK2, width=2)
+        x = mod.math.ceil(lo)
+        while x <= hi:
+            c.text((px0 + (x - lo) / (hi - lo) * (px1 - px0), py1 + 10), mod.fdec(x, 0, L), "sans", 26, MUTED,
+                   anchor="ma")
+            x += 1.0
+        c.text((px1, py1 + 44), v.t["x"], "sans", 26, MUTED, anchor="ra")
+        self.lines_at(1340, self.wrap(v.t["s4e"], "sans", 36), "sans", 36, INK2, alpha=ease((tt - 2.4) / 0.6))
+        self.source(f"PULSAR: benchmarks/results/f2_hw/s4 · GPU: benchmarks/results/gpu_hw/g1 ({val['gpu']}, AWS)")
+
+    def cast_rows(self, cast, keys, mono):
+        """The command and the named result rows of a recorded check, as printed, wrapped at words."""
+        mod, v = self.vid()
+        out = [(r, BLUE, 28) for r in mod.wrap_words("$ " + cast["command"], self.cols(28))]
+        text = "".join(s_ for _, s_ in cast["events"]).replace("\r\n", "\n")
+        rows = []
+        for ln in text.split("\n"):
+            w = ln.split()
+            if len(w) > 1 and w[0] in ("ok", "FAIL") and w[1] in keys:
+                ln = " ".join(w)
+                col = GREEN if w[0] == "ok" else B.RED
+                rows += [(r, col) for r in mod.wrap_words(ln, self.cols(mono))]
+        return out, rows
+
+    def v_verify(self, tt):
+        mod, v = self.vid()
+        c, L, D = self.c, self.lang, v.D
+        self.title9(v.t["s5"], 140)
+        mono = 34
+        cmd, rows = self.cast_rows(D["cast_ok"], ("image", "tokens", "logits", "cycles"), mono)
+        show = rows[:max(0, int((tt - 0.4) / 0.25))]
+        box = cmd + [(r, col) for r, col in show] + [("", INK)] * (len(rows) - len(show))
+        y = self.term9(box, 215, mono, "pulsar verify")
+        if tt >= 2.4:
+            c.text((540, y + 22), "OK", "bold", 96, GREEN, anchor="ma")
+            c.text((540, y + 130), v.t["ok"].format(n=mod.fint(v.v["verify_runs"], L)), "semi", 32, GREEN, anchor="ma")
+        if tt >= 4.2:
+            cmd2, rows2 = self.cast_rows(D["cast_rejected"], ("image",), mono)
+            y2 = self.term9(cmd2 + rows2, y + 190, mono, "pulsar verify")
+            c.text((540, y2 + 22), "REJECTED", "bold", 96, B.RED, anchor="ma")
+            c.text((540, y2 + 130), v.t["bad"], "semi", 32, B.RED, anchor="ma")
+        self.source("docs/evidence/receipts/s5-prompt0.json · s5-verify-ok.cast · s5-verify-rejected.cast")
 
     # the scenes of the short, laid out for 9:16 --------------------------------------------
     def k_questions(self, vis, tt, it):
