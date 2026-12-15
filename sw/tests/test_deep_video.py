@@ -8,6 +8,7 @@
 - every picture names a source, and every screenshot is one of the masked PNGs of docs/img/aws;
 - the subtitles of the built videos are the text of the script, word for word;
 - the videos of the release are listed with their SHA-256;
+- the short cut says only lines of the script, with their chosen takes, and lasts 60-90 s;
 - none of the words the brief forbids is said or shown.
 """
 from __future__ import annotations
@@ -126,6 +127,27 @@ def test_release_hashes_listed():
     assert {"pulsar_inside_en.mp4", "pulsar_inside_ru.mp4", "pulsar_inside_en.srt", "pulsar_inside_ru.srt"} <= names
     ch = (OUT / "chapters.txt").read_text()
     assert ch.count("0:00 ") == 2
+
+
+def test_short_cut_is_the_script():
+    sel = {c["line"]: c["file"] for c in json.loads((DEEP / "selection.json").read_text())["chosen"]}
+    p = OUT / "short.json"
+    if not p.exists():
+        pytest.skip("the short cut is not built")
+    rep = json.loads(p.read_text())
+    assert set(rep) == {f"{f}_{lang}" for f in ("16x9", "9x16") for lang in ("en", "ru")}
+    shown = {x["id"]: x["shown"] for x in S.lines(json.loads((OUT / "numbers.json").read_text()))}
+    names = {ln.split()[1] for ln in (OUT / "SHA256SUMS").read_text().splitlines() if ln.strip()}
+    for key, r in rep.items():
+        fmt, lang = key.split("_")
+        assert 60 <= r["seconds"] <= 90, key
+        assert f"pulsar_inside_short_{fmt}_{lang}.mp4" in names and f"pulsar_inside_short_{lang}.srt" in names
+        tl = json.loads((OUT / f"timeline_short_{fmt}_{lang}.json").read_text())
+        for it in tl["items"]:
+            assert it["take"] == sel[it["id"]], it["id"]          # the take of the full video, no new phrase
+            assert it["shown"] == shown[it["id"]]
+            assert " ".join(s["text"] for s in it["subs"]).split() == shown[it["id"]].split(), it["id"]
+        assert [it["line"] for it in tl["items"]] == r["lines"]
 
 
 def test_no_forbidden_words():

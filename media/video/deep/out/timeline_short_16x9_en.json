@@ -1,0 +1,240 @@
+{
+ "lang": "en",
+ "fmt": "16x9",
+ "seconds": 71.8,
+ "fps": 30,
+ "items": [
+  {
+   "kind": "line",
+   "id": "en_p1",
+   "line": "p1",
+   "chapter": "problem",
+   "start": 0.0,
+   "dur": 8.43,
+   "voice_start": 0.2,
+   "voice_seconds": 7.88,
+   "vis": {
+    "k": "questions"
+   },
+   "offset": 0.0,
+   "shown": "An accelerator runs a neural network. Two questions: how long will the answer take, and will it be the same answer next time?",
+   "template": "An accelerator runs a neural network. Two questions: how long will the answer take, and will it be the same answer next time?",
+   "take": "en_p1.flac",
+   "subs": [
+    {
+     "start": 0.2,
+     "end": 2.551,
+     "text": "An accelerator runs a neural network."
+    },
+    {
+     "start": 2.551,
+     "end": 8.43,
+     "text": "Two questions: how long will the answer take, and will it be the same answer next time?"
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_p2",
+   "line": "p2",
+   "chapter": "problem",
+   "start": 8.43,
+   "dur": 16.13,
+   "voice_start": 8.63,
+   "voice_seconds": 15.58,
+   "vis": {
+    "k": "bigcounter",
+    "pill": [
+     "measured",
+     "AWS F2 · s4, s5"
+    ],
+    "src": "docs/evidence/s5/demo_sram.json · benchmarks/results/f2_hw/s4/"
+   },
+   "offset": 0.0,
+   "shown": "On the PULSAR accelerator, one token of a language model takes 1,741,573 cycles. Every token, every run, and the number is known before the run. Measured on the card.",
+   "template": "On the {t:PULSAR|Pulsar} accelerator, one token of a language model takes {n:sram_cycles} cycles. Every token, every run, and the number is known before the run. Measured on the card.",
+   "take": "en_p2.flac",
+   "subs": [
+    {
+     "start": 8.63,
+     "end": 16.23,
+     "text": "On the PULSAR accelerator, one token of a language model takes 1,741,573 cycles."
+    },
+    {
+     "start": 16.23,
+     "end": 22.215,
+     "text": "Every token, every run, and the number is known before the run."
+    },
+    {
+     "start": 22.215,
+     "end": 24.56,
+     "text": "Measured on the card."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_l6",
+   "line": "l6",
+   "chapter": "llm",
+   "start": 24.56,
+   "dur": 9.74,
+   "voice_start": 24.76,
+   "voice_seconds": 9.19,
+   "vis": {
+    "k": "v20",
+    "scenes": [
+     "ddr"
+    ]
+   },
+   "offset": 0.0,
+   "shown": "The same program through DDR4: the same text, but 244 different counts in 255 tokens.",
+   "template": "The same program through {t:DDR4|D D R four}: the same text, but {n:ddr_distinct} different counts in {n:ddr_runs} tokens.",
+   "take": "en_l6.flac",
+   "subs": [
+    {
+     "start": 24.76,
+     "end": 34.3,
+     "text": "The same program through DDR4: the same text, but 244 different counts in 255 tokens."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_p3",
+   "line": "p3",
+   "chapter": "problem",
+   "start": 34.3,
+   "dur": 8.39,
+   "voice_start": 34.5,
+   "voice_seconds": 7.84,
+   "vis": {
+    "k": "gpubig",
+    "pill": [
+     "measured",
+     "NVIDIA A10G · g1"
+    ],
+    "src": "benchmarks/results/gpu_hw/g1/bf16.json.gz"
+   },
+   "offset": 0.0,
+   "shown": "A GPU with the same model, batched with other requests, changed its text in 66 of 88 runs.",
+   "template": "A {t:GPU|G P U} with the same model, batched with other requests, changed its text in {n:gpu_batched_changed} of {n:gpu_batched_runs} runs.",
+   "take": "en_p3.flac",
+   "subs": [
+    {
+     "start": 34.5,
+     "end": 42.69,
+     "text": "A GPU with the same model, batched with other requests, changed its text in 66 of 88 runs."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_g6",
+   "line": "g6",
+   "chapter": "gpu",
+   "start": 42.69,
+   "dur": 7.5,
+   "voice_start": 42.89,
+   "voice_seconds": 6.32,
+   "vis": {
+    "k": "v20",
+    "scenes": [
+     "gpu"
+    ]
+   },
+   "offset": 0.0,
+   "shown": "On PULSAR the determinism is in the hardware: the answer depends on the input only.",
+   "template": "On {t:PULSAR|Pulsar} the determinism is in the hardware: the answer depends on the input only.",
+   "take": "en_g6.flac",
+   "subs": [
+    {
+     "start": 42.89,
+     "end": 49.61,
+     "text": "On PULSAR the determinism is in the hardware: the answer depends on the input only."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_e2",
+   "line": "e2",
+   "chapter": "receipt",
+   "start": 50.19,
+   "dur": 9.05,
+   "voice_start": 50.39,
+   "voice_seconds": 8.5,
+   "vis": {
+    "k": "v20",
+    "scenes": [
+     "verify"
+    ]
+   },
+   "offset": 0.0,
+   "shown": "Here it is on the s5 receipt: 255 tokens, OK. Change one byte of the model image: REJECTED.",
+   "template": "Here it is on the {t:s5|S five} receipt: {n:verify_runs} tokens, {t:OK|okay}. Change one byte of the model image: {t:REJECTED|rejected}.",
+   "take": "en_e2.flac",
+   "subs": [
+    {
+     "start": 50.39,
+     "end": 54.64,
+     "text": "Here it is on the s5 receipt: 255 tokens, OK."
+    },
+    {
+     "start": 54.64,
+     "end": 59.24,
+     "text": "Change one byte of the model image: REJECTED."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_w4",
+   "line": "w4",
+   "chapter": "what",
+   "start": 59.24,
+   "dur": 4.19,
+   "voice_start": 59.44,
+   "voice_seconds": 3.64,
+   "vis": {
+    "k": "statement"
+   },
+   "offset": 0.0,
+   "shown": "We do not sell speed. We sell predictability.",
+   "template": "We do not sell speed. We sell predictability.",
+   "take": "en_w4.flac",
+   "subs": [
+    {
+     "start": 59.44,
+     "end": 63.43,
+     "text": "We do not sell speed. We sell predictability."
+    }
+   ]
+  },
+  {
+   "kind": "line",
+   "id": "en_n3",
+   "line": "n3",
+   "chapter": "next",
+   "start": 63.43,
+   "dur": 8.37,
+   "voice_start": 63.63,
+   "voice_seconds": 5.32,
+   "vis": {
+    "k": "shortfinal"
+   },
+   "offset": 0.0,
+   "shown": "The repository is on GitHub; the link is on the screen and in the description.",
+   "template": "The repository is on {t:GitHub|GitHub}; the link is on the screen and in the description.",
+   "take": "en_n3.flac",
+   "subs": [
+    {
+     "start": 63.63,
+     "end": 69.35,
+     "text": "The repository is on GitHub; the link is on the screen and in the description."
+    }
+   ]
+  }
+ ],
+ "voice": true
+}

@@ -81,7 +81,7 @@ SV_SRCS := $(sort $(shell find $(ROOT)/rtl $(ROOT)/fpga -type f \( -name '*.sv' 
 BOARD_DIR := $(ROOT)/fpga/qmtech_xc7a100t
 
 
-.PHONY: deep-video deep-video-local deep-stills deep-voice-gen deep-voice-select video video-local video-here video-voice video-voice-gen video-voice-select video-voice-check video-shots receipts-s5 receipts-s5-local receipts-s4 receipts-s4-local gpu-prep gpu-prep-local f2-llm f2-hw f2-hw-local f2-bus f2-bus-local f2-det f2-det-local f2-det16 f2-det16-local evidence-check evidence-recompute evidence-recompute-local bench-llm-f2 bench-llm-f2-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
+.PHONY: deep-video deep-video-local deep-short deep-short-local deep-short-stills deep-stills deep-voice-gen deep-voice-select video video-local video-here video-voice video-voice-gen video-voice-select video-voice-check video-shots receipts-s5 receipts-s5-local receipts-s4 receipts-s4-local gpu-prep gpu-prep-local f2-llm f2-hw f2-hw-local f2-bus f2-bus-local f2-det f2-det-local f2-det16 f2-det16-local evidence-check evidence-recompute evidence-recompute-local bench-llm-f2 bench-llm-f2-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
 .PHONY: lab lab-vendor lab-pdf lab-pdf-investor lab-shot help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
         test test-sw test-rtl test-rtl-local test-random-init test-random-init-local test-random-init-ci \
         reset-audit synth synth-wfmt synth-wfmt-local ci ci-local clean distclean
@@ -322,6 +322,16 @@ deep-video: ## Stage 21: "PULSAR inside" EN and RU from media/video/deep (cloud 
 deep-video-local:
 	rm -rf $(ROOT)/benchmarks/results/deep_out
 	$(PYTHON) $(ROOT)/media/video/deep/build.py --out $(ROOT)/benchmarks/results/deep_out
+deep-short: ## Stage 21: the 60-90 s cut for LinkedIn (16:9 and 9:16, EN and RU, the same takes) on the cloud worker; mp4 go to the release
+	$(call cloud_heavy,deep-short-local)
+	mkdir -p $(ROOT)/media/video/deep/out && mv $(ROOT)/benchmarks/results/deep_short_out/* $(ROOT)/media/video/deep/out/
+	rmdir $(ROOT)/benchmarks/results/deep_short_out
+	$(PYTHON) $(ROOT)/media/video/deep/short.py --sums --out $(ROOT)/media/video/deep/out
+deep-short-local:
+	rm -rf $(ROOT)/benchmarks/results/deep_short_out
+	$(PYTHON) $(ROOT)/media/video/deep/short.py --out $(ROOT)/benchmarks/results/deep_short_out
+deep-short-stills: ## Stage 21: one still per line of the cut, per language and format (this machine, no voice needed)
+	$(PYTHON) $(ROOT)/media/video/deep/short.py --stills --out $(ROOT)/build/video/deep/short_stills
 deep-stills: ## Stage 21: one still per line and a sheet per language (this machine, no voice needed)
 	$(PYTHON) $(ROOT)/media/video/deep/build.py --stills --out $(ROOT)/build/video/deep/preview
 deep-voice-gen: ## Stage 21: every line, 3 takes, on a Modal GPU (Libra TTS, voice jon) + Whisper; needs ~/.modal.toml

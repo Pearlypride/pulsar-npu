@@ -30,6 +30,14 @@ Rules the builder and `sw/tests/test_deep_video.py` hold:
 Rebuild: `make deep-voice-gen deep-voice-select` (Modal), then `make deep-video` (AWS cloud worker).
 To preview the frames without the voice, run `make deep-stills`.
 
+### The short cut (LinkedIn)
+
+[short.py](short.py) cuts 60–90 s from the same talk, in 16:9 and 9:16, EN and RU: the problem → the counter of one
+token → DDR4 → the GPU, 66 of 88 → the receipt, OK / REJECTED → the link to the full video. It uses eight lines of
+the script with the same `jon` takes and pictures, and no new phrase. The 9:16 version shows the same scenes laid out
+for a phone. The mp4 files are on the same release, and their SHA-256 are in `out/SHA256SUMS`. Lengths and loudness
+are in [out/short.json](out/short.json). Rebuild: `make deep-short` (cloud worker); stills: `make deep-short-stills`.
+
 ## RU
 
 Инженерный разбор ускорителя PULSAR на 8–10 минут, на английском и русском. Он собран из файлов этого репозитория.
@@ -53,3 +61,9 @@ To preview the frames without the voice, run `make deep-stills`.
 
 Голос — Libra TTS, встроенный диктор `jon`, без клонирования. Для каждой строки взят дубль с наименьшим WER по Whisper,
 ускорения нет.
+
+Короткая нарезка на 60–90 с для LinkedIn собирается скриптом `short.py`. Она есть в двух форматах, 16:9 и 9:16, на
+английском и русском. Порядок такой: проблема → счётчик одного токена → DDR4 → видеокарта, 66 из 88 → чек OK /
+REJECTED → ссылка на полное видео. В нарезке восемь строк того же сценария с теми же дублями `jon`, новых фраз нет.
+Файлы mp4 лежат в том же релизе, их хэши — в `out/SHA256SUMS`, длительности — в `out/short.json`.
+Сборка: `make deep-short`.

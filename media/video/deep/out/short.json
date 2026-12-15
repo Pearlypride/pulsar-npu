@@ -1,0 +1,130 @@
+{
+ "16x9_en": {
+  "seconds": 71.8,
+  "frames": 2154,
+  "size": [
+   1920,
+   1080
+  ],
+  "lines": [
+   "p1",
+   "p2",
+   "l6",
+   "p3",
+   "g6",
+   "e2",
+   "w4",
+   "n3"
+  ],
+  "takes": [
+   "en_p1.flac",
+   "en_p2.flac",
+   "en_l6.flac",
+   "en_p3.flac",
+   "en_g6.flac",
+   "en_e2.flac",
+   "en_w4.flac",
+   "en_n3.flac"
+  ],
+  "phrases": 8,
+  "lufs": -16.1,
+  "true_peak_dbtp": -1.4,
+  "lra": 4.5
+ },
+ "9x16_en": {
+  "seconds": 71.8,
+  "frames": 2154,
+  "size": [
+   1080,
+   1920
+  ],
+  "lines": [
+   "p1",
+   "p2",
+   "l6",
+   "p3",
+   "g6",
+   "e2",
+   "w4",
+   "n3"
+  ],
+  "takes": [
+   "en_p1.flac",
+   "en_p2.flac",
+   "en_l6.flac",
+   "en_p3.flac",
+   "en_g6.flac",
+   "en_e2.flac",
+   "en_w4.flac",
+   "en_n3.flac"
+  ],
+  "phrases": 8,
+  "lufs": -16.1,
+  "true_peak_dbtp": -1.4,
+  "lra": 4.5
+ },
+ "16x9_ru": {
+  "seconds": 68.81,
+  "frames": 2064,
+  "size": [
+   1920,
+   1080
+  ],
+  "lines": [
+   "p1",
+   "p2",
+   "l6",
+   "p3",
+   "g6",
+   "e2",
+   "w4",
+   "n3"
+  ],
+  "takes": [
+   "ru_p1.flac",
+   "ru_p2.flac",
+   "ru_l6.flac",
+   "ru_p3.flac",
+   "ru_g6.flac",
+   "ru_e2.flac",
+   "ru_w4.flac",
+   "ru_n3.flac"
+  ],
+  "phrases": 8,
+  "lufs": -16.0,
+  "true_peak_dbtp": -1.5,
+  "lra": 4.9
+ },
+ "9x16_ru": {
+  "seconds": 68.81,
+  "frames": 2064,
+  "size": [
+   1080,
+   1920
+  ],
+  "lines": [
+   "p1",
+   "p2",
+   "l6",
+   "p3",
+   "g6",
+   "e2",
+   "w4",
+   "n3"
+  ],
+  "takes": [
+   "ru_p1.flac",
+   "ru_p2.flac",
+   "ru_l6.flac",
+   "ru_p3.flac",
+   "ru_g6.flac",
+   "ru_e2.flac",
+   "ru_w4.flac",
+   "ru_n3.flac"
+  ],
+  "phrases": 8,
+  "lufs": -16.0,
+  "true_peak_dbtp": -1.5,
+  "lra": 4.9
+ }
+}
