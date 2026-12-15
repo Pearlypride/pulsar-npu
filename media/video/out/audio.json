@@ -1,0 +1,302 @@
+{
+ "pulsar_llm_16x9_ru": {
+  "voice": [
+   {
+    "scene": "ddr",
+    "start": 15.95,
+    "end": 21.89,
+    "scene_end": 24.7,
+    "tempo": 1.0,
+    "wer": 0.0,
+    "text": "Через обычную внешнюю память текст тот же, но время плавает от слова к слову."
+   },
+   {
+    "scene": "final",
+    "start": 39.45,
+    "end": 43.949,
+    "scene_end": 44.2,
+    "tempo": 1.012,
+    "wer": 0.0,
+    "text": "PULSAR открыт: прототип на ПЛИС. Код — на GitHub."
+   },
+   {
+    "scene": "gpu",
+    "start": 24.95,
+    "end": 31.63,
+    "scene_end": 32.2,
+    "tempo": 1.0,
+    "wer": 0.0,
+    "text": "Видеокарта быстрее, но в общем пакете ответ менялся в 66 из 88."
+   },
+   {
+    "scene": "real",
+    "start": 3.75,
+    "end": 6.4,
+    "scene_end": 6.7,
+    "tempo": 1.0,
+    "wer": 0.0,
+    "text": "Реальное железо, реальная скорость."
+   },
+   {
+    "scene": "slow",
+    "start": 6.95,
+    "end": 15.36,
+    "scene_end": 15.7,
+    "tempo": 1.0,
+    "wer": 0.0,
+    "text": "Каждое слово — ровно 1 741 573 такта. Одно и то же число, каждый раз."
+   },
+   {
+    "scene": "title",
+    "start": 0.25,
+    "end": 3.251,
+    "scene_end": 3.5,
+    "tempo": 1.047,
+    "wer": 0.0,
+    "text": "Языковая модель на моём ИИ-чипе."
+   },
+   {
+    "scene": "verify",
+    "start": 32.45,
+    "end": 37.3,
+    "scene_end": 39.2,
+    "tempo": 1.0,
+    "wer": 0.0,
+    "text": "У каждого ответа есть чек. Изменишь один байт — он отклонён."
+   }
+  ],
+  "loudnorm_pass1": {
+   "input_i": "-16.22",
+   "input_tp": "0.01",
+   "input_lra": "6.00"
+  },
+  "lufs": -16.0,
+  "true_peak_dbtp": -1.5,
+  "lra": 5.9
+ },
+ "pulsar_llm_16x9_en": {
+  "voice": [
+   {
+    "scene": "ddr",
+    "start": 15.95,
+    "end": 23.67,
+    "scene_end": 24.7,
+    "tempo": 1.0,
+    "wer": 0.0,
+    "text": "Through ordinary DDR4 memory, the text stays the same, but the time drifts from word to word."
+   },
+   {
+    "scene": "final",
+    "start": 39.45,
+    "end": 43.89,
+    "scene_end": 44.2,
+    "tempo": 1.0,
+    "wer": 0.0,
+    "text": "PULSAR is an open FPGA prototype on GitHub."
+   },
+   {
+    "scene": "gpu",
+    "start": 24.95,
+    "end": 31.85,
+    "scene_end": 32.2,
+    "tempo": 1.0,
+    "wer": 0.0,
+    "text": "The GPU is faster, but its answer changed in 66 of 88 batched runs."
+   },
+   {
+    "scene": "real",
+    "start": 3.75,
+    "end": 6.28,
+    "scene_end": 6.7,
+    "tempo": 1.0,
+    "wer": 0.0,
+    "text": "Real hardware, real speed."
+   },
+   {
+    "scene": "slow",
+    "start": 6.95,
+    "end": 15.456,
+    "scene_end": 15.7,
+    "tempo": 1.048,
+    "wer": 0.0,
+    "text": "Every word takes exactly 1,741,573 cycles. Every time."
+   },
+   {
+    "scene": "title",
+    "start": 0.25,
+    "end": 3.1,
+    "scene_end": 3.5,
+    "tempo": 1.0,
+    "wer": 0.0,
+    "text": "A language model on my own AI chip."
+   },
+   {
+    "scene": "verify",
+    "start": 32.45,
+    "end": 38.92,
+    "scene_end": 39.2,
+    "tempo": 1.0,
+    "wer": 0.0,
+    "text": "Every answer comes with a receipt anyone can check. Change one byte, and it is rejected."
+   }
+  ],
+  "loudnorm_pass1": {
+   "input_i": "-16.05",
+   "input_tp": "0.01",
+   "input_lra": "4.70"
+  },
+  "lufs": -16.0,
+  "true_peak_dbtp": -1.5,
+  "lra": 4.5
+ },
+ "pulsar_llm_9x16_ru": {
+  "voice": [
+   {
+    "scene": "ddr",
+    "start": 15.95,
+    "end": 21.89,
+    "scene_end": 24.7,
+    "tempo": 1.0,
+    "wer": 0.0,
+    "text": "Через обычную внешнюю память текст тот же, но время плавает от слова к слову."
+   },
+   {
+    "scene": "final",
+    "start": 39.45,
+    "end": 43.949,
+    "scene_end": 44.2,
+    "tempo": 1.012,
+    "wer": 0.0,
+    "text": "PULSAR открыт: прототип на ПЛИС. Код — на GitHub."
+   },
+   {
+    "scene": "gpu",
+    "start": 24.95,
+    "end": 31.63,
+    "scene_end": 32.2,
+    "tempo": 1.0,
+    "wer": 0.0,
+    "text": "Видеокарта быстрее, но в общем пакете ответ менялся в 66 из 88."
+   },
+   {
+    "scene": "real",
+    "start": 3.75,
+    "end": 6.4,
+    "scene_end": 6.7,
+    "tempo": 1.0,
+    "wer": 0.0,
+    "text": "Реальное железо, реальная скорость."
+   },
+   {
+    "scene": "slow",
+    "start": 6.95,
+    "end": 15.36,
+    "scene_end": 15.7,
+    "tempo": 1.0,
+    "wer": 0.0,
+    "text": "Каждое слово — ровно 1 741 573 такта. Одно и то же число, каждый раз."
+   },
+   {
+    "scene": "title",
+    "start": 0.25,
+    "end": 3.251,
+    "scene_end": 3.5,
+    "tempo": 1.047,
+    "wer": 0.0,
+    "text": "Языковая модель на моём ИИ-чипе."
+   },
+   {
+    "scene": "verify",
+    "start": 32.45,
+    "end": 37.3,
+    "scene_end": 39.2,
+    "tempo": 1.0,
+    "wer": 0.0,
+    "text": "У каждого ответа есть чек. Изменишь один байт — он отклонён."
+   }
+  ],
+  "loudnorm_pass1": {
+   "input_i": "-16.22",
+   "input_tp": "0.01",
+   "input_lra": "6.00"
+  },
+  "lufs": -16.0,
+  "true_peak_dbtp": -1.5,
+  "lra": 5.9
+ },
+ "pulsar_llm_9x16_en": {
+  "voice": [
+   {
+    "scene": "ddr",
+    "start": 15.95,
+    "end": 23.67,
+    "scene_end": 24.7,
+    "tempo": 1.0,
+    "wer": 0.0,
+    "text": "Through ordinary DDR4 memory, the text stays the same, but the time drifts from word to word."
+   },
+   {
+    "scene": "final",
+    "start": 39.45,
+    "end": 43.89,
+    "scene_end": 44.2,
+    "tempo": 1.0,
+    "wer": 0.0,
+    "text": "PULSAR is an open FPGA prototype on GitHub."
+   },
+   {
+    "scene": "gpu",
+    "start": 24.95,
+    "end": 31.85,
+    "scene_end": 32.2,
+    "tempo": 1.0,
+    "wer": 0.0,
+    "text": "The GPU is faster, but its answer changed in 66 of 88 batched runs."
+   },
+   {
+    "scene": "real",
+    "start": 3.75,
+    "end": 6.28,
+    "scene_end": 6.7,
+    "tempo": 1.0,
+    "wer": 0.0,
+    "text": "Real hardware, real speed."
+   },
+   {
+    "scene": "slow",
+    "start": 6.95,
+    "end": 15.456,
+    "scene_end": 15.7,
+    "tempo": 1.048,
+    "wer": 0.0,
+    "text": "Every word takes exactly 1,741,573 cycles. Every time."
+   },
+   {
+    "scene": "title",
+    "start": 0.25,
+    "end": 3.1,
+    "scene_end": 3.5,
+    "tempo": 1.0,
+    "wer": 0.0,
+    "text": "A language model on my own AI chip."
+   },
+   {
+    "scene": "verify",
+    "start": 32.45,
+    "end": 38.92,
+    "scene_end": 39.2,
+    "tempo": 1.0,
+    "wer": 0.0,
+    "text": "Every answer comes with a receipt anyone can check. Change one byte, and it is rejected."
+   }
+  ],
+  "loudnorm_pass1": {
+   "input_i": "-16.05",
+   "input_tp": "0.01",
+   "input_lra": "4.70"
+  },
+  "lufs": -16.0,
+  "true_peak_dbtp": -1.5,
+  "lra": 4.5
+ }
+}

@@ -1,6 +1,43 @@
 {
  "fps": 30,
  "seconds": 44.2,
+ "scenes": [
+  {
+   "name": "title",
+   "start": 0.0,
+   "end": 3.5
+  },
+  {
+   "name": "real",
+   "start": 3.5,
+   "end": 6.7
+  },
+  {
+   "name": "slow",
+   "start": 6.7,
+   "end": 15.7
+  },
+  {
+   "name": "ddr",
+   "start": 15.7,
+   "end": 24.7
+  },
+  {
+   "name": "gpu",
+   "start": 24.7,
+   "end": 32.2
+  },
+  {
+   "name": "verify",
+   "start": 32.2,
+   "end": 39.2
+  },
+  {
+   "name": "final",
+   "start": 39.2,
+   "end": 44.2
+  }
+ ],
  "cues": [
   {
    "t": 0.0,
