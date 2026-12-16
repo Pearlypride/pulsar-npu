@@ -860,6 +860,20 @@ class Collector:
                        pulsar={"session": d["pulsar"]["session"], "afi": d["pulsar"]["afi"],
                                "series": d["pulsar"]["series"]},
                        hist=d.get("hist"), figure_mode=d.get("figure_mode"))
+        # stage 22 (ADR-0032): the speed on stories15M, the sessions s4 -> s6a -> s6b against the same GPU data
+        res = p.parent
+        try:
+            sp = json.loads(_read(res / "gpu_vs_pulsar_s6b.json"))["speed"]
+            steps = []
+            for name, f in (("s4", "f2_llm.json"), ("s6a", "f2_llm_s6a.json"), ("s6b", "f2_llm_s6b.json")):
+                x = json.loads(_read(res / f))
+                steps.append({"session": name, "config": x["session"].get("config", "n16t"), "afi": x["session"]["afi"],
+                              "cycles": x["verdict"]["sram_cycles"], "tokens_per_s": x["verdict"]["tokens_per_s"],
+                              "token_runs": x["verdict"]["sram_token_runs"], "wrong": x["verdict"]["sram_wrong"],
+                              "distinct": x["verdict"]["sram_distinct_cycles"]})
+            out["speed22"] = {**sp, "steps": steps}
+        except (OSError, ValueError, KeyError):
+            pass
         return out
 
     def snapshot(self) -> dict:

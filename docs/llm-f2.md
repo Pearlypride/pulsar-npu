@@ -40,6 +40,23 @@ starts the program, reads the next token. Eight prompts, each continued to the f
   AF4 23,864 (2,000), ResNet-18 AF4 10,016,402 (300): the numbers of stage 15, all outputs
   bit-exact.
 
+## Stage 22: the same model, 3.70× the tokens per second
+
+**Measured on AWS F2 (VU47P)**, [ADR-0032](decisions/0032-llm-speed-one-fpga.md). The same quantized
+model, the same answers; only the order of the program and the weight path changed.
+
+| session | configuration, AFI | token runs | wrong | different cycle counts | cycles per token | ms per token | tokens/s |
+|---|---|---:|---:|---:|---:|---:|---:|
+| s4 | `n16t`, `agfi-05420aa03c5406733` | 26,520 | 0 | 1 | 1,741,573 | 6.966 | 143.5 |
+| s6a | the same AFI; the LOADs of the next step before the compute of this one | 26,520 | 0 | 1 | 1,353,362 | 5.413 | 184.7 |
+| s6b | `n16w`, `agfi-04d732518d1753a12`: 512-bit weight path, eight weight rows per cycle, arg-max over 16 logits | 26,520 | 0 | 1 | 471,198 | 1.885 | 530.6 |
+
+All from the on-chip memory, every run equal to the cycle model in all ten counters. Through the
+DDR4 in s6b: 22,440 runs, no wrong token, 708,585 – 711,882 cycles. Post-route slack of `n16w` at
+250 MHz: +0.001 ns. On `n16w` ResNet-18 does not fit the on-chip memory (image 27.8 MB) and runs
+through the DDR4; the language model's image is 13.9 MB. Summaries:
+[f2_llm_s6a.md](../benchmarks/results/f2_llm_s6a.md), [f2_llm_s6b.md](../benchmarks/results/f2_llm_s6b.md).
+
 ## How a token runs
 
 1. LOAD with an index: the embedding rows of the token (the output table is tied to the

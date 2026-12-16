@@ -1,7 +1,8 @@
-# ADR-0032: Tokens per second on one FPGA without losing determinism — the plan of stage 22
+# ADR-0032: Tokens per second on one FPGA without losing determinism — the plan and the results of stage 22
 
-- Status: Proposed. Steps 0 to 2 are done (this ADR, the profile, the options); the owner
-  chooses the options before any RTL is written.
+- Status: Accepted. The owner chose A + B + C8 + D; all five steps are done, the measured
+  numbers are in "Results" below. Not done: option E, and ResNet-18 from the on-chip memory of
+  the new configuration.
 - Date: 2026-12-16
 - Stage: 22
 
@@ -110,6 +111,57 @@ What the profile says:
   rows in 512 bits, not eight.
 - A new bundle and a new AFI mean new evidence; the s4 and s5 numbers stay as they are.
 
+## Results (measured on AWS F2, VU47P)
+
+The owner chose A + B + C8 + D, E only with timing room, no N = 32.
+
+| | configuration, AFI | cycles per token | tokens/s (card time, 250 MHz) | against s4 | source |
+|---|---|---:|---:|---:|---|
+| before | `n16t`, `agfi-05420aa03c5406733` | 1,741,573 | 143.5 | 1.00× | measured, session s4 |
+| A | the same AFI, the token program in another order | 1,353,362 | 184.7 | 1.29× | measured, session s6a |
+| A + B + C8 + D | `n16w`, `agfi-04d732518d1753a12` | 471,198 | 530.6 | 3.70× | measured, session s6b |
+
+- **Every number of the table is one number.** In each session 26,520 token runs from the on-chip
+  memory (8 prompts to the full context, 13 passes), every token equal to the integer reference,
+  one cycle count, equal to the cycle model in all ten counters. Through the DDR4 the tokens are
+  right and the time moves (s6b: 708,585 – 711,882 cycles, 2,241 values).
+  [f2_llm_s6a.md](../../benchmarks/results/f2_llm_s6a.md),
+  [f2_llm_s6b.md](../../benchmarks/results/f2_llm_s6b.md), evidence:
+  [docs/evidence](../evidence/README.md) sections 1.3 and 1.4.
+- **The estimate and the design.** The estimate of step 2 for A + B + C8 + D was 466,498 cycles;
+  the design, in the cycle model before the build and on the card, takes 471,198 (1 % more).
+- **Timing.** Vivado 2025.2, 5,018 s on an r6i.2xlarge: post-route WNS +0.001 ns, WHS +0.008 ns at
+  250 MHz. The clock was not lowered. The room is 1 ps (n16t: 13 ps), so **E was not built**: the
+  condition was a slack of at least +0.05 ns. E (a key / value row holds a whole head, estimate
+  429,634 cycles) is the next step, and it needs timing work first.
+- **What was built.** C8: a WBUF row is one 512-bit beat of the memory (the bytes of a tile are
+  the same), `pulsar_wdec_par` decodes eight rows of 4-bit codes or four rows of INT8 per cycle
+  and `pulsar_systolic_array_par` hands every PE its weight directly, delayed like its
+  activation. B: the side row of a tile is read under its first beat. D: `pulsar_tfm_amax`
+  compares 16 logits per cycle (16 products, a tree of comparisons; the first largest wins as in
+  the serial search). Configuration fields `w_par`, `amax_par`; 8- and 4-bit weight formats on
+  this configuration.
+- **cocotb, RTL = model:** the top level on the wide configuration (layers, networks, weight
+  formats, DMA boundaries, a language model token by token), the F2 CL `n16w` (networks and a
+  language model from both memories, all counters equal to the cycle model), ResNet-18 whole
+  through the CL (DDR4 path). stories15M itself runs on the golden machine and the cycle model,
+  and on the card.
+- **Control networks on `n16w`** (measured, s6b): selftest 2,997 cycles (n16t: 3,755), MNIST AF4
+  18,126 (23,864), both from the on-chip memory, bit-exact, one cycle count, equal to the model.
+- **Not solved: ResNet-18 does not fit the on-chip memory of `n16w`.** A scratchpad row of 16 bytes
+  (activations, STORE) takes one beat of the port, now 64 bytes, so the image of ResNet-18 AF4 is
+  27.8 MB (14.1 MB on n16t). On the card it ran through the DDR4: 300 runs, all bit-exact,
+  10,220,704 – 10,223,535 cycles, 272 values (n16t from the on-chip memory: 10,016,402, one
+  value). The language model is not affected (image 13.9 MB). The repair is a DMA that packs four
+  scratchpad rows into a beat; it is not in this stage. `n16t` stays the configuration for
+  ResNet-18 from the on-chip memory.
+- **The GPU, as measured** (the g1 data of stage 19, [gpu_vs_pulsar_s6b.md](../../benchmarks/results/gpu_vs_pulsar_s6b.md)):
+  on stories15M at batch 1 PULSAR takes 1.885 ms per token against 4.903 ms (p50) for the A10G in
+  fp32, 2.60× faster. In batch mode the GPU's total throughput is higher: 840 tokens per second at
+  batch 4, 3,283 at batch 16, 12,703 at batch 64 (23.9× PULSAR, which runs one sequence).
+- **Cost.** F2: s6a 19.1 min, $0.63; s6b 19.0 min, $0.63 (limit of the stage $30). The Vivado
+  build instance and the cloud worker are outside the F2 limit.
+
 **Кратко (RU).** План этапа 22 и результаты шагов 0–2. Правило: детерминизм важнее скорости,
 длина каждой команды зависит только от программы и формы модели. Профиль (симуляция,
 потактовая модель, сумма равна 1 741 573): массив принимает строку активаций в 3,4 % тактов;
@@ -121,3 +173,16 @@ What the profile says:
 подача весов, а не число умножителей. Запас по таймингу 13 пс, поэтому новая сборка может
 потребовать меньшей частоты; тогда токены в секунду пересчитываются честно. Реализация — после
 выбора владельца.
+
+**Результаты (измерено на AWS F2).** Владелец выбрал A + B + C8 + D. A на прежнем AFI (сессия s6a):
+1 353 362 такта на токен, 184,7 токена/с (×1,29). Новый AFI `n16w` с трактом весов 512 бит, чтением
+побочной строки под первым тактом и arg-max по 16 логитам (сессия s6b): **471 198 тактов, 530,6
+токена/с, ×3,70** к 143,5. В обеих сессиях 26 520 прогонов токена из памяти на кристалле, все токены
+равны эталону, одно число тактов, равное потактовой модели по десяти счётчикам. Тайминг на 250 МГц
+сошёлся с запасом 1 пс (WNS +0,001 нс), частоту не понижали; вариант E не делали (условие — запас
+от +0,05 нс), он записан как следующий шаг. Не решено: ResNet-18 на `n16w` не помещается в память
+на кристалле (образ 27,8 МБ, потому что строка буфера в 16 байт занимает 64-байтный такт шины) и на
+карте шёл через DDR4 — бит в бит, но 10 220 704 – 10 223 535 тактов вместо одного числа. Сравнение
+с GPU (данные g1): на stories15M при пакете 1 PULSAR в 2,60 раза быстрее A10G fp32 (1,885 против
+4,903 мс на токен); в пакетном режиме суммарная пропускная способность GPU выше — 12 703 токена/с
+при пакете 64, в 23,9 раза больше PULSAR.

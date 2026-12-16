@@ -355,7 +355,7 @@ body.present.pm-bench #b-scope { height: calc(100% - 30px) !important; }
   </section>
 
   <section>
-    <h2><span data-i18n="lab.gpuvs.h">PULSAR против GPU</span> <span class="ii" tabindex="0" data-i18n-tip="lab.gpuvs.tip" data-tip="Предсказуемость, а не скорость: GPU быстрее на токен.">i</span></h2>
+    <h2><span data-i18n="lab.gpuvs.h">PULSAR против GPU</span> <span class="ii" tabindex="0" data-i18n-tip="lab.gpuvs.tip" data-tip="Предсказуемость: сравниваем, один ли ответ при любой нагрузке и какой разброс времени токена.">i</span></h2>
     <div id="gpuvs"></div>
   </section>
 
@@ -932,6 +932,21 @@ function renderGpuvs() {
         <div><div class="legend"><span><i style="background:var(--s4)"></i>${t("lab.gpuvs.h_b1l", {g: esc(G.name), m: esc(D.figure_mode)})}</span></div><div id="gpuvs-b1l"></div></div></div>
         <div class="sub">${t("lab.gpuvs.h_note")}</div>`;
     h += `</div>`;
+    const Q = D.speed22;
+    if (Q) {
+      const top = Q.gpu_batches[Q.gpu_batches.length - 1], r = Q.batch1_pulsar_over_gpu;
+      h += `<div class="card" style="grid-column:1/-1"><h3>${t("lab.gpuvs.s22_title")} ${meas(t("lab.f2hw.measured"))} ${meas(t("lab.gpuvs.m_gpu", {g: esc(G.name)}))}</h3>
+        <div class="big" style="font-size:18px">${t(r >= 1 ? "lab.gpuvs.s22_big" : "lab.gpuvs.s22_big_gpu", {p: fmt(Q.pulsar.tokens_per_s, 1), g: fmt(Q.gpu_batch1.tokens_per_s, 1), x: fmt(r >= 1 ? r : 1 / r, 2), n: esc(G.name), m: esc(Q.gpu_mode)})}</div>
+        <div class="sub" style="margin-top:6px">${t("lab.gpuvs.s22_batch", {b: top.batch, t: fmt(Math.round(top.tokens_per_s_total)), x: fmt(top.over_pulsar, 1)})}</div>
+        <div style="overflow-x:auto;margin-top:10px"><table><tr><th>${t("lab.gpuvs.c_mode")}</th><th>${t("lab.gpuvs.s22_what")}</th><th class="num">${t("lab.gpuvs.c_batch")}</th>
+          <th class="num">${t("lab.gpuvs.r_cycles")}</th><th class="num">${t("lab.gpuvs.s22_ms")}</th><th class="num">${t("lab.gpuvs.s22_tps")}</th></tr>${
+          Q.steps.map((s) => `<tr><td>PULSAR ${esc(s.config)}</td><td>${t("lab.gpuvs.s22_" + s.session)} · ${fmt(s.token_runs)} ${t("lab.gpuvs.s22_runs")}</td><td class="num">1</td>
+            <td class="num">${fmt(s.cycles)}</td><td class="num">${fmt(1000 / s.tokens_per_s, 3)}</td><td class="num">${fmt(s.tokens_per_s, 1)}</td></tr>`).join("")}${
+          Q.gpu_batches.map((b) => `<tr><td>GPU ${esc(Q.gpu_mode)}</td><td>${esc(G.name)}, p50</td><td class="num">${b.batch}</td><td class="num">–</td>
+            <td class="num">${fmt(b.step_ms_p50, 3)}</td><td class="num">${fmt(Math.round(b.tokens_per_s_total))}</td></tr>`).join("")}
+        </table></div>
+        <div class="sub" style="margin-top:8px">${t("lab.gpuvs.s22_note")}</div></div>`;
+    }
   }
   const R = D.receipts || [];
   if (R.length) h += `<div class="card" style="grid-column:1/-1"><h3>${t("lab.gpuvs.r_title")}</h3>

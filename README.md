@@ -98,6 +98,15 @@ fixed number of cycles. All numbers: [benchmarks/results/f2_llm.md](benchmarks/r
 how it works: [docs/llm-f2.md](docs/llm-f2.md); the plan and its amendments:
 [ADR-0030](docs/decisions/0030-llm-on-chip-f2.md).
 
+**Stage 22, measured on AWS F2 (VU47P):** the same model at **471,198 cycles per token, 530.6 tokens
+per second** (3.70× the 143.5 above), still one cycle count for all 26,520 token runs and every
+token equal to the reference. A 512-bit weight path feeds eight weight rows per cycle into the array
+(new AFI, configuration `n16w`, 250 MHz, post-route slack +0.001 ns). On stories15M at batch 1 that
+is 2.60× the A10G of stage 19 (4.903 ms per token); in batch mode the GPU's total throughput is
+higher (12,703 tokens per second at batch 64). Not solved: ResNet-18 does not fit the on-chip
+memory of `n16w` and runs through the DDR4 there. [ADR-0032](docs/decisions/0032-llm-speed-one-fpga.md),
+[f2_llm_s6b.md](benchmarks/results/f2_llm_s6b.md).
+
 ## Goals
 
 1. **Performance per watt on edge inference** — CNNs and small transformers,
