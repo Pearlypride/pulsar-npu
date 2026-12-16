@@ -1,0 +1,385 @@
+{
+ "kind": "stage 23, step 1: software and arithmetic; nothing ran on RTL or on a card",
+ "stage": 23,
+ "adr": "docs/decisions/0033-llm-two-fpga.md",
+ "capacity": {
+  "kind": "estimate: published device numbers and the synthesis of n16w; the sites of the CL region were not counted in Vivado",
+  "uram_device": 960,
+  "uram_usable_88pct": 844,
+  "uram_n16w": {
+   "memory 16 MiB": 512,
+   "key / value 1 MiB": 32,
+   "wide V memory": 2
+  },
+  "card_now_bytes": 16777216,
+  "card_all_uram_bytes": 27262976,
+  "two_cards_now_bytes": 33554432,
+  "two_cards_all_uram_bytes": 54525952
+ },
+ "window": 256,
+ "host_hop": {
+  "seconds": 8.190946150644484e-05,
+  "hops_per_token": 2,
+  "source": "session s6b (f2.6xlarge), measured: host loop 508.5 tokens/s against 530.6 tokens/s of card time; a mean over 20,400 token runs, no distribution was recorded"
+ },
+ "models": [
+  {
+   "model": "Monad",
+   "license": "Apache-2.0",
+   "weights": 56656128,
+   "instruct": true,
+   "af4_bytes": 31869072.0,
+   "af3_bytes": 24787056.0,
+   "note": "",
+   "ppl_float": 36.12488056384369,
+   "af4_ratio": 1.1978229465090018,
+   "af3_ratio": 1.785977114476992,
+   "shape": {
+    "d": 256,
+    "layers": 64,
+    "heads": 4,
+    "kv_heads": 4,
+    "head_dim": 64,
+    "ffn": 768,
+    "vocab": 8192,
+    "context": 0
+   },
+   "kv_bytes": 8388608,
+   "data": "Salesforce/wikitext wikitext-2-raw-v1 (calibration: train, numbers: test); chat prompts in the model's template",
+   "test_tokens": 32640,
+   "texts": [
+    {
+     "prompt": "What is the capital of France?",
+     "prompt_tokens": 26,
+     "float": "<think>\nQuery: \"What is the capital of France?\"\n\nSimple retrieval task. ● High confidence domain.\n\n**Core answer**: Capital city of France.\n\n**Context expansion needed**:\n- Geographic:",
+     "af4": "<think. \"What is the capital of France?\"\n\nSimple retrieval. ● High confidence domain.\n\nFrance = capital. Clear answer.\n\nBut wait. Why France?\n\n→ Historical context needed.\n",
+     "af3": "Same thing, France and America.\n\nQuery parsing: \"capital of France\" + \"france\" → two claims about same institution.\n\n### 1. Query Identification\n\n\"What is the capital of France",
+     "af4_first_tokens_equal": 2
+    },
+    {
+     "prompt": "Write one sentence about the sea.",
+     "prompt_tokens": 28,
+     "float": "<think>\n**Query parsing:** \"Write one sentence about the sea.\"\n\nSimple text creation. But \"sea\" = ocean. Geographic scope: global. Need precision.\n\n**Domain mapping:**\n-",
+     "af4": "<think. Sea. What is it?\n\nQuery parsing: \"What is the sea?\" → core definition needed. \"What is it?\" → alternative phrasing, \"What is the sea?\"\n\nSimple text creation. No semantic",
+     "af3": "Same sea.\n\nAre there any sea?\n\nAre there any sea?\n\nAre there any sea?\n\nAre there any sea?\n\nAre there any sea?\n\nAre there",
+     "af4_first_tokens_equal": 2
+    },
+    {
+     "prompt": "What is 2 + 2?",
+     "prompt_tokens": 25,
+     "float": "<think>\nQuery: \"What is 2 + 2?\"\n\nSimple retrieval task. Mathematical notation.\n\n**Core definition:**\n2 + 2 = 2 + 2 = 4\n\n**Context check:**\n- Mathematical notation",
+     "af4": "<think.2\n\n</think.2\n\n\"What is 2 + 2?\"\n\nSimple. But what does 2.2 mean?\n\n### 1. Parsing the Question\n\n\"2 + 2\" → two",
+     "af3": "\n**Query parsing:** \"2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 +",
+     "af4_first_tokens_equal": 2
+    },
+    {
+     "prompt": "Name three colors.",
+     "prompt_tokens": 24,
+     "float": "<think>\nQuery: \"Name three colors\" - ambiguous reference.\n\n**Parsing ambiguity first.**\n\n\"Name three colors\" could mean:\n- Name three colors (Name 3) ● \n",
+     "af4": "<think.\n\n<<The Name Three of the World>>\n\n\"The Name Three of the World\"\n\nThe Name Three of the World\n\nThe Name Three of the World\n\nThe",
+     "af3": " No, I need to copay. \"Name three colors.\" Clean.\n\nQuery: \"Name three colors.\" Clean.\n\n→ Task: Clean with colors.\n\n\"Name three colors",
+     "af4_first_tokens_equal": 2
+    }
+   ],
+   "cycles": 1670143,
+   "cycles_kind": "estimate: weights x 0.0295 cycles per weight of stories42M",
+   "tokens_per_s_one_sequence": 146.10503859995794,
+   "fits": {
+    "af4_two_cards_now": true,
+    "af4_two_cards_all_uram": true,
+    "af3_two_cards_all_uram": true,
+    "af4_cards_needed_all_uram": 2
+   }
+  },
+  {
+   "model": "SmolLM2-135M-Instruct",
+   "license": "Apache-2.0",
+   "weights": 134515008,
+   "instruct": true,
+   "af4_bytes": 75664692.0,
+   "af3_bytes": 58850316.0,
+   "note": "",
+   "ppl_float": 29.072995583398924,
+   "af4_ratio": 1.5548097047405784,
+   "af3_ratio": 2.045307238106296,
+   "shape": {
+    "d": 576,
+    "layers": 30,
+    "heads": 9,
+    "kv_heads": 3,
+    "head_dim": 64,
+    "ffn": 1536,
+    "vocab": 49152,
+    "context": 0
+   },
+   "kv_bytes": 2949120,
+   "data": "Salesforce/wikitext wikitext-2-raw-v1 (calibration: train, numbers: test); chat prompts in the model's template",
+   "test_tokens": 32640,
+   "texts": [
+    {
+     "prompt": "What is the capital of France?",
+     "prompt_tokens": 37,
+     "float": "The capital of France is Paris.<|im_end|>",
+     "af4": "The capital of France is Paris, located in the northern part of the country.<|im_end|>",
+     "af3": "The capital of France is Paris.<|im_end|>",
+     "af4_first_tokens_equal": 6
+    },
+    {
+     "prompt": "Write one sentence about the sea.",
+     "prompt_tokens": 37,
+     "float": "The sea, a vast and mysterious realm, is a place where the boundaries between reality and dreams blur, and the ocean's power to shape our lives is palpable.<|im_end|>",
+     "af4": "The sea is a vast, vast, vast sea that stretches out across the horizon, the vast expanse of the ocean, the vast expanse of the sky, the vast expanse of the sky, the vast expanse of the sky, the vast expanse",
+     "af3": "The sea is a realm of wonder and mystery, filled with wonders and wonders, and the sea itself is a realm of wonder and mystery, filled with wonders and wonders, and the sea itself is a realm of wonder and mystery, filled with",
+     "af4_first_tokens_equal": 2
+    },
+    {
+     "prompt": "What is 2 + 2?",
+     "prompt_tokens": 38,
+     "float": "2 + 2 is a classic arithmetic operation that can be understood by converting it into a series of simple arithmetic operations. The key to this operation is understanding the relationship between the two numbers.\n\nWhen you add two numbers, you are",
+     "af4": "The answer to this question is 2 + 2 = 4.<|im_end|>",
+     "af3": "<|im_end|>",
+     "af4_first_tokens_equal": 0
+    },
+    {
+     "prompt": "Name three colors.",
+     "prompt_tokens": 34,
+     "float": "Hugging Face:<|im_end|>",
+     "af4": "1. Red  2. Blue  3. Green<|im_end|>",
+     "af3": "Three colors.<|im_end|>",
+     "af4_first_tokens_equal": 0
+    }
+   ],
+   "cycles": 3965313,
+   "cycles_kind": "estimate: weights x 0.0295 cycles per weight of stories42M",
+   "tokens_per_s_one_sequence": 62.40221992178172,
+   "fits": {
+    "af4_two_cards_now": false,
+    "af4_two_cards_all_uram": false,
+    "af3_two_cards_all_uram": false,
+    "af4_cards_needed_all_uram": 3
+   }
+  },
+  {
+   "model": "stories110M",
+   "license": "MIT",
+   "weights": 109529856,
+   "instruct": false,
+   "af4_bytes": 61610544.0,
+   "af3_bytes": 47919312.0,
+   "note": "",
+   "ppl_float": 4.556317026607336,
+   "af4_ratio": 1.0200464377808185,
+   "af3_ratio": 1.0560645708458853,
+   "shape": {
+    "d": 768,
+    "layers": 12,
+    "heads": 12,
+    "kv_heads": 12,
+    "head_dim": 64,
+    "ffn": 2048,
+    "vocab": 32000,
+    "context": 1024
+   },
+   "kv_bytes": 4718592,
+   "data": "roneneldan/TinyStories TinyStories-valid.txt, llama2.c vocabulary",
+   "test_tokens": 32640,
+   "texts": [
+    {
+     "prompt": "Once upon a time",
+     "prompt_tokens": 5,
+     "float": "Once upon a time, there was a little girl named Lily. She loved to play outside in the sunshine. One day, she saw a big, red apple on a tree. She wanted to eat it, but it was too high up.",
+     "af4": "Once upon a time, there was a little girl named Lily. She loved to play outside in the sunshine. One day, she saw a big, yellow flower in the grass. It was so pretty! She picked it up and smelled it",
+     "af3": "Once upon a time, there was a little girl named Lily. She loved to play outside in the sunshine. One day, she saw a big, red ball in the park. She ran over to it and started to play with it.\n",
+     "af4_first_tokens_equal": 29
+    },
+    {
+     "prompt": "One day, a little girl named Lily found",
+     "prompt_tokens": 11,
+     "float": "One day, a little girl named Lily found a big, red ball. She loved to play with it. She would throw it, kick it, and roll it all around her yard. Lily was very happy with her new toy.\nOne day, while playing with her",
+     "af4": "One day, a little girl named Lily found a big, red ball. She loved to play with it. She would throw it, kick it, and roll it all around her yard. Lily was very happy with her new toy.\nOne day, Lily's",
+     "af3": "One day, a little girl named Lily found a big, red ball. She loved to play with it. She would throw it, kick it, and bounce it all day long. Lily was very happy with her big, red ball.\nOne day, Lily saw",
+     "af4_first_tokens_equal": 44
+    }
+   ],
+   "whatif_failed": "compile.py:278: assert rope_rows * bb <= rope_align and head[\"kt\"] * head[\"trows\"] * bb <= 4096",
+   "cycles": 3228786,
+   "cycles_kind": "estimate: weights x 0.0295 cycles per weight of stories42M",
+   "tokens_per_s_one_sequence": 76.45866158397507,
+   "fits": {
+    "af4_two_cards_now": false,
+    "af4_two_cards_all_uram": false,
+    "af3_two_cards_all_uram": true,
+    "af4_cards_needed_all_uram": 3
+   }
+  },
+  {
+   "model": "stories15M",
+   "license": "MIT",
+   "weights": 15191712,
+   "instruct": false,
+   "af4_bytes": 8545338.0,
+   "af3_bytes": 6646374.0,
+   "note": "",
+   "ppl_float": 5.745842297147881,
+   "af4_ratio": 1.0994391814114193,
+   "af3_ratio": 1.338738129247521,
+   "shape": {
+    "d": 288,
+    "layers": 6,
+    "heads": 6,
+    "kv_heads": 6,
+    "head_dim": 48,
+    "ffn": 768,
+    "vocab": 32000,
+    "context": 256
+   },
+   "kv_bytes": 884736,
+   "data": "roneneldan/TinyStories TinyStories-valid.txt, llama2.c vocabulary",
+   "test_tokens": 32640,
+   "texts": [
+    {
+     "prompt": "Once upon a time",
+     "prompt_tokens": 5,
+     "float": "Once upon a time, there was a little girl named Lily. She loved to play outside in the sunshine. One day, she saw a big, red ball in the sky. It was the sun! She thought it was so pretty.\n",
+     "af4": "Once upon a time, there was a little girl named Lily. She loved to play outside and explore the world around her. One day, she went on a walk with her mom and saw a big, scary dog. Lily was scared and",
+     "af3": "Once upon a time, there was a little girl named Lily. She loved to play with her toys and eat candy. One day, her mommy said, \"Lily, we are going to the park. Let's go get some",
+     "af4_first_tokens_equal": 15
+    },
+    {
+     "prompt": "One day, a little girl named Lily found",
+     "prompt_tokens": 11,
+     "float": "One day, a little girl named Lily found a big, red ball. She loved to play with it. She would throw it, kick it, and roll it around. Lily was very happy with her new toy.\nOne day, Lily's friend, Tim",
+     "af4": "One day, a little girl named Lily found a big, red ball. She wanted to play with it, but it was too big for her. So, she asked her mom, \"Can you help me play with this ball?\" Her mom said, \"Yes, let's",
+     "af3": "One day, a little girl named Lily found a big, soft pillow in her room. She loved to hug it and play with it. She took the pillow everywhere she went. She felt so happy when she hugged it.\nOne day, Lily'",
+     "af4_first_tokens_equal": 7
+    }
+   ],
+   "image_bytes": 13889536,
+   "cycles": 471198,
+   "cycles_kind": "simulation (what-if card, not built)",
+   "split": {
+    "table_card_bytes_min": 8832000,
+    "table_dense_bytes": 5248000,
+    "other_bytes": 5057536,
+    "per_layer_bytes": 842922.6666666666,
+    "layers_on_card_a": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "fits_two_cards_now": true,
+    "margin_bytes": 7945216.0
+   },
+   "tokens_per_s_one_sequence": 488.1356380397022,
+   "fits": {
+    "af4_two_cards_now": true,
+    "af4_two_cards_all_uram": true,
+    "af3_two_cards_all_uram": true,
+    "af4_cards_needed_all_uram": 1
+   }
+  },
+  {
+   "model": "stories42M",
+   "license": "MIT",
+   "weights": 41689600,
+   "instruct": false,
+   "af4_bytes": 23450400.0,
+   "af3_bytes": 18239200.0,
+   "note": "",
+   "ppl_float": 5.020534447077014,
+   "af4_ratio": 1.0474261772543167,
+   "af3_ratio": 1.1531429187194697,
+   "shape": {
+    "d": 512,
+    "layers": 8,
+    "heads": 8,
+    "kv_heads": 8,
+    "head_dim": 64,
+    "ffn": 1376,
+    "vocab": 32000,
+    "context": 1024
+   },
+   "kv_bytes": 2097152,
+   "data": "roneneldan/TinyStories TinyStories-valid.txt, llama2.c vocabulary",
+   "test_tokens": 32640,
+   "texts": [
+    {
+     "prompt": "Once upon a time",
+     "prompt_tokens": 5,
+     "float": "Once upon a time, there was a little girl named Lily. She loved to play outside in the sunshine. One day, she saw a big, yellow flower in the garden. It was a sunflower! Lily thought it was the",
+     "af4": "Once upon a time, there was a little girl named Lily. She loved to play with her toys and her favorite toy was a teddy bear. One day, Lily's mom asked her to help with the laundry. L",
+     "af3": "Once upon a time, there was a little girl named Lily. She loved to play outside in the sunshine. One day, she went to the park with her mommy. They played on the swings and the slide. Lily was having",
+     "af4_first_tokens_equal": 14
+    },
+    {
+     "prompt": "One day, a little girl named Lily found",
+     "prompt_tokens": 11,
+     "float": "One day, a little girl named Lily found a big, red ball. She loved to play with it. She would throw it, kick it, and bounce it all day long. Lily was very happy with her new toy.\nOne day, while playing with her",
+     "af4": "One day, a little girl named Lily found a big, red ball. She loved to play with it. She would throw it, kick it, and roll it. Lily was very happy with her new toy.\nOne day, Lily's friend, Tim,",
+     "af3": "One day, a little girl named Lily found a big box. She was very happy. She wanted to show her mom the box. Lily ran to her mom and said, \"Look, Mom! I found a big box!\"\nHer mom looked at the box and said",
+     "af4_first_tokens_equal": 22
+    }
+   ],
+   "image_bytes": 31125696,
+   "cycles": 1228951,
+   "cycles_kind": "simulation (what-if card, not built)",
+   "split": {
+    "table_card_bytes_min": 12928000,
+    "table_dense_bytes": 9216000,
+    "other_bytes": 18197696,
+    "per_layer_bytes": 2274712.0,
+    "layers_on_card_a": [
+     7
+    ],
+    "fits_two_cards_now": true,
+    "margin_bytes": 854232.0
+   },
+   "tokens_per_s_one_sequence": 196.86500654794025,
+   "fits": {
+    "af4_two_cards_now": true,
+    "af4_two_cards_all_uram": true,
+    "af3_two_cards_all_uram": true,
+    "af4_cards_needed_all_uram": 1
+   }
+  },
+  {
+   "model": "Lite-Oute-1-65M-Instruct",
+   "license": "Apache-2.0",
+   "weights": 65020416,
+   "instruct": true,
+   "af4_bytes": 36573984.0,
+   "af3_bytes": 28446432.0,
+   "note": "untied table, GQA 16 / 8; quality not measured (our loader takes tied tables); the card calls it experimental",
+   "cycles": 1916710,
+   "cycles_kind": "estimate: weights x 0.0295 cycles per weight of stories42M",
+   "tokens_per_s_one_sequence": 127.70317413023584,
+   "fits": {
+    "af4_two_cards_now": false,
+    "af4_two_cards_all_uram": true,
+    "af3_two_cards_all_uram": true,
+    "af4_cards_needed_all_uram": 2
+   }
+  },
+  {
+   "model": "Minueza-2-96M-Instruct",
+   "license": "Apache-2.0",
+   "weights": 96005280,
+   "instruct": true,
+   "af4_bytes": 54002970.0,
+   "af3_bytes": 42002310.0,
+   "note": "untied table, GQA 12 / 4, ffn 2688; quality not measured",
+   "cycles": 2830101,
+   "cycles_kind": "estimate: weights x 0.0295 cycles per weight of stories42M",
+   "tokens_per_s_one_sequence": 87.07598299891323,
+   "fits": {
+    "af4_two_cards_now": false,
+    "af4_two_cards_all_uram": true,
+    "af3_two_cards_all_uram": true,
+    "af4_cards_needed_all_uram": 2
+   }
+  }
+ ]
+}

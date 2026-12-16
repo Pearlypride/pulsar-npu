@@ -103,8 +103,9 @@ per second** (3.70× the 143.5 above), still one cycle count for all 26,520 toke
 token equal to the reference. A 512-bit weight path feeds eight weight rows per cycle into the array
 (new AFI, configuration `n16w`, 250 MHz, post-route slack +0.001 ns). On stories15M at batch 1 that
 is 2.60× the A10G of stage 19 (4.903 ms per token); in batch mode the GPU's total throughput is
-higher (12,703 tokens per second at batch 64). Not solved: ResNet-18 does not fit the on-chip
-memory of `n16w` and runs through the DDR4 there. [ADR-0032](docs/decisions/0032-llm-speed-one-fpga.md),
+higher (12,703 tokens per second at batch 64). ResNet-18 does not fit the on-chip memory of
+`n16w` and runs through the DDR4 there; that is left as it is: **`n16t` is the configuration for
+CNNs** (ResNet-18 from the on-chip memory, one cycle count), `n16w` the one for the language model. [ADR-0032](docs/decisions/0032-llm-speed-one-fpga.md),
 [f2_llm_s6b.md](benchmarks/results/f2_llm_s6b.md).
 
 ## Goals

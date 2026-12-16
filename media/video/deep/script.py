@@ -312,7 +312,7 @@ LINES = [
      "Every operation takes a fixed number of cycles.",
      "Блок трансформера рядом с массивом делает нормализацию, поворотные позиции, внимание и {t:MLP|эм-эл-пэ}. "
      "Каждая операция — фиксированное число тактов.",
-     {"k": "code", "path": "sw/pulsar/llm/compile.py", "a": 347, "b": 370, "hl": [349, 354, 357, 367]}),
+     {"k": "code", "path": "sw/pulsar/llm/compile.py", "a": 352, "b": 375, "hl": [354, 359, 362, 372]}),
     ("l3", "llm",
      "The {t:KV|K V} cache sits in the unit's own on-chip memory, {n:kv_bytes} bytes. Attention always walks all "
      "{n:llm_ctx} positions, so the time does not depend on the place in the text.",

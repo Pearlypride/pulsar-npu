@@ -40,6 +40,7 @@ never deleted — a reversed decision gets a new ADR with status *Superseded by*
 | 0030 | [A small language model whole on the chip of AWS F2: the plan of stage 18](0030-llm-on-chip-f2.md) | Accepted |
 | 0031 | [PULSAR against a GPU: one answer under any load, the spread of token time, a receipt for an answer (stage 19)](0031-pulsar-vs-gpu.md) | Accepted |
 | 0032 | [Tokens per second on one FPGA without losing determinism: profile, options, the 512-bit weight path (stage 22)](0032-llm-speed-one-fpga.md) | Accepted |
+| 0033 | [A language model on two FPGAs of one f2.12xlarge: feasibility first (stage 23)](0033-llm-two-fpga.md) | Proposed |
 | 0026 | [The way to a transformer / LLM: what GPTQ and the packed weights cover, what the hardware lacks](0026-llm-path.md) | Proposed; stage-11 amendment with software measurements |
 
 Candidates (not written yet): GEMV / batch-1 mode and INT8 packing in DSP48E2 (stage 5),

@@ -1,0 +1,406 @@
+{
+ "kind": "software: integer reference, nothing on RTL or on a card",
+ "stage": 23,
+ "model": "stories110M",
+ "license": "MIT",
+ "weights": 109529856,
+ "quick": false,
+ "shape": {
+  "d": 768,
+  "layers": 12,
+  "heads": 12,
+  "kv_heads": 12,
+  "head_dim": 64,
+  "ffn": 2048,
+  "vocab": 32000,
+  "context": 1024
+ },
+ "linears": {
+  "head": [
+   32000,
+   768
+  ],
+  "0.q": [
+   768,
+   768
+  ],
+  "0.k": [
+   768,
+   768
+  ],
+  "0.v": [
+   768,
+   768
+  ],
+  "0.o": [
+   768,
+   768
+  ],
+  "0.gate": [
+   2048,
+   768
+  ],
+  "0.up": [
+   2048,
+   768
+  ],
+  "0.down": [
+   768,
+   2048
+  ],
+  "1.q": [
+   768,
+   768
+  ],
+  "1.k": [
+   768,
+   768
+  ],
+  "1.v": [
+   768,
+   768
+  ],
+  "1.o": [
+   768,
+   768
+  ],
+  "1.gate": [
+   2048,
+   768
+  ],
+  "1.up": [
+   2048,
+   768
+  ],
+  "1.down": [
+   768,
+   2048
+  ],
+  "2.q": [
+   768,
+   768
+  ],
+  "2.k": [
+   768,
+   768
+  ],
+  "2.v": [
+   768,
+   768
+  ],
+  "2.o": [
+   768,
+   768
+  ],
+  "2.gate": [
+   2048,
+   768
+  ],
+  "2.up": [
+   2048,
+   768
+  ],
+  "2.down": [
+   768,
+   2048
+  ],
+  "3.q": [
+   768,
+   768
+  ],
+  "3.k": [
+   768,
+   768
+  ],
+  "3.v": [
+   768,
+   768
+  ],
+  "3.o": [
+   768,
+   768
+  ],
+  "3.gate": [
+   2048,
+   768
+  ],
+  "3.up": [
+   2048,
+   768
+  ],
+  "3.down": [
+   768,
+   2048
+  ],
+  "4.q": [
+   768,
+   768
+  ],
+  "4.k": [
+   768,
+   768
+  ],
+  "4.v": [
+   768,
+   768
+  ],
+  "4.o": [
+   768,
+   768
+  ],
+  "4.gate": [
+   2048,
+   768
+  ],
+  "4.up": [
+   2048,
+   768
+  ],
+  "4.down": [
+   768,
+   2048
+  ],
+  "5.q": [
+   768,
+   768
+  ],
+  "5.k": [
+   768,
+   768
+  ],
+  "5.v": [
+   768,
+   768
+  ],
+  "5.o": [
+   768,
+   768
+  ],
+  "5.gate": [
+   2048,
+   768
+  ],
+  "5.up": [
+   2048,
+   768
+  ],
+  "5.down": [
+   768,
+   2048
+  ],
+  "6.q": [
+   768,
+   768
+  ],
+  "6.k": [
+   768,
+   768
+  ],
+  "6.v": [
+   768,
+   768
+  ],
+  "6.o": [
+   768,
+   768
+  ],
+  "6.gate": [
+   2048,
+   768
+  ],
+  "6.up": [
+   2048,
+   768
+  ],
+  "6.down": [
+   768,
+   2048
+  ],
+  "7.q": [
+   768,
+   768
+  ],
+  "7.k": [
+   768,
+   768
+  ],
+  "7.v": [
+   768,
+   768
+  ],
+  "7.o": [
+   768,
+   768
+  ],
+  "7.gate": [
+   2048,
+   768
+  ],
+  "7.up": [
+   2048,
+   768
+  ],
+  "7.down": [
+   768,
+   2048
+  ],
+  "8.q": [
+   768,
+   768
+  ],
+  "8.k": [
+   768,
+   768
+  ],
+  "8.v": [
+   768,
+   768
+  ],
+  "8.o": [
+   768,
+   768
+  ],
+  "8.gate": [
+   2048,
+   768
+  ],
+  "8.up": [
+   2048,
+   768
+  ],
+  "8.down": [
+   768,
+   2048
+  ],
+  "9.q": [
+   768,
+   768
+  ],
+  "9.k": [
+   768,
+   768
+  ],
+  "9.v": [
+   768,
+   768
+  ],
+  "9.o": [
+   768,
+   768
+  ],
+  "9.gate": [
+   2048,
+   768
+  ],
+  "9.up": [
+   2048,
+   768
+  ],
+  "9.down": [
+   768,
+   2048
+  ],
+  "10.q": [
+   768,
+   768
+  ],
+  "10.k": [
+   768,
+   768
+  ],
+  "10.v": [
+   768,
+   768
+  ],
+  "10.o": [
+   768,
+   768
+  ],
+  "10.gate": [
+   2048,
+   768
+  ],
+  "10.up": [
+   2048,
+   768
+  ],
+  "10.down": [
+   768,
+   2048
+  ],
+  "11.q": [
+   768,
+   768
+  ],
+  "11.k": [
+   768,
+   768
+  ],
+  "11.v": [
+   768,
+   768
+  ],
+  "11.o": [
+   768,
+   768
+  ],
+  "11.gate": [
+   2048,
+   768
+  ],
+  "11.up": [
+   2048,
+   768
+  ],
+  "11.down": [
+   768,
+   2048
+  ]
+ },
+ "data": "roneneldan/TinyStories TinyStories-valid.txt, llama2.c vocabulary",
+ "window": 256,
+ "calibration_windows": 32,
+ "test_windows": 128,
+ "test_tokens_scored": 32640,
+ "rows": [
+  {
+   "name": "FP",
+   "test_ppl": 4.556317026607336,
+   "ratio_to_float": 1.0
+  },
+  {
+   "name": "AF4 GPTQ, G = 1, all activations INT8",
+   "test_ppl": 4.647654952390904,
+   "ratio_to_float": 1.0200464377808185,
+   "weight_bits": 4.5
+  },
+  {
+   "name": "AF3 GPTQ, G = 1, all activations INT8",
+   "test_ppl": 4.811764985341877,
+   "ratio_to_float": 1.0560645708458853,
+   "weight_bits": 3.5
+  }
+ ],
+ "texts": [
+  {
+   "prompt": "Once upon a time",
+   "prompt_tokens": 5,
+   "float": "Once upon a time, there was a little girl named Lily. She loved to play outside in the sunshine. One day, she saw a big, red apple on a tree. She wanted to eat it, but it was too high up.",
+   "af4": "Once upon a time, there was a little girl named Lily. She loved to play outside in the sunshine. One day, she saw a big, yellow flower in the grass. It was so pretty! She picked it up and smelled it",
+   "af3": "Once upon a time, there was a little girl named Lily. She loved to play outside in the sunshine. One day, she saw a big, red ball in the park. She ran over to it and started to play with it.\n",
+   "af4_first_tokens_equal": 29
+  },
+  {
+   "prompt": "One day, a little girl named Lily found",
+   "prompt_tokens": 11,
+   "float": "One day, a little girl named Lily found a big, red ball. She loved to play with it. She would throw it, kick it, and roll it all around her yard. Lily was very happy with her new toy.\nOne day, while playing with her",
+   "af4": "One day, a little girl named Lily found a big, red ball. She loved to play with it. She would throw it, kick it, and roll it all around her yard. Lily was very happy with her new toy.\nOne day, Lily's",
+   "af3": "One day, a little girl named Lily found a big, red ball. She loved to play with it. She would throw it, kick it, and bounce it all day long. Lily was very happy with her big, red ball.\nOne day, Lily saw",
+   "af4_first_tokens_equal": 44
+  }
+ ],
+ "whatif_card": {
+  "failed": "compile.py:278: assert rope_rows * bb <= rope_align and head[\"kt\"] * head[\"trows\"] * bb <= 4096"
+ },
+ "seconds": 18.379349946975708
+}

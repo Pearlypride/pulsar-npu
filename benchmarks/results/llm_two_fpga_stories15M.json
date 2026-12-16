@@ -1,0 +1,286 @@
+{
+ "kind": "software: integer reference, nothing on RTL or on a card",
+ "stage": 23,
+ "model": "stories15M",
+ "license": "MIT",
+ "weights": 15191712,
+ "quick": false,
+ "shape": {
+  "d": 288,
+  "layers": 6,
+  "heads": 6,
+  "kv_heads": 6,
+  "head_dim": 48,
+  "ffn": 768,
+  "vocab": 32000,
+  "context": 256
+ },
+ "linears": {
+  "head": [
+   32000,
+   288
+  ],
+  "0.q": [
+   288,
+   288
+  ],
+  "0.k": [
+   288,
+   288
+  ],
+  "0.v": [
+   288,
+   288
+  ],
+  "0.o": [
+   288,
+   288
+  ],
+  "0.gate": [
+   768,
+   288
+  ],
+  "0.up": [
+   768,
+   288
+  ],
+  "0.down": [
+   288,
+   768
+  ],
+  "1.q": [
+   288,
+   288
+  ],
+  "1.k": [
+   288,
+   288
+  ],
+  "1.v": [
+   288,
+   288
+  ],
+  "1.o": [
+   288,
+   288
+  ],
+  "1.gate": [
+   768,
+   288
+  ],
+  "1.up": [
+   768,
+   288
+  ],
+  "1.down": [
+   288,
+   768
+  ],
+  "2.q": [
+   288,
+   288
+  ],
+  "2.k": [
+   288,
+   288
+  ],
+  "2.v": [
+   288,
+   288
+  ],
+  "2.o": [
+   288,
+   288
+  ],
+  "2.gate": [
+   768,
+   288
+  ],
+  "2.up": [
+   768,
+   288
+  ],
+  "2.down": [
+   288,
+   768
+  ],
+  "3.q": [
+   288,
+   288
+  ],
+  "3.k": [
+   288,
+   288
+  ],
+  "3.v": [
+   288,
+   288
+  ],
+  "3.o": [
+   288,
+   288
+  ],
+  "3.gate": [
+   768,
+   288
+  ],
+  "3.up": [
+   768,
+   288
+  ],
+  "3.down": [
+   288,
+   768
+  ],
+  "4.q": [
+   288,
+   288
+  ],
+  "4.k": [
+   288,
+   288
+  ],
+  "4.v": [
+   288,
+   288
+  ],
+  "4.o": [
+   288,
+   288
+  ],
+  "4.gate": [
+   768,
+   288
+  ],
+  "4.up": [
+   768,
+   288
+  ],
+  "4.down": [
+   288,
+   768
+  ],
+  "5.q": [
+   288,
+   288
+  ],
+  "5.k": [
+   288,
+   288
+  ],
+  "5.v": [
+   288,
+   288
+  ],
+  "5.o": [
+   288,
+   288
+  ],
+  "5.gate": [
+   768,
+   288
+  ],
+  "5.up": [
+   768,
+   288
+  ],
+  "5.down": [
+   288,
+   768
+  ]
+ },
+ "data": "roneneldan/TinyStories TinyStories-valid.txt, llama2.c vocabulary",
+ "window": 256,
+ "calibration_windows": 32,
+ "test_windows": 128,
+ "test_tokens_scored": 32640,
+ "rows": [
+  {
+   "name": "FP",
+   "test_ppl": 5.745842297147881,
+   "ratio_to_float": 1.0
+  },
+  {
+   "name": "AF4 GPTQ, G = 1, all activations INT8",
+   "test_ppl": 6.317204151695375,
+   "ratio_to_float": 1.0994391814114193,
+   "weight_bits": 4.5
+  },
+  {
+   "name": "AF3 GPTQ, G = 1, all activations INT8",
+   "test_ppl": 7.692178167835032,
+   "ratio_to_float": 1.338738129247521,
+   "weight_bits": 3.5
+  }
+ ],
+ "texts": [
+  {
+   "prompt": "Once upon a time",
+   "prompt_tokens": 5,
+   "float": "Once upon a time, there was a little girl named Lily. She loved to play outside in the sunshine. One day, she saw a big, red ball in the sky. It was the sun! She thought it was so pretty.\n",
+   "af4": "Once upon a time, there was a little girl named Lily. She loved to play outside and explore the world around her. One day, she went on a walk with her mom and saw a big, scary dog. Lily was scared and",
+   "af3": "Once upon a time, there was a little girl named Lily. She loved to play with her toys and eat candy. One day, her mommy said, \"Lily, we are going to the park. Let's go get some",
+   "af4_first_tokens_equal": 15
+  },
+  {
+   "prompt": "One day, a little girl named Lily found",
+   "prompt_tokens": 11,
+   "float": "One day, a little girl named Lily found a big, red ball. She loved to play with it. She would throw it, kick it, and roll it around. Lily was very happy with her new toy.\nOne day, Lily's friend, Tim",
+   "af4": "One day, a little girl named Lily found a big, red ball. She wanted to play with it, but it was too big for her. So, she asked her mom, \"Can you help me play with this ball?\" Her mom said, \"Yes, let's",
+   "af3": "One day, a little girl named Lily found a big, soft pillow in her room. She loved to hug it and play with it. She took the pillow everywhere she went. She felt so happy when she hugged it.\nOne day, Lily'",
+   "af4_first_tokens_equal": 7
+  }
+ ],
+ "whatif_card": {
+  "kind": "simulation: cycle model of a configuration that is not built (n16w with a larger memory, key / value memory and vector memories; memory timing of the 16 MiB build)",
+  "image_bytes": 13889536,
+  "info": {
+   "bytes": 13889536,
+   "weights_and_parameters_bytes": 12809088,
+   "program_bytes": 1080368,
+   "instructions": 67518,
+   "steps": 1112,
+   "early_load": true,
+   "kv_bytes": 884736,
+   "shape": {
+    "d": 288,
+    "heads": 6,
+    "hd": 48,
+    "ctx": 256,
+    "layers": 6,
+    "ffn": 768,
+    "vocab": 32000
+   }
+  },
+  "kv_rows": 65536,
+  "cycles": 471198,
+  "counters": {
+   "cycles": 471198,
+   "array_rows": 59616,
+   "array_wait_data": 893,
+   "array_wait_drain": 188976,
+   "array_starve": 39365,
+   "dma_busy": 224143,
+   "dma_wait_sync": 197162,
+   "insns": 67517,
+   "prologue": 364,
+   "array_wait_data_steady": 633
+  },
+  "tokens_per_s_250mhz": 530.5625236100323,
+  "checked": [
+   [
+    1,
+    0
+   ],
+   [
+    31999,
+    255
+   ],
+   [
+    12345,
+    100
+   ]
+  ]
+ },
+ "seconds": 38.77323365211487
+}

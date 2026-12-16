@@ -1,0 +1,345 @@
+{
+ "kind": "software: integer reference, nothing on RTL or on a card",
+ "stage": 23,
+ "model": "stories42M",
+ "license": "MIT",
+ "weights": 41689600,
+ "quick": false,
+ "shape": {
+  "d": 512,
+  "layers": 8,
+  "heads": 8,
+  "kv_heads": 8,
+  "head_dim": 64,
+  "ffn": 1376,
+  "vocab": 32000,
+  "context": 1024
+ },
+ "linears": {
+  "head": [
+   32000,
+   512
+  ],
+  "0.q": [
+   512,
+   512
+  ],
+  "0.k": [
+   512,
+   512
+  ],
+  "0.v": [
+   512,
+   512
+  ],
+  "0.o": [
+   512,
+   512
+  ],
+  "0.gate": [
+   1376,
+   512
+  ],
+  "0.up": [
+   1376,
+   512
+  ],
+  "0.down": [
+   512,
+   1376
+  ],
+  "1.q": [
+   512,
+   512
+  ],
+  "1.k": [
+   512,
+   512
+  ],
+  "1.v": [
+   512,
+   512
+  ],
+  "1.o": [
+   512,
+   512
+  ],
+  "1.gate": [
+   1376,
+   512
+  ],
+  "1.up": [
+   1376,
+   512
+  ],
+  "1.down": [
+   512,
+   1376
+  ],
+  "2.q": [
+   512,
+   512
+  ],
+  "2.k": [
+   512,
+   512
+  ],
+  "2.v": [
+   512,
+   512
+  ],
+  "2.o": [
+   512,
+   512
+  ],
+  "2.gate": [
+   1376,
+   512
+  ],
+  "2.up": [
+   1376,
+   512
+  ],
+  "2.down": [
+   512,
+   1376
+  ],
+  "3.q": [
+   512,
+   512
+  ],
+  "3.k": [
+   512,
+   512
+  ],
+  "3.v": [
+   512,
+   512
+  ],
+  "3.o": [
+   512,
+   512
+  ],
+  "3.gate": [
+   1376,
+   512
+  ],
+  "3.up": [
+   1376,
+   512
+  ],
+  "3.down": [
+   512,
+   1376
+  ],
+  "4.q": [
+   512,
+   512
+  ],
+  "4.k": [
+   512,
+   512
+  ],
+  "4.v": [
+   512,
+   512
+  ],
+  "4.o": [
+   512,
+   512
+  ],
+  "4.gate": [
+   1376,
+   512
+  ],
+  "4.up": [
+   1376,
+   512
+  ],
+  "4.down": [
+   512,
+   1376
+  ],
+  "5.q": [
+   512,
+   512
+  ],
+  "5.k": [
+   512,
+   512
+  ],
+  "5.v": [
+   512,
+   512
+  ],
+  "5.o": [
+   512,
+   512
+  ],
+  "5.gate": [
+   1376,
+   512
+  ],
+  "5.up": [
+   1376,
+   512
+  ],
+  "5.down": [
+   512,
+   1376
+  ],
+  "6.q": [
+   512,
+   512
+  ],
+  "6.k": [
+   512,
+   512
+  ],
+  "6.v": [
+   512,
+   512
+  ],
+  "6.o": [
+   512,
+   512
+  ],
+  "6.gate": [
+   1376,
+   512
+  ],
+  "6.up": [
+   1376,
+   512
+  ],
+  "6.down": [
+   512,
+   1376
+  ],
+  "7.q": [
+   512,
+   512
+  ],
+  "7.k": [
+   512,
+   512
+  ],
+  "7.v": [
+   512,
+   512
+  ],
+  "7.o": [
+   512,
+   512
+  ],
+  "7.gate": [
+   1376,
+   512
+  ],
+  "7.up": [
+   1376,
+   512
+  ],
+  "7.down": [
+   512,
+   1376
+  ]
+ },
+ "data": "roneneldan/TinyStories TinyStories-valid.txt, llama2.c vocabulary",
+ "window": 256,
+ "calibration_windows": 32,
+ "test_windows": 128,
+ "test_tokens_scored": 32640,
+ "rows": [
+  {
+   "name": "FP",
+   "test_ppl": 5.020534447077014,
+   "ratio_to_float": 1.0
+  },
+  {
+   "name": "AF4 GPTQ, G = 1, all activations INT8",
+   "test_ppl": 5.258639203675492,
+   "ratio_to_float": 1.0474261772543167,
+   "weight_bits": 4.5
+  },
+  {
+   "name": "AF3 GPTQ, G = 1, all activations INT8",
+   "test_ppl": 5.789393745834027,
+   "ratio_to_float": 1.1531429187194697,
+   "weight_bits": 3.5
+  }
+ ],
+ "texts": [
+  {
+   "prompt": "Once upon a time",
+   "prompt_tokens": 5,
+   "float": "Once upon a time, there was a little girl named Lily. She loved to play outside in the sunshine. One day, she saw a big, yellow flower in the garden. It was a sunflower! Lily thought it was the",
+   "af4": "Once upon a time, there was a little girl named Lily. She loved to play with her toys and her favorite toy was a teddy bear. One day, Lily's mom asked her to help with the laundry. L",
+   "af3": "Once upon a time, there was a little girl named Lily. She loved to play outside in the sunshine. One day, she went to the park with her mommy. They played on the swings and the slide. Lily was having",
+   "af4_first_tokens_equal": 14
+  },
+  {
+   "prompt": "One day, a little girl named Lily found",
+   "prompt_tokens": 11,
+   "float": "One day, a little girl named Lily found a big, red ball. She loved to play with it. She would throw it, kick it, and bounce it all day long. Lily was very happy with her new toy.\nOne day, while playing with her",
+   "af4": "One day, a little girl named Lily found a big, red ball. She loved to play with it. She would throw it, kick it, and roll it. Lily was very happy with her new toy.\nOne day, Lily's friend, Tim,",
+   "af3": "One day, a little girl named Lily found a big box. She was very happy. She wanted to show her mom the box. Lily ran to her mom and said, \"Look, Mom! I found a big box!\"\nHer mom looked at the box and said",
+   "af4_first_tokens_equal": 22
+  }
+ ],
+ "whatif_card": {
+  "kind": "simulation: cycle model of a configuration that is not built (n16w with a larger memory, key / value memory and vector memories; memory timing of the 16 MiB build)",
+  "image_bytes": 31125696,
+  "info": {
+   "bytes": 31125696,
+   "weights_and_parameters_bytes": 28369408,
+   "program_bytes": 2756208,
+   "instructions": 172258,
+   "steps": 1365,
+   "early_load": true,
+   "kv_bytes": 2097152,
+   "shape": {
+    "d": 512,
+    "heads": 8,
+    "hd": 64,
+    "ctx": 256,
+    "layers": 8,
+    "ffn": 1376,
+    "vocab": 32000
+   }
+  },
+  "kv_rows": 131072,
+  "wbuf_rows": 512,
+  "abuf_rows": 8192,
+  "acc_rows": 2048,
+  "cycles": 1228951,
+  "counters": {
+   "cycles": 1228951,
+   "array_rows": 163328,
+   "array_wait_data": 380,
+   "array_wait_drain": 346482,
+   "array_starve": 224259,
+   "dma_busy": 477152,
+   "dma_wait_sync": 370668,
+   "insns": 172257,
+   "prologue": 512,
+   "array_wait_data_steady": 0
+  },
+  "tokens_per_s_250mhz": 203.42552306804745,
+  "checked": [
+   [
+    1,
+    0
+   ],
+   [
+    31999,
+    255
+   ],
+   [
+    12345,
+    100
+   ]
+  ]
+ },
+ "seconds": 29.473546743392944
+}

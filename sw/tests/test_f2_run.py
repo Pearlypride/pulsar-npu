@@ -149,3 +149,18 @@ def test_evidence_hashes_hold():
     for s, n in (("s1", 20), ("s2", 15), ("s3", 17)):
         assert f"{s}: " in r.stdout and f"{n} files match" in r.stdout
     assert "SHA256SUMS (made on the instance): 17 files match" in r.stdout
+
+
+def test_stage23_iam_policy_adds_only_f2_12xlarge():
+    """ADR-0033: the policy prepared for the owner differs from the one in force by one
+    instance type."""
+    import json
+    d = ROOT / "fpga" / "aws_f2" / "iam"
+    old = json.loads((d / "pulsar-f2-builder.json").read_text())
+    new = json.loads((d / "pulsar-f2-builder.stage23.json").read_text())
+    sid = "LaunchOnlyTaggedAllowedTypes"
+    a, b = ({s["Sid"]: s for s in p["Statement"]} for p in (old, new))
+    ta, tb = (x[sid]["Condition"]["StringEquals"]["ec2:InstanceType"] for x in (a, b))
+    assert set(tb) - set(ta) == {"f2.12xlarge"} and set(ta) <= set(tb)
+    a[sid]["Condition"]["StringEquals"]["ec2:InstanceType"] = tb
+    assert a == b
