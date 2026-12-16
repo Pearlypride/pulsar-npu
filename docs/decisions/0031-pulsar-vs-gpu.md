@@ -182,6 +182,11 @@ batch 4, 16 and 64, 16 each at batch 1 and 16 under a background load.
   (4.903 against 6.966 ms p50, 1.42×) from a plain Python loop, and it serves 64 sequences in
   about the same step time. PULSAR's advantage measured here is that its time has no spread
   at all and its answer has no dependence on anything but the input.
+- **Stage 22 (ADR-0032), the same GPU data against a later PULSAR session (s6b):** on stories15M
+  at batch 1 PULSAR takes 1.885 ms per token, 2.60× faster than the A10G's 4.903 ms; in batch
+  mode the GPU's total throughput is higher (12,703 tokens per second at batch 64, 23.9× PULSAR).
+  The numbers of this ADR are session s4 and stay as they were;
+  [gpu_vs_pulsar_s6b.md](../../benchmarks/results/gpu_vs_pulsar_s6b.md).
 - Not explained, written as measured: at batch 16 under load the first step of every run took
   38–43 ms; and under load 1,003 of 4,080 fp32 batch-1 steps were faster than any step without
   load (down to 3.145 ms; the GPU clock was not recorded — a higher clock while busy is a

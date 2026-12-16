@@ -5,7 +5,12 @@
 [benchmarks/results/gpu_vs_pulsar.md](../benchmarks/results/gpu_vs_pulsar.md). Evidence of the
 session: [evidence/](evidence/README.md), section 1.1. Receipts: [receipts.md](receipts.md).
 
-**This compares predictability, not speed. The GPU is faster per token.**
+**This compares predictability, not speed.** In stage 19 (PULSAR session s4, below) the GPU was
+1.42× faster per token at batch 1. After stage 22 ([ADR-0032](decisions/0032-llm-speed-one-fpga.md),
+session s6b, the same GPU data): **on stories15M at batch 1 PULSAR takes 1.885 ms per token against
+4.903 ms for the A10G in fp32, 2.60× faster; in batch mode the GPU's total throughput is higher**
+(12,703 tokens per second at batch 64 against 530.6 for PULSAR, which runs one sequence at a time).
+Report: [gpu_vs_pulsar_s6b.md](../benchmarks/results/gpu_vs_pulsar_s6b.md).
 
 ## What was done
 
@@ -52,8 +57,9 @@ in the receipts (8 of 8 checked in full).
 
 ![histograms](../benchmarks/results/gpu_vs_pulsar.svg)
 
-The GPU in fp32 at batch 1 is 1.42× faster per token than PULSAR and serves 64 sequences in
-about the same step time. PULSAR's token time has no spread at all and its answer depends on
+In this table (session s4) the GPU in fp32 at batch 1 is 1.42× faster per token than PULSAR and
+serves 64 sequences in about the same step time; with the configuration of stage 22 PULSAR's token
+takes 1.885 ms (see the top of this page), and the GPU's batch throughput stays far higher. PULSAR's token time has no spread at all and its answer depends on
 the input only. Not explained, written as measured: under load some GPU steps were faster than
 without it (the GPU clock was not recorded), and at batch 16 under load the first step of every
 run took 38–43 ms.

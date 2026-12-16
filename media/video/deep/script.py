@@ -276,7 +276,7 @@ LINES = [
     ("h7", "hw",
      "The language-model session cost {n:s4_cents} cents.",
      "Сессия с языковой моделью стоила {n:s4_cents} {p:s4_cents:цент|цента|центов}.",
-     {"k": "code", "path": "docs/evidence/sessions.json", "a": 133, "b": 149, "hl": [134, 148, 149], "pill": ("measured", "AWS, session s4")}),
+     {"k": "code", "path": "docs/evidence/sessions.json", "a": 145, "b": 161, "hl": [146, 160, 161], "pill": ("measured", "AWS, session s4")}),
     # 7 -------------------------------------------------------------------------------- CNN results
     ("r1", "cnn",
      "First, convolutional networks. In three sessions the card made {n:cnn_runs} network runs, and every output "
@@ -344,25 +344,25 @@ LINES = [
      "{t:NVIDIA A10G|NVIDIA A ten G}.",
      "Как это выглядит рядом с видеокартой? Та же модель, те же веса, {t:PyTorch|Пайторч} на "
      "{t:NVIDIA A10G|Энвидиа А-десять-джи}.",
-     {"k": "code", "path": "docs/gpu-vs-pulsar.md", "ru_path": "docs/gpu-vs-pulsar.ru.md", "a": 12, "b": 17, "hl": [12, 13], "wrap": True}),
+     {"k": "code", "path": "docs/gpu-vs-pulsar.md", "ru_path": "docs/gpu-vs-pulsar.ru.md", "a": 17, "b": 22, "hl": [17, 18], "wrap": True}),
     ("g2", "gpu",
      "To be clear, the {t:GPU|G P U} is faster. In {t:fp32|F P thirty-two} at batch one it is {n:gpu_speedup} times "
      "faster per token, and it serves {n:gpu_serve} sequences in about the same step time.",
      "Сразу скажем: видеокарта быстрее. В {t:fp32|эф-пэ тридцать два} при пакете из одного запроса она в "
      "{n:gpu_speedup} раза быстрее на токен и обслуживает {n:gpu_serve} "
      "{p:gpu_serve:последовательность|последовательности|последовательностей} примерно за то же время шага.",
-     {"k": "code", "path": "docs/gpu-vs-pulsar.md", "ru_path": "docs/gpu-vs-pulsar.ru.md", "a": 44, "b": 51, "hl": [46, 48], "pill": ("measured", "A10G · F2")}),
+     {"k": "code", "path": "docs/gpu-vs-pulsar.md", "ru_path": "docs/gpu-vs-pulsar.ru.md", "a": 49, "b": 56, "hl": [51, 53], "pill": ("measured", "A10G · F2")}),
     ("g3", "gpu",
      "At batch one it is also deterministic, even under load. The difference appears when requests share a batch.",
      "При пакете из одного запроса она ещё и детерминирована, даже под нагрузкой. Разница появляется, когда запросы "
      "делят пакет.",
-     {"k": "code", "path": "docs/gpu-vs-pulsar.md", "ru_path": "docs/gpu-vs-pulsar.ru.md", "a": 25, "b": 32, "hl": [27, 29, 31], "pill": ("measured", "A10G · g1")}),
+     {"k": "code", "path": "docs/gpu-vs-pulsar.md", "ru_path": "docs/gpu-vs-pulsar.ru.md", "a": 30, "b": 37, "hl": [32, 34, 36], "pill": ("measured", "A10G · g1")}),
     ("g4", "gpu",
      "In {t:bf16|B F sixteen} the text changed in {n:gpu_batched_changed} of {n:gpu_batched_runs} batched runs. In "
      "{t:int8|int eight} it changed in all of them.",
      "В {t:bf16|бэ-эф шестнадцать} текст изменился в {n:gpu_batched_changed:prepositional} из "
      "{n:gpu_batched_runs:genitive} пакетных прогонов. В {t:int8|инт восемь} — во всех.",
-     {"k": "code", "path": "docs/gpu-vs-pulsar.md", "ru_path": "docs/gpu-vs-pulsar.ru.md", "a": 25, "b": 32, "hl": [30, 32], "pill": ("measured", "A10G · g1")}),
+     {"k": "code", "path": "docs/gpu-vs-pulsar.md", "ru_path": "docs/gpu-vs-pulsar.ru.md", "a": 30, "b": 37, "hl": [35, 37], "pill": ("measured", "A10G · g1")}),
     ("g5", "gpu",
      "{t:GPU|G P U}s can be made batch-invariant. Public work from Thinking Machines shows such kernels in "
      "{t:vLLM|V L L M}, at a cost in speed: {n:tm_invariant_s} seconds against {n:tm_default_s} on their test.",
@@ -393,7 +393,7 @@ LINES = [
      "follows from this model and this input.",
      "Чек не доказывает, какая карта дала ответ: на карте ничто не подписывает. Он доказывает, что ответ следует из "
      "этой модели и этого входа.",
-     {"k": "code", "path": "docs/gpu-vs-pulsar.md", "ru_path": "docs/gpu-vs-pulsar.ru.md", "a": 61, "b": 65, "hl": [64, 65], "wrap": True}),
+     {"k": "code", "path": "docs/gpu-vs-pulsar.md", "ru_path": "docs/gpu-vs-pulsar.ru.md", "a": 67, "b": 71, "hl": [70, 71], "wrap": True}),
     # 11 ------------------------------------------------------------------------------- limits
     ("x1", "limits",
      "Now the limits. This is an {t:FPGA|F P G A} prototype, not silicon. The language model is small: "

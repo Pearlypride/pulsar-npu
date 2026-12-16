@@ -23,7 +23,8 @@ Rules the builder and `sw/tests/test_deep_video.py` hold:
   SHA-256 and the test reads them again.
 - Stage 22 added lines above two excerpts: `sw/pulsar/llm/compile.py` 301–324 of the released video is now
   347–370 and `rtl/tfm/pulsar_tfm.sv` 371–382 is now 374–385, the same text and SHA-256
-  (`out/excerpts.json`); the video still shows the old numbers.
+  (`out/excerpts.json`); the video still shows the old numbers. The s4 record of
+  `docs/evidence/sessions.json` (133–149 in the video) is now at 145–161.
 - AWS screenshots are only the masked PNGs of [docs/img/aws](../../../docs/img/aws/README.md), made by
   `scripts/aws_shots.py`. They hide the IAM user name, the keys, the buckets, the account alias and the IPs. Vivado
   reports and the CI log are cleaned excerpts that name the SHA-256 of the full file.

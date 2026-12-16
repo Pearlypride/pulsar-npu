@@ -93,8 +93,8 @@
  {
   "line": "h7",
   "path": "docs/evidence/sessions.json",
-  "a": 133,
-  "b": 149,
+  "a": 145,
+  "b": 161,
   "sha256": "5d5665f4aa7270ca8587563066e5190245d1099698b97a7cff55fa39a41adcce"
  },
  {
@@ -114,57 +114,57 @@
  {
   "line": "g1",
   "path": "docs/gpu-vs-pulsar.ru.md",
-  "a": 12,
-  "b": 17,
+  "a": 17,
+  "b": 22,
   "sha256": "9bfb94ef28990b4c047c4894769bdaa1c3156eabcc43732393fee692643f8115"
  },
  {
   "line": "g1",
   "path": "docs/gpu-vs-pulsar.md",
-  "a": 12,
-  "b": 17,
+  "a": 17,
+  "b": 22,
   "sha256": "a295de658d1bf2d26fa1f7ab2d8840b1acbc14ae177eccb1de0e4d69651ee7f2"
  },
  {
   "line": "g2",
   "path": "docs/gpu-vs-pulsar.ru.md",
-  "a": 44,
-  "b": 51,
+  "a": 49,
+  "b": 56,
   "sha256": "bff74675429ce7c57f609ddc85b1ac9c3e14cb21ba8cacac20a9bdb3b1e488af"
  },
  {
   "line": "g2",
   "path": "docs/gpu-vs-pulsar.md",
-  "a": 44,
-  "b": 51,
+  "a": 49,
+  "b": 56,
   "sha256": "dc870ea10f6e8e756fd6cce445b67767d7d1d5b4308b90d465edb244c327a881"
  },
  {
   "line": "g3",
   "path": "docs/gpu-vs-pulsar.ru.md",
-  "a": 25,
-  "b": 32,
+  "a": 30,
+  "b": 37,
   "sha256": "ad843f6572946525f56b18a2158677e61f2955fb4e165d7bd026dbf93718edd6"
  },
  {
   "line": "g3",
   "path": "docs/gpu-vs-pulsar.md",
-  "a": 25,
-  "b": 32,
+  "a": 30,
+  "b": 37,
   "sha256": "de6e1cef227568ed2a245c3e162bff8e0cd54206c83f7f9c2185e560427473f6"
  },
  {
   "line": "g4",
   "path": "docs/gpu-vs-pulsar.ru.md",
-  "a": 25,
-  "b": 32,
+  "a": 30,
+  "b": 37,
   "sha256": "ad843f6572946525f56b18a2158677e61f2955fb4e165d7bd026dbf93718edd6"
  },
  {
   "line": "g4",
   "path": "docs/gpu-vs-pulsar.md",
-  "a": 25,
-  "b": 32,
+  "a": 30,
+  "b": 37,
   "sha256": "de6e1cef227568ed2a245c3e162bff8e0cd54206c83f7f9c2185e560427473f6"
  },
  {
@@ -177,15 +177,15 @@
  {
   "line": "e3",
   "path": "docs/gpu-vs-pulsar.ru.md",
-  "a": 61,
-  "b": 65,
+  "a": 67,
+  "b": 71,
   "sha256": "e4c5714b1b5b6935a403edca5710550f05433561a4ca7b774984e450c3940b3d"
  },
  {
   "line": "e3",
   "path": "docs/gpu-vs-pulsar.md",
-  "a": 61,
-  "b": 65,
+  "a": 67,
+  "b": 71,
   "sha256": "3546dbe3c6e7315dea66c57c62d9ecaffc5f10db10686024ea80f28a9d46bf22"
  }
 ]

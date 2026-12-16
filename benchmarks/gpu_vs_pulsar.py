@@ -13,8 +13,13 @@ token time.
       -> benchmarks/results/gpu_vs_pulsar.{json,md} and gpu_vs_pulsar{,.ru}.svg
 
 GPU numbers: measured on the GPU named in env.json. PULSAR numbers: measured on AWS F2
-(VU47P), session s4 (benchmarks/results/f2_llm.json). The GPU is faster per token; the
-comparison is about predictability, not speed.
+(VU47P), session s4 (benchmarks/results/f2_llm.json): there the GPU is faster per token, and
+the comparison is about predictability, not speed.
+
+  benchmarks/gpu_vs_pulsar.py report --session NAME --pulsar s6b
+      stage 22 (ADR-0032): the same GPU data against a later F2 session ->
+      gpu_vs_pulsar_s6b.{json,md} and figures, with the speed on stories15M at batch 1 and
+      the GPU's total throughput over a batch, both as measured
 """
 from __future__ import annotations
 
@@ -216,10 +221,52 @@ def figure(rep: dict, gpu_ms: dict, lang: str, path: Path) -> None:
     plt.close(fig)
 
 
-def report(session: str) -> dict:
+def speed(rep: dict, before: dict | None) -> dict:
+    """Stage 22: tokens per second on stories15M, as measured. Batch 1 against batch 1; and the
+    GPU's total over a batch (batch / p50 of a step), which PULSAR, one sequence at a time,
+    does not have."""
+    g, ps = rep["gpu"], rep["pulsar"]["series"]["sram"]
+    groups = [r for r in g["modes"][rep["figure_mode"]]["groups"] if not r["load"]]
+    b1 = next(r for r in groups if r["batch"] == 1)
+    ptps = 1e3 / ps["ms"]["p50"]
+    gtps = 1e3 / b1["step_ms"]["p50"]
+    out = {"model": "stories15M", "gpu_mode": rep["figure_mode"],
+           "pulsar": {"ms_per_token": ps["ms"]["p50"], "tokens_per_s": ptps, "cycles": ps["cycles_min"],
+                      "config": rep["pulsar"]["config"], "session": rep["pulsar"]["session"]},
+           "gpu_batch1": {"ms_per_token_p50": b1["step_ms"]["p50"], "tokens_per_s": gtps},
+           "batch1_pulsar_over_gpu": ptps / gtps,
+           "gpu_batches": [{"batch": r["batch"], "step_ms_p50": r["step_ms"]["p50"],
+                            "tokens_per_s_total": r["batch"] * 1e3 / r["step_ms"]["p50"],
+                            "over_pulsar": r["batch"] * 1e3 / r["step_ms"]["p50"] / ptps} for r in groups]}
+    if before:
+        out["pulsar_before"] = before
+    return out
+
+
+def speed_lines(sp: dict, gname: str) -> list:
+    p, g, top = sp["pulsar"], sp["gpu_batch1"], sp["gpu_batches"][-1]
+    r = sp["batch1_pulsar_over_gpu"]
+    L = [f"On stories15M at batch 1: PULSAR ({p['config']}, on-chip memory, session {p['session']}) takes "
+         f"{p['ms_per_token']:.3f} ms per token, {p['tokens_per_s']:.1f} tokens per second; the GPU {gname} "
+         f"({sp['gpu_mode']}, batch 1, p50) takes {g['ms_per_token_p50']:.3f} ms, {g['tokens_per_s']:.1f} tokens per second. "
+         + (f"PULSAR is {r:.2f}× faster per token at batch 1." if r >= 1 else f"The GPU is {1 / r:.2f}× faster per token at batch 1."),
+         "In batch mode the GPU's total throughput is higher: "
+         + "; ".join(f"batch {b['batch']}: {b['tokens_per_s_total']:,.0f} tokens per second in total "
+                     f"({b['over_pulsar']:.1f}× PULSAR)" for b in sp["gpu_batches"] if b["batch"] > 1)
+         + f". PULSAR runs one sequence at a time. This holds for this model (15 M weights) and this GPU; nothing here is "
+           f"a statement about other models. The largest batch measured is {top['batch']}."]
+    if sp.get("pulsar_before"):
+        b = sp["pulsar_before"]
+        L.append(f"Before stage 22 (session {b['session']}, configuration {b['config']}): {b['ms_per_token']:.3f} ms per token, "
+                 f"{b['tokens_per_s']:.1f} tokens per second; the GPU was {g['tokens_per_s'] / b['tokens_per_s']:.2f}× faster at batch 1.")
+    return L
+
+
+def report(session: str, pulsar: str = "s4") -> dict:
     d = RES / "gpu_hw" / session
     env = _raw(d, "env") or {}
-    f2 = json.loads(F2.read_text())
+    f2 = json.loads((F2 if pulsar == "s4" else RES / f"f2_llm_{pulsar}.json").read_text())
+    suffix = "" if pulsar == "s4" else f"_{pulsar}"
     modes, gpu_ms = {}, {}
     for m in MODES:
         r = _raw(d, m)
@@ -242,12 +289,12 @@ def report(session: str) -> dict:
            "gpu": {"session": session, "name": gpu_name, "source": f"measured on GPU {gpu_name} (AWS)",
                    "env": {k: v for k, v in env.items() if k != "nvidia_smi"}, "modes": modes,
                    "raw_sha256": sums},
-           "pulsar": {"session": "s4", "source": f2["source"],
+           "pulsar": {"session": pulsar, "config": f2["session"].get("config", "n16t"), "source": f2["source"],
                       "afi": f2["session"]["afi"], "series": pulsar_series(f2),
                       "logits": "bit-exact with the golden machine (simulation, stage 18); receipts in docs/evidence/receipts"},
            "figure_mode": fmode, "warmup_ms": warm, "speed_note": "The GPU is faster per token. This compares predictability, not speed."}
     for lang, suf in (("en", ""), ("ru", ".ru")):
-        figure(rep, gpu_ms, lang, RES / f"gpu_vs_pulsar{suf}.svg")
+        figure(rep, gpu_ms, lang, RES / f"gpu_vs_pulsar{suffix}{suf}.svg")
     rep["hist"] = lab_hist(rep, gpu_ms)
     if "b1" in gpu_ms and "b1l" in gpu_ms:
         lo = float(gpu_ms["b1"].min())
@@ -256,9 +303,17 @@ def report(session: str) -> dict:
                               "fastest_under_load_ms": float(gpu_ms["b1l"].min())}
     for s in rep["pulsar"]["series"].values():
         del s["hist"]
-    (RES / "gpu_vs_pulsar.json").write_text(json.dumps(rep, indent=1) + "\n")
-    (RES / "gpu_vs_pulsar.md").write_text(markdown(rep))
-    print(f"wrote {RES / 'gpu_vs_pulsar.md'}")
+    if pulsar == "s4":
+        del rep["pulsar"]["config"]                      # the stage-19 report as published
+    else:
+        rep["stage"] = 22
+        old = json.loads((RES / "gpu_vs_pulsar.json").read_text())["pulsar"]["series"]["sram"]
+        rep["speed"] = speed(rep, {"session": "s4", "config": "n16t", "ms_per_token": old["ms"]["p50"],
+                                   "tokens_per_s": 1e3 / old["ms"]["p50"], "cycles": old["cycles_min"]})
+        rep["speed_note"] = " ".join(speed_lines(rep["speed"], gpu_name)[:2])
+    (RES / f"gpu_vs_pulsar{suffix}.json").write_text(json.dumps(rep, indent=1) + "\n")
+    (RES / f"gpu_vs_pulsar{suffix}.md").write_text(markdown(rep).replace("gpu_vs_pulsar.svg", f"gpu_vs_pulsar{suffix}.svg"))
+    print(f"wrote {RES / f'gpu_vs_pulsar{suffix}.md'}")
     return rep
 
 
@@ -302,7 +357,9 @@ def findings(rep: dict) -> list:
               else f" The background load alone never changed the logits, only the time (checked at batch {sc}).")
         out.append(t)
     fp = next((r for r in g["modes"].get(rep["figure_mode"], {}).get("groups", []) if r["batch"] == 1 and not r["load"]), None)
-    if fp:
+    if rep.get("speed"):
+        out += ["Speed. " + x for x in speed_lines(rep["speed"], g["name"])]
+    elif fp:
         out.append(f"Speed: the GPU {g['name']} ({rep['figure_mode']}, batch 1) takes {fp['step_ms']['p50']:.3f} ms per token "
                    f"(p50) against {P['sram']['ms']['p50']:.3f} ms for PULSAR from the on-chip memory: the GPU is faster, "
                    f"{P['sram']['ms']['p50'] / fp['step_ms']['p50']:.2f}× per token at batch 1, and serves many sequences at once.")
@@ -320,8 +377,10 @@ def findings(rep: dict) -> list:
 
 def markdown(rep: dict) -> str:
     g, p = rep["gpu"], rep["pulsar"]
-    L = ["# PULSAR against a GPU: one answer under any load, the spread of token time (stage 19)", "",
-         f"ADR: `{rep['adr']}`. Generated by `benchmarks/gpu_vs_pulsar.py report --session {g['session']}`.", "",
+    L = ["# PULSAR against a GPU: one answer under any load, the spread of token time "
+         + ("(stage 19)" if p["session"] == "s4" else f"(stage 22: the GPU data of stage 19, PULSAR session {p['session']})"), "",
+         f"ADR: `{rep['adr']}`. Generated by `benchmarks/gpu_vs_pulsar.py report --session {g['session']}"
+         + ("" if p["session"] == "s4" else f" --pulsar {p['session']}") + "`.", "",
          f"- GPU: **measured on GPU {g['name']}** (AWS, session `{g['session']}`; raw data, logs, evidence and "
          f"hashes in `benchmarks/results/gpu_hw/{g['session']}/`).",
          f"- PULSAR: **{p['source']}**, session {p['session']}, AFI `{p['afi']}`.",
@@ -343,7 +402,7 @@ def markdown(rep: dict) -> str:
                      f"{r['logits_equal']}/{r['runs']} | {r['first_logit_diff_min'] if r['first_logit_diff_min'] is not None else '—'} | "
                      f"{ft} | {r['max_abs_diff']:.3g} |")
     s = p["series"]
-    L += ["", "PULSAR (measured on AWS F2, session s4): 8 prompts × 255 tokens, every token equal to the "
+    L += ["", f"PULSAR (measured on AWS F2, session {p['session']}): 8 prompts × 255 tokens, every token equal to the "
           "golden machine; the card returns only the arg-max token, the logits are bit-exact with the "
           "golden machine in simulation (stage 18) and are named in the receipts "
           "(`docs/evidence/receipts/`, 8 of 8 checked in full); there is no batch and no other tenant on the card.", "",
@@ -354,7 +413,7 @@ def markdown(rep: dict) -> str:
           "|---|---|---:|---:|---:|---:|---:|---:|---:|---|"]
     for k, lab in (("sram", "on-chip memory"), ("ddr4", "through the DDR4")):
         q = s[k]["ms"]
-        L.append(f"| PULSAR n16t | {lab} | {q['n']} | {_f(q['p50'])} | {_f(q['p99'])} | {_f(q['p99_9'])} | {_f(q['max'])} | "
+        L.append(f"| PULSAR {p.get('config', 'n16t')} | {lab} | {q['n']} | {_f(q['p50'])} | {_f(q['p99'])} | {_f(q['p99_9'])} | {_f(q['max'])} | "
                  f"{_f(q['p99_9'])} / {_f(q['max'])} | = | measured on AWS F2 (VU47P) |")
     for m, x in g["modes"].items():
         for r in x.get("groups", []):
@@ -379,11 +438,13 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("cmd", choices=("pack", "report"))
     ap.add_argument("--session", required=True)
+    ap.add_argument("--pulsar", default="s4", help="the F2 session of the PULSAR numbers: s4 (stage 19, "
+                    "gpu_vs_pulsar.*) or a later one (stage 22: s6b -> gpu_vs_pulsar_s6b.*)")
     a = ap.parse_args()
     if a.cmd == "pack":
         pack(a.session)
     else:
-        report(a.session)
+        report(a.session, a.pulsar)
 
 
 if __name__ == "__main__":
