@@ -87,8 +87,8 @@ def simulate(words: list[int], cfg: PulsarConfig,
     "argmax_lanes" / "kv_wide": see pulsar.perf.tfm.vec_cycles."""
     tfm = tfm if tfm is not None else {}
     whatif = whatif or {}
-    nb = whatif.get("burst", cfg.n)             # beats of a weight burst
-    wi_cb = whatif.get("cb", True)
+    nb = nb_q = whatif.get("burst", cfg.n)      # beats of a weight burst (of the head, of the running one)
+    wi_cb = whatif.get("cb", cfg.cb_load_cycles > 0)
     n, bb = cfg.n, cfg.beat_bytes
     beats_per_insn = max(1, 128 // cfg.axi_w)  # AXI beats per instruction (port <= 128 bit)
     ipb = max(1, cfg.axi_w // 128)            # instructions per beat (wider port)
@@ -223,6 +223,8 @@ def simulate(words: list[int], cfg: PulsarConfig,
         is_vec = cfg.tfm and op == Op.VEC
         vec_done = front == "VEC_RUN" and vec_left == 1
         f_act = _f(cw, 5, 1)
+        if cfg.w_par != 1:                      # wide decoder: INT8 tiles take twice the beats
+            nb = cfg.burst_beats(8 if _f(cw, 122, 3) == 0 else 4)
         is_cb = wi_cb and bool(wdec) and is_mm and bool(_f(cw, 124, 1))   # codebook tile: w_fmt >= 4
         f_wait, f_sig, f_chan = _f(cw, 5, 1), _f(cw, 6, 1), _f(cw, 8, 2)
         f_mx = _f(cw, 70, 12)
@@ -232,7 +234,7 @@ def simulate(words: list[int], cfg: PulsarConfig,
         act_busy = (slot is not None and slot["act"]) or (as_busy and as_act) or act_inflight != 0
         burst_start = front == "BURST_WAIT" and slot is None
         w_iss = burst_start or front == "BURST"
-        burst_last_now = w_iss and ((nb == 1) if burst_start else beat_w == nb - 1)
+        burst_last_now = w_iss and ((nb == 1) if burst_start else beat_w == nb_q - 1)
         act_inj = front == "ACT_RUN"
         act_m = f_mx * f_my
         is_pool = op == Op.POOL
@@ -466,7 +468,8 @@ def simulate(words: list[int], cfg: PulsarConfig,
                 v = decode(cw)
                 if Sub(v.sub) == Sub.CFG:
                     tfm.update(d=v.n, heads=v.src, hd=v.dst, ctx=v.p)
-                vec_left = vec_cycles(v, tfm["d"], tfm["heads"], tfm["hd"], tfm["ctx"], n, whatif)
+                vec_left = vec_cycles(v, tfm["d"], tfm["heads"], tfm["hd"], tfm["ctx"], n,
+                                      {"argmax_lanes": cfg.amax_par, **whatif})
                 nf = "VEC_RUN"
         elif front == "VEC_RUN":
             if vec_done:
@@ -478,7 +481,7 @@ def simulate(words: list[int], cfg: PulsarConfig,
             nf = "BURST_WAIT"
         elif front == "BURST_WAIT":
             if burst_start:
-                beat_w = 1
+                beat_w, nb_q = 1, nb
                 nf = "IDLE" if nb == 1 else "BURST"
         elif front == "BURST":
             beat_w += 1

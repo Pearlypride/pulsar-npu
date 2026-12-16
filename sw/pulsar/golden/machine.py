@@ -36,7 +36,7 @@ class Machine:
         self.cfg = cfg
         n = cfg.n
         self.dram = np.array(dram, dtype=np.uint8, copy=True)
-        self.wbuf = np.zeros((cfg.wbuf_rows, n), np.int64)
+        self.wbuf = np.zeros((cfg.wbuf_rows, cfg.wrow_bytes), np.int64)
         self.abuf = np.zeros((cfg.abuf_rows, n), np.int64)
         self.pbuf = np.zeros((cfg.pbuf_rows, n), np.int64)  # raw 32-bit lanes (unsigned)
         self.lut = np.zeros(256, np.int64)
@@ -83,7 +83,7 @@ class Machine:
             mem = self.wbuf if i.buf == Buf.W else self.abuf
             for row, addr in self._dma_rows(i, 1):
                 self._check(row < len(mem), f"LOAD {i.buf.name} row {row} out of range")
-                mem[row] = self._bytes(addr, n).astype(np.int8)
+                mem[row] = self._bytes(addr, mem.shape[1]).astype(np.int8)
         elif i.buf == Buf.P:
             for row, addr in self._dma_rows(i, cfg.p_row_beats):
                 self._check(row < len(self.pbuf), f"LOAD P row {row} out of range")
@@ -98,6 +98,8 @@ class Machine:
             for row, addr in self._dma_rows(i, 1):
                 self._check((row + 1) * wpr <= len(self.tfm.vp), f"LOAD V row {row} out of range")
                 self.tfm.vp[row * wpr:(row + 1) * wpr] = self._bytes(addr, n).view("<u4")
+                if cfg.amax_par != 1:                      # the whole beat, for ARGMAX
+                    self.tfm.vw[row] = self._bytes(addr, cfg.beat_bytes).view("<u4")
         else:
             raise MachineError(f"bad buffer {i.buf}")
 
@@ -133,7 +135,9 @@ class Machine:
         self._check(c.w_fmt == 0 and c.w_shift == 0 or self.cfg.w_pack,
                     "packed weight format on a configuration without W_PACK")
         fmt, shift, sel = wfmt.from_isa(c.w_fmt, c.w_shift)
-        rows_w = wfmt.tile_rows(n, fmt)
+        self._check(self.cfg.w_par == 1 or wfmt.bits_of(fmt) in (4, 8),
+                    "8- and 4-bit weight formats only on a configuration with w_par > 1")
+        rows_w = self.cfg.tile_rows(fmt)
         self._check(c.w_addr + rows_w <= len(self.wbuf), "weight tile out of range")
         self._check(c.acc_addr + m <= len(self.acc), "ACC range out of range")
         rows = [c.a_base + y * c.a_stride_y + x * c.a_stride_x
@@ -149,7 +153,7 @@ class Machine:
                     table = wfmt.table_from_row(row)
                 else:
                     side = wfmt.side_from_row(row, sel)
-            w = wfmt.decode_tile(self.wbuf[c.w_addr:c.w_addr + rows_w], n, fmt, shift, table, side,
+            w = wfmt.decode_tile(self.wbuf[c.w_addr:c.w_addr + rows_w].reshape(-1, n), n, fmt, shift, table, side,
                                  self.cfg.w_zp)
         else:
             w = self.wbuf[c.w_addr:c.w_addr + n]

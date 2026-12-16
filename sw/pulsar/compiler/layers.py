@@ -71,6 +71,12 @@ def _rows_to_beats(rows: np.ndarray, beat_bytes: int) -> np.ndarray:
     return out.reshape(-1)
 
 
+def _w_beats(cfg: PulsarConfig, rows: np.ndarray) -> np.ndarray:
+    """[R, N] INT8 weight rows (whole tiles) -> the bytes of their WBUF rows, one per beat
+    (a WBUF row is N bytes, or a wide beat of several weight rows with w_par > 1)."""
+    return _rows_to_beats(np.asarray(rows).reshape(-1, cfg.wrow_bytes), cfg.beat_bytes)
+
+
 def _params_rows(cfg: PulsarConfig, bias, mult, shift, zp, func) -> np.ndarray:
     """3 parameter rows (N lanes of 32 bit) as raw little-endian bytes."""
     n = cfg.n
@@ -98,7 +104,8 @@ def _weight_tiles(cfg: PulsarConfig, tiles: list, fmt: int, shifts, tables, side
         rows.append(r)
         eff.append(wfmt.decode_tile(r, n, fmt, sh, None if tables is None else tables[pb],
                                     None if sides is None else sides[i], cfg.w_zp))
-    return np.concatenate(rows), eff, wfmt.tile_rows(n, fmt)
+    # a WBUF row is cfg.wrow_bytes bytes (N, or one wide beat with w_par > 1: the same bytes)
+    return np.concatenate(rows).reshape(-1, cfg.wrow_bytes), eff, cfg.tile_rows(fmt)
 
 
 class _Affine:
@@ -340,7 +347,7 @@ def conv_program(cfg: PulsarConfig, x: np.ndarray, wt: np.ndarray, bias, scale, 
     cb_fmt = wfmt.is_codebook(w_fmt)
     aff = _Affine(cfg, w_fmt, w_side, w_group, kh * kw * cbi, spec.c_out)
     prow = (4 if cb_fmt else 3) + aff.rows
-    assert n_wtiles * wfmt.tile_rows(n, w_fmt) <= cfg.wbuf_rows, \
+    assert n_wtiles * cfg.tile_rows(w_fmt) <= cfg.wbuf_rows, \
         "layer weights do not fit WBUF (stage-4 tiling)"
     assert prow * cbo <= cfg.pbuf_rows
 

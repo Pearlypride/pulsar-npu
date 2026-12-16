@@ -26,6 +26,9 @@ module pulsar_tfm #(
     parameter int unsigned ABUF_ROWS = 4096,
     parameter int unsigned KV_ROWS = 65536,  // rows of N bytes: blocks * context * 2 * d / N
     parameter int unsigned KV_LAT = 3,  // read latency of the KV memory (>= 2)
+    // Logits compared per cycle by ARGMAX (ADR-0032): 1, or N with a port of N words of
+    // 32 bit (a LOAD V beat is then also kept whole, as the multipliers of N logits).
+    parameter int unsigned AMAX_PAR = 1,
     localparam int unsigned AccAw = $clog2(ACC_ROWS),
     localparam int unsigned AbAw = $clog2(ABUF_ROWS),
     localparam int unsigned KvAw = $clog2(KV_ROWS),
@@ -56,7 +59,7 @@ module pulsar_tfm #(
     // Parameter memory writes (LOAD V) and activation table writes (LOAD L), from the DMA.
     input logic vp_we_i,
     input logic [9:0] vp_row_i,
-    input logic [N*8-1:0] vp_data_i,
+    input logic [AXI_DATA_W-1:0] vp_data_i,
     input logic lut_we_i,
     input logic [LutAw-1:0] lut_row_i,
     input logic [AXI_DATA_W-1:0] lut_data_i
@@ -145,7 +148,8 @@ module pulsar_tfm #(
       P_SCORE, P_MIX: len = 16'(ctx_q) * 16'(hr);
       P_EXP, P_PROB: len = 16'(ctx_q);
       P_MRQ: len = 16'(hd_q);
-      default: len = n_q;  // P_RQ, P_MLP, P_AMAX
+      P_AMAX: len = (AMAX_PAR > 1) ? 16'(n_q[15:4]) : n_q;
+      default: len = n_q;  // P_RQ, P_MLP
     endcase
   end
 
@@ -349,7 +353,7 @@ module pulsar_tfm #(
       .clk_i,
       .we_i(vp_we_i),
       .waddr_i(vp_row_i),
-      .wdata_i(vp_data_i),
+      .wdata_i(vp_data_i[N*8-1:0]),
       .wmask_i(1'b1),
       .re_i(1'b1),
       .raddr_i(vp_raddr),
@@ -453,7 +457,8 @@ module pulsar_tfm #(
   end
   assign vp_raddr = (st_q == S_SETUP) ? opw_idx[11:2] : widx[11:2];
   assign acc_re_o = issue && (pass_q == P_EMB || pass_q == P_RQ || pass_q == P_AMAX);
-  assign acc_raddr_o = AccAw'(src_q) + ((pass_q == P_EMB) ? AccAw'(cnt_q) : AccAw'(cnt_q[15:4]));
+  assign acc_raddr_o = AccAw'(src_q) + ((pass_q == P_EMB || (pass_q == P_AMAX && AMAX_PAR > 1)) ?
+                                        AccAw'(cnt_q) : AccAw'(cnt_q[15:4]));
   assign ta_raddr = (pass_q == P_ROPE) ? (cnt_q[0] ? rope_a + 10'(h2) : rope_a) : cnt_q[TAw-1:0];
   assign qb_raddr = 6'(hrow_q) + 6'(r_q);
   assign kv_raddr = kvt_q + KvAw'(r_q);
@@ -519,9 +524,10 @@ module pulsar_tfm #(
   logic [31:0] acc1, word1;
   logic [3:0] lane1;
   assign lane1 = (tk_q[1] == K_EMB) ? token_i[3:0] : tj_q[1][3:0];
-  assign acc1 = acc_rdata_i[lane1*32+:32];
+  assign acc1  = acc_rdata_i[lane1*32+:32];
   assign word1 = vp_rd[tw1_q*32+:32];
-  assign lut_raddr = LutAw'(ta_rd[7:4]);
+  localparam int unsigned LutBw = $clog2(AXI_DATA_W / 8);  // byte of the table row
+  assign lut_raddr = LutAw'(ta_rd[7:LutBw]);
 
   logic signed [23:0] mix_q[MaxR*N];  // mix accumulators (row of the head, lane)
   logic [31:0] acc2_q, word2_q, zr2_q;
@@ -543,7 +549,7 @@ module pulsar_tfm #(
   logic signed [32:0] zdiff;
   logic [10:0] zclamp;
   logic [7:0] lutv;
-  assign lutv   = lut_rd[ta2_q[3:0]*8+:8];
+  assign lutv   = lut_rd[32'(ta2_q[LutBw-1:0])*8+:8];
   assign zdiff  = 33'(zmax_q) - 33'(signed'(zr2_q));
   assign zclamp = (zdiff > 33'sd1152) ? 11'd1152 : zdiff[10:0];
 
@@ -854,7 +860,9 @@ module pulsar_tfm #(
       ((xsum > 17'sd32767) ? 16'h7FFF : (xsum < -17'sd32768) ? 16'h8000 : xsum[15:0]) : y11;
 
   logic [15:0] val12_q;
-  logic signed [70:0] raw12_q;
+  /* verilator lint_off UNUSEDSIGNAL */
+  logic signed [70:0] raw12_q;  // the high bits: the serial ARGMAX only
+  /* verilator lint_on UNUSEDSIGNAL */
   always_ff @(posedge clk_i) begin
     val12_q <= val11;
     raw12_q <= shf_q;
@@ -935,22 +943,57 @@ module pulsar_tfm #(
   end
 
   // Arg-max: a strictly larger product replaces the best.
-  logic best_v_q;
-  logic signed [70:0] best_q;
-  logic [15:0] next_q;
-  always_ff @(posedge clk_i) begin
-    if (rst_i) begin
-      best_v_q <= 1'b0;
-      next_q   <= '0;
-    end else if (st_q == S_SETUP && sub_q == SubAmax && aux_q[0]) begin
-      best_v_q <= 1'b0;
-    end else if (k12 == K_AMAX && (!best_v_q || raw12_q > best_q)) begin
-      best_v_q <= 1'b1;
-      best_q   <= raw12_q;
-      next_q   <= aux2_q + j12;
+  if (AMAX_PAR == 1) begin : g_amax
+    logic best_v_q;
+    logic signed [70:0] best_q;
+    logic [15:0] next_q;
+    always_ff @(posedge clk_i) begin
+      if (rst_i) begin
+        best_v_q <= 1'b0;
+        next_q   <= '0;
+      end else if (st_q == S_SETUP && sub_q == SubAmax && aux_q[0]) begin
+        best_v_q <= 1'b0;
+      end else if (k12 == K_AMAX && (!best_v_q || raw12_q > best_q)) begin
+        best_v_q <= 1'b1;
+        best_q   <= raw12_q;
+        next_q   <= aux2_q + j12;
+      end
     end
+    assign next_o = next_q;
+    if (AXI_DATA_W > N * 8) begin : g_unused
+      logic unused_vp;
+      assign unused_vp = &{1'b0, vp_data_i[AXI_DATA_W-1:N*8]};
+    end
+  end else begin : g_amax_par
+    // A row of N logits per cycle: ACC row src + i against the whole beat of V row p / 4 + i.
+    logic [AXI_DATA_W-1:0] vw_rd;
+    pulsar_sram_1r1w #(
+        .WIDTH(AXI_DATA_W),
+        .DEPTH(1024)
+    ) u_vw (
+        .clk_i,
+        .we_i(vp_we_i),
+        .waddr_i(vp_row_i),
+        .wdata_i(vp_data_i),
+        .wmask_i(1'b1),
+        .re_i(1'b1),
+        .raddr_i(p_q[11:2] + cnt_q[9:0]),
+        .rdata_o(vw_rd)
+    );
+    pulsar_tfm_amax #(
+        .LANES(AMAX_PAR)
+    ) u_amax (
+        .clk_i,
+        .rst_i,
+        .clear_i  (st_q == S_SETUP && sub_q == SubAmax),
+        .restart_i(aux_q[0]),
+        .base_i   (aux2_q),
+        .row_v_i  (tk_q[1] == K_AMAX),
+        .acc_i    (acc_rdata_i),
+        .word_i   (vw_rd),
+        .next_o
+    );
   end
-  assign next_o = next_q;
 
   // ------------------------------------------------------------------ rope pipe
   // Issue a (even cycle) and b (odd cycle) of a pair. Cycle 1 / 2 after the issue of a:

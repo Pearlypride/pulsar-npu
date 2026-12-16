@@ -90,8 +90,8 @@ class F2Spec:
                 ("RQ_LANES", p["RQ_LANES"]), ("DSP_CHAIN", 0),
                 ("ACT_LUT", int(self.cfg.act_lut)), ("USE_DSP", int(self.use_dsp)),
                 ("W_PACK", int(self.cfg.w_pack)), ("W_AFF", int(self.cfg.w_aff)),
-                ("W_ZP", int(self.cfg.w_zp)), ("TFM", int(self.cfg.tfm)), ("KV_ROWS", self.cfg.kv_rows),
-                ("KV_LAT", self.cfg.kv_lat), ("SRAM_AW", self.sram_aw),
+                ("W_ZP", int(self.cfg.w_zp)), ("W_PAR", self.cfg.w_par), ("TFM", int(self.cfg.tfm)), ("KV_ROWS", self.cfg.kv_rows),
+                ("KV_LAT", self.cfg.kv_lat), ("AMAX_PAR", self.cfg.amax_par), ("SRAM_AW", self.sram_aw),
                 ("SRAM_RD_LAT", self.sram.rd_latency), ("SRAM_B_LAT", self.sram.b_latency)]
         body = "\n".join(f"`define PULSAR_{k} {v}" for k, v in rows)
         return ("// SPDX-License-Identifier: Apache-2.0\n// Copyright 2026 The PULSAR Authors\n"
@@ -123,7 +123,15 @@ N16V3 = F2Spec("n16v3", PulsarConfig(w_pack=True, w_aff=True, w_zp=True), sram_a
 N16T = F2Spec("n16t", PulsarConfig(w_pack=True, w_aff=True, w_zp=True, tfm=True), sram_aw=SRAM16_AW,
               sram=F2_SRAM16,
               note="N = 16, weight decoder v2, transformer unit, 16 MiB on-chip memory + DDR4")
-CONFIGS = {s.name: s for s in (N16, N32, N16V2, N16S, N16V3, N16T)}
+# Stage 22 (ADR-0032): n16t with the weight path as wide as the on-chip memory. A 512-bit
+# port (no width converter), WBUF rows of 512 bit (the same bits as 1,024 rows of 128),
+# eight weight rows per cycle into the array. 8- and 4-bit weight formats. ARGMAX compares
+# 16 logits per cycle.
+N16W = F2Spec("n16w", PulsarConfig(w_pack=True, w_aff=True, w_zp=True, tfm=True, axi_w=512, w_par=8,
+                                   wbuf_rows=256, amax_par=16), sram_aw=SRAM16_AW, sram=F2_SRAM16,
+              note="N = 16, 512-bit weight path (8 weight rows per cycle), transformer unit, "
+                   "16 MiB on-chip memory + DDR4")
+CONFIGS = {s.name: s for s in (N16, N32, N16V2, N16S, N16V3, N16T, N16W)}
 
 
 def with_timing(spec: F2Spec, timing: MemTiming) -> F2Spec:

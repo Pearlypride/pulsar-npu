@@ -123,37 +123,44 @@ def _reference_job(k):
 
 def _predict_job(job):
     mem, tok, pos = job
-    spec = F2S.CONFIGS["n16t"]
+    spec = F2S.CONFIGS[_M.get("config", "n16t")]
     c, pr = FL.predicted(spec.on_sram() if mem == F2S.MEM_SRAM else spec, _M["bundle"], tok, pos)
     return {"memory": mem, "token": tok, "pos": pos, "counters": c, "probe": pr}
 
 
 def _machine_job(k):
     img, ids = _M["img"], _M["ids"][k]
-    return run_tokens(Machine(HW, img.data), img, ids, MACHINE_TOKENS)
+    return run_tokens(Machine(_M.get("cfg", HW), img.data), img, ids, MACHINE_TOKENS)
 
 
 _M: dict = {}
 
 
-def early(model: str, jobs: int) -> None:
-    """Stage 22 (ADR-0032, option A): the bundle <model>-early. The same quantized model
-    (the cache of the full run), the token program compiled with the LOADs of step k + 1
-    before the compute of step k. The image differs from the bundle of stage 18 in the
-    token program only; the reference tokens are those of stage 18."""
+def early(model: str, jobs: int, config: str = "n16t") -> None:
+    """Stage 22 (ADR-0032): the same quantized model (the cache of the full run) compiled
+    with the LOADs of step k + 1 before the compute of step k; the reference tokens are
+    those of stage 18.
+      n16t  option A, the bundle <model>-early: the image differs from the bundle of stage
+            18 in the token program only (the same instructions in another order).
+      n16w  options B + C8 + D, the bundle <model>-n16w: the same weights and tables laid
+            out for WBUF rows of one 512-bit beat; another image and another program."""
     t0 = time.time()
+    spec = F2S.CONFIGS[config]
     old = FL.Bundle.load(BUNDLE / model)
     q = pickle.loads((ROOT / "build" / "llm" / (model + "-f2-v2") / "chosen.pkl").read_bytes())
-    img = compile_llm(q, HW, MEM_BYTES, early_load=True)
+    img = compile_llm(q, spec.cfg, MEM_BYTES, early_load=True)
     bundle = FL.bundle_of(img)
     lo, hi = old.token_addr, old.token_addr + 16 * old.token_len
-    assert (bundle.init_addr, bundle.token_addr, bundle.init_len, bundle.token_len) == \
-        (old.init_addr, old.token_addr, old.init_len, old.token_len)
-    assert bundle.data[:lo] == old.data[:lo] and bundle.data[hi:] == old.data[hi:], "the image moved"
-    was, now = old.words("token"), bundle.words("token")
-    assert sorted(was) == sorted(now) and was != now, "not the same instructions in another order"
+    if config == "n16t":
+        assert (bundle.init_addr, bundle.token_addr, bundle.init_len, bundle.token_len) == \
+            (old.init_addr, old.token_addr, old.init_len, old.token_len)
+        assert bundle.data[:lo] == old.data[:lo] and bundle.data[hi:] == old.data[hi:], "the image moved"
+        was, now = old.words("token"), bundle.words("token")
+        assert sorted(was) == sorted(now) and was != now, "not the same instructions in another order"
+    else:
+        assert len(bundle.data) <= spec.sram_bytes, "the image does not fit the on-chip memory"
     prompts = old.meta["prompts"]
-    _M.update(img=img, ids=[p["prompt_tokens"] for p in prompts], bundle=bundle)
+    _M.update(img=img, ids=[p["prompt_tokens"] for p in prompts], bundle=bundle, config=config, cfg=spec.cfg)
     window = old.shape["ctx"]
     pj = [(F2S.MEM_SRAM, 1, 0), (F2S.MEM_SRAM, 31999, window - 1), (F2S.MEM_SRAM, 12345, 100), (F2S.MEM_DDR4, 1, 0)]
     with E._pool(min(jobs, len(prompts) + len(pj))) as pool:
@@ -170,17 +177,22 @@ def early(model: str, jobs: int) -> None:
                                 "checked": [[p["token"], p["pos"]] for p in sram]},
                  F2S.MEM_DDR4: {"counters": preds[-1]["counters"], "probe": preds[-1]["probe"],
                                 "note": "refresh phase 0; on the card the phase is not controlled"}}
-    bundle.meta = {**old.meta, "info": img.info, "predicted": predicted, "program": "early loads (ADR-0032, option A)",
-                   "base_image_sha256": old.sha256}
-    tag = model + "-early"
+    program = ("early loads (ADR-0032, option A)" if config == "n16t" else
+               "early loads, 512-bit weight rows, ARGMAX over 16 logits (ADR-0032, options A + B + C8 + D)")
+    bundle.meta = {**old.meta, "info": img.info, "predicted": predicted, "program": program,
+                   "base_image_sha256": old.sha256, "config": config}
+    tag = model + ("-early" if config == "n16t" else "-" + config)
     bundle.save(BUNDLE / tag)
-    mhz = F2S.CONFIGS["n16t"].clock_mhz
+    mhz = spec.clock_mhz
     cyc, cyc0 = predicted[F2S.MEM_SRAM]["counters"]["cycles"], old.meta["predicted"][F2S.MEM_SRAM]["counters"]["cycles"]
     res = {"kind": "software: golden machine and cycle model, nothing on RTL or on a card",
-           "model": model, "config": "n16t", "clock_mhz": mhz, "program": bundle.meta["program"],
-           "image_sha256": bundle.sha256, "base_image_sha256": old.sha256,
-           "bytes_changed": sum(x != y for x, y in zip(bundle.data[lo:hi], old.data[lo:hi])),
-           "token_program": {"addr": lo, "instructions": old.token_len, "same_instructions": True},
+           "model": model, "config": config, "clock_mhz": mhz, "program": bundle.meta["program"],
+           "image_sha256": bundle.sha256, "base_image_sha256": old.sha256, "image_bytes": len(bundle.data),
+           **({"bytes_changed": sum(x != y for x, y in zip(bundle.data[lo:hi], old.data[lo:hi])),
+               "token_program": {"addr": lo, "instructions": old.token_len, "same_instructions": True}}
+              if config == "n16t" else
+              {"token_program": {"addr": bundle.token_addr, "instructions": bundle.token_len,
+                                 "instructions_before": old.token_len}}),
            "machine_tokens": MACHINE_TOKENS, "machine_equals_reference": same,
            "predicted": predicted, "predicted_before": old.meta["predicted"],
            "cycles": cyc, "cycles_before": cyc0, "seconds": time.time() - t0}
@@ -195,10 +207,11 @@ def main() -> None:
     ap.add_argument("--model", default="stories15M", choices=list(MODELS))
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--early", action="store_true", help="stage 22: the bundle <model>-early from the cache")
+    ap.add_argument("--config", default="n16t", help="with --early: n16t (bundle -early) or n16w (bundle -n16w)")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     a = ap.parse_args()
     if a.early:
-        return early(a.model, a.jobs)
+        return early(a.model, a.jobs, a.config)
     t0 = time.time()
     import sentencepiece
     wfile, text, tokfile = files(a.model)

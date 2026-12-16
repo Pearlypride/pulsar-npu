@@ -46,6 +46,9 @@ TOPS = [
     # the transformer unit (stage 18, ADR-0030)
     ("rtl/pulsar.f", "pulsar_top", {"N": 16, "AXI_DATA_W": 128, "W_PACK": 1, "W_AFF": 1, "W_ZP": 1,
                                     "TFM": 1, "KV_ROWS": 256}),
+    # eight weight rows per beat (stage 22, ADR-0032)
+    ("rtl/pulsar.f", "pulsar_top", {"N": 16, "AXI_DATA_W": 512, "WBUF_ROWS": 256, "W_PACK": 1, "W_AFF": 1,
+                                    "W_ZP": 1, "W_PAR": 8, "TFM": 1, "KV_ROWS": 256, "AMAX_PAR": 16}),
     ("fpga/aws_f2/cl_core.f", "pulsar_cl_core", {}),
     ("fpga/qmtech_xc7a100t/board_sim.f", "pulsar_qmtech_top", {}),
 ]

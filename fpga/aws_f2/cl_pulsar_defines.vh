@@ -19,9 +19,11 @@
 `define PULSAR_W_PACK 0
 `define PULSAR_W_AFF 0
 `define PULSAR_W_ZP 0
+`define PULSAR_W_PAR 1
 `define PULSAR_TFM 0
 `define PULSAR_KV_ROWS 65536
 `define PULSAR_KV_LAT 3
+`define PULSAR_AMAX_PAR 1
 `define PULSAR_SRAM_AW 0
 `define PULSAR_SRAM_RD_LAT 10
 `define PULSAR_SRAM_B_LAT 4

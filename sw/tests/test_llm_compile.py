@@ -125,3 +125,31 @@ def test_early_load_is_the_same_token_in_fewer_cycles(setup):
     assert base["cycles"] < L.predicted(sp, bo, 1, 0)[0]["cycles"]
     for tok, pos in [(0, 0), (63, 15), (17, 7)]:
         assert L.predicted(sp, bn, tok, pos)[0] == base, (tok, pos)
+
+
+@pytest.mark.parametrize("fmt", ["AF4", "INT8"])
+def test_wide_weight_path_is_the_same_token_in_fewer_cycles(fmt):
+    """ADR-0032, options B + C8 + D (configuration n16w): eight weight rows per beat, the
+    side row read under the first beat, ARGMAX over 16 logits per cycle. The same tokens as
+    the integer reference on the golden machine; one cycle count for every token and
+    position, smaller than on n16t with the same program order."""
+    from pulsar.f2 import llm as L
+    from pulsar.f2 import spec as S
+    mc = M.Config(d=128, layers=2, heads=4, kv_heads=4, ffn=192, vocab=64, rope_theta=100.0, max_seq=16)
+    m = M.random_model(mc, seed=7)
+    rng = np.random.default_rng(8)
+    wins = [rng.integers(0, mc.vocab, 16) for _ in range(12)]
+    q = B.quantize(m, B.Calib(m, wins, rows=8), wins, fmt, method="round" if fmt == "INT8" else "gptq",
+                   aff_group=1)
+    old, new = S.CONFIGS["n16t"].on_sram(), S.CONFIGS["n16w"].on_sram()
+    assert new.cfg.w_par == 8 and new.cfg.amax_par == 16 and new.cfg.wrow_bytes == new.cfg.beat_bytes == 64
+    for early in (False, True):
+        img = compile_llm(q, new.cfg, 1 << 21, early_load=early)
+        for prompt in ([1], [5, 9, 3]):
+            assert run_tokens(Machine(new.cfg, img.data), img, prompt, 12) == q.generate(prompt, 12)
+        b = L.bundle_of(img)
+        base = L.predicted(new, b, 1, 0)[0]
+        for tok, pos in [(0, 0), (63, 15), (17, 7)]:
+            assert L.predicted(new, b, tok, pos)[0] == base, (tok, pos)
+        ref = L.predicted(old, L.bundle_of(compile_llm(q, old.cfg, 1 << 21, early_load=early)), 1, 0)[0]
+        assert base["cycles"] < ref["cycles"]

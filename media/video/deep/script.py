@@ -312,14 +312,14 @@ LINES = [
      "Every operation takes a fixed number of cycles.",
      "Блок трансформера рядом с массивом делает нормализацию, поворотные позиции, внимание и {t:MLP|эм-эл-пэ}. "
      "Каждая операция — фиксированное число тактов.",
-     {"k": "code", "path": "sw/pulsar/llm/compile.py", "a": 324, "b": 347, "hl": [326, 331, 334, 344]}),
+     {"k": "code", "path": "sw/pulsar/llm/compile.py", "a": 347, "b": 370, "hl": [349, 354, 357, 367]}),
     ("l3", "llm",
      "The {t:KV|K V} cache sits in the unit's own on-chip memory, {n:kv_bytes} bytes. Attention always walks all "
      "{n:llm_ctx} positions, so the time does not depend on the place in the text.",
      "{t:KV|Кей-вэ}-кэш лежит в собственной памяти блока на кристалле: {n:kv_bytes} "
      "{p:kv_bytes:байт|байта|байт}. Внимание всегда проходит все {n:llm_ctx} "
      "{p:llm_ctx:позицию|позиции|позиций}, поэтому время не зависит от места в тексте.",
-     {"k": "code", "path": "rtl/tfm/pulsar_tfm.sv", "a": 371, "b": 382, "hl": [373, 375]}),
+     {"k": "code", "path": "rtl/tfm/pulsar_tfm.sv", "a": 375, "b": 386, "hl": [377, 379]}),
     ("l4", "llm",
      "This is the card, recorded. Every token: {n:sram_cycles} cycles, {n:sram_ms} milliseconds.",
      "Это запись с карты. Каждый токен — {n:sram_cycles} {p:sram_cycles:такт|такта|тактов}, {n:sram_ms} "

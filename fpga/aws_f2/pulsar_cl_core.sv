@@ -38,9 +38,11 @@ module pulsar_cl_core #(
     parameter bit          W_PACK      = 1'b0,   // weight decoder (ADR-0024)
     parameter bit          W_AFF       = 1'b0,   // decoder v2: affine formats (ADR-0027)
     parameter bit          W_ZP        = 1'b0,   // decoder v2: zero points
+    parameter int unsigned W_PAR       = 1,      // weight rows per beat (ADR-0032)
     parameter bit          TFM         = 1'b0,   // transformer unit (ADR-0030)
     parameter int unsigned KV_ROWS     = 65536,  // its key / value memory, rows of N bytes
     parameter int unsigned KV_LAT      = 3,      // read latency of that memory
+    parameter int unsigned AMAX_PAR    = 1,      // logits ARGMAX compares per cycle (ADR-0032)
     parameter int unsigned SRAM_AW     = 0,      // on-chip memory: 2**SRAM_AW x 64 bytes; 0 none
     parameter int unsigned SRAM_RD_LAT = 10,     // its timing (pulsar.perf.f2.F2_SRAM)
     parameter int unsigned SRAM_B_LAT  = 4,
@@ -282,9 +284,11 @@ module pulsar_cl_core #(
       .W_PACK     (W_PACK),
       .W_AFF      (W_AFF),
       .W_ZP       (W_ZP),
+      .W_PAR      (W_PAR),
       .TFM        (TFM),
       .KV_ROWS    (KV_ROWS),
-      .KV_LAT     (KV_LAT)
+      .KV_LAT     (KV_LAT),
+      .AMAX_PAR   (AMAX_PAR)
   ) u_pulsar (
       .clk_i,
       .rst_i,

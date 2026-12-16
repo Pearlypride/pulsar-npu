@@ -81,7 +81,7 @@ SV_SRCS := $(sort $(shell find $(ROOT)/rtl $(ROOT)/fpga -type f \( -name '*.sv' 
 BOARD_DIR := $(ROOT)/fpga/qmtech_xc7a100t
 
 
-.PHONY: f2-llm-s6a receipts-s6a receipts-s6a-local llm-early llm-early-local llm-speed llm-speed-local deep-video deep-video-local deep-short deep-short-local deep-short-stills deep-stills deep-voice-gen deep-voice-select video video-local video-here video-voice video-voice-gen video-voice-select video-voice-check video-shots receipts-s5 receipts-s5-local receipts-s4 receipts-s4-local gpu-prep gpu-prep-local f2-llm f2-hw f2-hw-local f2-bus f2-bus-local f2-det f2-det-local f2-det16 f2-det16-local evidence-check evidence-recompute evidence-recompute-local bench-llm-f2 bench-llm-f2-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
+.PHONY: f2-wide-predict f2-wide-predict-local llm-wide llm-wide-local f2-llm-s6a receipts-s6a receipts-s6a-local llm-early llm-early-local llm-speed llm-speed-local deep-video deep-video-local deep-short deep-short-local deep-short-stills deep-stills deep-voice-gen deep-voice-select video video-local video-here video-voice video-voice-gen video-voice-select video-voice-check video-shots receipts-s5 receipts-s5-local receipts-s4 receipts-s4-local gpu-prep gpu-prep-local f2-llm f2-hw f2-hw-local f2-bus f2-bus-local f2-det f2-det-local f2-det16 f2-det16-local evidence-check evidence-recompute evidence-recompute-local bench-llm-f2 bench-llm-f2-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
 .PHONY: lab lab-vendor lab-pdf lab-pdf-investor lab-shot help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
         test test-sw test-rtl test-rtl-local test-random-init test-random-init-local test-random-init-ci \
         reset-audit synth synth-wfmt synth-wfmt-local ci ci-local clean distclean
@@ -116,6 +116,7 @@ else
 	$(VERILATOR) --lint-only -Wall -F $(SYNTH_FILELIST) --top-module pulsar_top -GW_PACK=1 -GW_AFF=1
 	$(VERILATOR) --lint-only -Wall -F $(SYNTH_FILELIST) --top-module pulsar_top -GW_PACK=1 -GW_AFF=1 -GW_ZP=1
 	$(VERILATOR) --lint-only -Wall -F $(SYNTH_FILELIST) --top-module pulsar_top -GW_PACK=1 -GW_AFF=1 -GW_ZP=1 -GTFM=1
+	$(VERILATOR) --lint-only -Wall -F $(SYNTH_FILELIST) --top-module pulsar_top -GAXI_DATA_W=512 -GWBUF_ROWS=256 -GW_PACK=1 -GW_AFF=1 -GW_ZP=1 -GW_PAR=8 -GTFM=1 -GAMAX_PAR=16
 	$(VERILATOR) --lint-only -Wall -F $(BOARD_DIR)/board_sim.f --top-module pulsar_qmtech_top
 	@[ -f $(BUILD_DIR)/litedram/sim/pulsar_litedram_sim.v ] || \
 	  $(PYTHON) $(ROOT)/fpga/litedram/gen_litedram.py --target sim \
@@ -126,6 +127,8 @@ else
 	$(VERILATOR) --lint-only -Wall -F $(ROOT)/fpga/aws_f2/cl_core.f --top-module pulsar_cl_core
 	$(VERILATOR) --lint-only -Wall -F $(ROOT)/fpga/aws_f2/cl_core.f --top-module pulsar_cl_core \
 	  -GN=32 -GAXI_DATA_W=256
+	$(VERILATOR) --lint-only -Wall -F $(ROOT)/fpga/aws_f2/cl_core.f --top-module pulsar_cl_core \
+	  -GAXI_DATA_W=512 -GWBUF_ROWS=256 -GW_PACK=1 -GW_AFF=1 -GW_ZP=1 -GW_PAR=8 -GTFM=1 -GAMAX_PAR=16
 	$(VERILATOR) --lint-only -Wall $(ROOT)/fpga/common/pulsar_uart_rx.sv \
 	  $(ROOT)/fpga/common/pulsar_uart_tx.sv $(BOARD_DIR)/qmtech_blink_top.sv
 endif
@@ -326,6 +329,14 @@ llm-early: ## Stage 22, option A: the bundle stories15M-early (LOADs of the next
 	$(call cloud_heavy,llm-early-local)
 llm-early-local:
 	$(PYTHON) $(ROOT)/benchmarks/llm_f2.py --early
+llm-wide: ## Stage 22, options B + C8 + D: the bundle stories15M-n16w for configuration n16w, golden machine and cycle model (cloud worker)
+	$(call cloud_heavy,llm-wide-local)
+llm-wide-local:
+	$(PYTHON) $(ROOT)/benchmarks/llm_f2.py --early --config n16w
+f2-wide-predict: ## Stage 22: cycle model of the control networks on n16w next to n16t (cloud worker) -> results/f2_n16w_predicted.json
+	$(call cloud_heavy,f2-wide-predict-local)
+f2-wide-predict-local:
+	$(PYTHON) $(ROOT)/benchmarks/f2_wide_predict.py
 llm-speed: ## Stage 22: profile of one token in the cycle model and the speed-up options (cloud worker) -> results/llm_speed.*
 	$(call cloud_heavy,llm-speed-local)
 llm-speed-local:

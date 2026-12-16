@@ -31,9 +31,16 @@ class PulsarConfig:
     w_aff: bool = False      # affine formats AF4 / AF3: 4-bit multiplier per lane and tile
                              # group (decoder v2, ADR-0027, RTL W_AFF); needs w_pack
     w_zp: bool = False       # zero point per lane and tile group (RTL W_ZP); needs w_aff
+    w_par: int = 1           # weight rows the decoder hands the array per cycle (ADR-0032, RTL
+                             # W_PAR). 1: one row per beat, a WBUF row is N bytes. > 1: a WBUF
+                             # row is one AXI beat of N * w_par / 2 bytes (w_par rows of 4-bit
+                             # codes or w_par / 2 rows of INT8); 8- and 4-bit formats only
     tfm: bool = False        # transformer unit: VEC instructions, LOAD V, indexed LOAD
     kv_rows: int = 65536     # its key / value memory: rows of N bytes (blocks * context * 2 * d / N)
     kv_lat: int = 3          # read latency of that memory, cycles
+    amax_par: int = 1        # logits ARGMAX compares per cycle (ADR-0032, option D; RTL
+                             # AMAX_PAR): 1, or N with a beat of N words of 32 bit. Then a
+                             # V row keeps its whole beat for ARGMAX (N multipliers)
                              # (stage 18, ADR-0030, RTL TFM)
 
     def __post_init__(self) -> None:
@@ -43,18 +50,49 @@ class PulsarConfig:
             raise ValueError("N*32 must be a multiple of axi_w (parameter rows)")
         if 256 % (self.axi_w // 8):
             raise ValueError("axi_w/8 must divide 256 (activation LUT rows)")
+        if self.amax_par != 1 and (not self.tfm or self.amax_par != self.n or self.axi_w != self.n * 32):
+            raise ValueError("amax_par: 1, or N with tfm and axi_w = N * 32")
         if self.w_pack and self.n < 4:
             raise ValueError("w_pack needs N >= 4 (codebook row of 128 bits)")
         if self.w_aff and not self.w_pack:
             raise ValueError("w_aff needs w_pack (the affine formats live in the decoder)")
         if self.w_zp and not self.w_aff:
             raise ValueError("w_zp needs w_aff")
+        if self.w_par != 1:
+            if not self.w_pack or self.w_par < 2 or self.w_par % 2 or self.n % self.w_par:
+                raise ValueError("w_par needs w_pack and must be an even divisor of N")
+            if self.axi_w != self.n * 4 * self.w_par:
+                raise ValueError("w_par: a WBUF row must be one AXI beat (axi_w = N * 4 * w_par)")
         if self.rq_lanes and (self.rq_lanes >= self.n or self.n % self.rq_lanes):
             raise ValueError("rq_lanes must be 0 or a proper divisor of N")
 
     @property
     def beat_bytes(self) -> int:
         return self.axi_w // 8
+
+    @property
+    def wrow_bytes(self) -> int:
+        """Bytes of one WBUF row (one AXI beat of a LOAD W; the low N bytes when w_par = 1)."""
+        return self.n if self.w_par == 1 else self.n * self.w_par // 2
+
+    def tile_rows(self, fmt: int) -> int:
+        """WBUF rows (= AXI beats in DRAM) of one packed N x N tile of format ``fmt``
+        (pulsar.wfmt.Fmt). The bytes of a tile are the same for every w_par."""
+        from .wfmt.formats import bits_of
+        bits = bits_of(fmt)
+        if self.w_par != 1 and bits not in (4, 8):
+            raise ValueError("w_par > 1: 8- and 4-bit weight formats only")
+        return -(-self.n * self.n * bits // (8 * self.wrow_bytes))
+
+    def burst_beats(self, bits: int = 8) -> int:
+        """Beats of the weight burst of a tile with ``bits``-wide codes."""
+        return self.n if self.w_par == 1 else self.n * self.n * bits // (8 * self.wrow_bytes)
+
+    @property
+    def cb_load_cycles(self) -> int:
+        """Cycles a codebook / affine tile spends on its side row before the burst (the
+        wide decoder reads the row under the first beat)."""
+        return 2 if self.w_par == 1 else 0
 
     @property
     def p_row_beats(self) -> int:
@@ -73,7 +111,9 @@ class PulsarConfig:
                 **({} if self.act_lut else {"ACT_LUT": 0}),
                 **({"W_PACK": 1} if self.w_pack else {}),
                 **({"W_AFF": 1} if self.w_aff else {}), **({"W_ZP": 1} if self.w_zp else {}),
-                **({"TFM": 1, "KV_ROWS": self.kv_rows, "KV_LAT": self.kv_lat} if self.tfm else {})}
+                **({"W_PAR": self.w_par} if self.w_par != 1 else {}),
+                **({"TFM": 1, "KV_ROWS": self.kv_rows, "KV_LAT": self.kv_lat} if self.tfm else {}),
+                **({"AMAX_PAR": self.amax_par} if self.amax_par != 1 else {})}
 
     @property
     def wdec_latency(self) -> int:

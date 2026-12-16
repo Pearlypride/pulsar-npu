@@ -1,0 +1,76 @@
+{
+ "kind": "simulation: the cycle model of the F2 path, on-chip memory (exact model, ADR-0028); cycles_ddr4_ideal: the DDR4 model without refresh",
+ "clock_mhz": 250.0,
+ "rows": [
+  {
+   "config": "n16t",
+   "net": "selftest",
+   "wfmt": "INT8",
+   "image_bytes": 84272,
+   "weight_bytes": 12288,
+   "fits_on_chip_memory": true,
+   "instructions": 139,
+   "cycles": 3755,
+   "cycles_ddr4_ideal": 4101
+  },
+  {
+   "config": "n16w",
+   "net": "selftest",
+   "wfmt": "INT8",
+   "image_bytes": 100656,
+   "weight_bytes": 12288,
+   "fits_on_chip_memory": true,
+   "instructions": 139,
+   "cycles": 2997,
+   "cycles_ddr4_ideal": 3378
+  },
+  {
+   "config": "n16t",
+   "net": "mnist",
+   "wfmt": "AF4",
+   "image_bytes": 161584,
+   "weight_bytes": 66432,
+   "fits_on_chip_memory": true,
+   "instructions": 619,
+   "cycles": 23864,
+   "cycles_ddr4_ideal": 24281
+  },
+  {
+   "config": "n16w",
+   "net": "mnist",
+   "wfmt": "AF4",
+   "image_bytes": 280368,
+   "weight_bytes": 66432,
+   "fits_on_chip_memory": true,
+   "instructions": 619,
+   "cycles": 18126,
+   "cycles_ddr4_ideal": 19282
+  },
+  {
+   "config": "n16t",
+   "net": "resnet18",
+   "wfmt": "AF4",
+   "image_bytes": 14122144,
+   "weight_bytes": 6594816,
+   "fits_on_chip_memory": true,
+   "instructions": 169154,
+   "cycles": 10016402,
+   "cycles_ddr4_ideal": 10054641
+  },
+  {
+   "config": "n16w",
+   "net": "resnet18",
+   "wfmt": "AF4",
+   "image_bytes": 27761824,
+   "weight_bytes": 6594816,
+   "fits_on_chip_memory": false,
+   "instructions": 169154,
+   "cycles": null,
+   "cycles_ddr4_ideal": 9675518
+  }
+ ],
+ "ratio": {
+  "selftest INT8": 1.253,
+  "mnist AF4": 1.317
+ }
+}

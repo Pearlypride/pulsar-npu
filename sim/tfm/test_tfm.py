@@ -50,7 +50,7 @@ class TB:
                                                              p("TF", 96))
         self.hd = self.d // self.heads
         self.rng = np.random.default_rng(simlib.seed_from_env())
-        self.cfg = SimpleNamespace(n=N)
+        self.cfg = SimpleNamespace(n=N, amax_par=1)
         self.acc = np.zeros((p("ACC_ROWS", 128), N), np.int64)
         self.abuf = np.zeros((p("ABUF_ROWS", 64), N), np.int64)      # the model's
         self.hw_abuf = np.zeros_like(self.abuf)                      # what the DUT wrote

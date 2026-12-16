@@ -183,19 +183,28 @@ def _layer_data(mem: _Mem, cfg: PulsarConfig, L, align: int = 0) -> dict:
         t = L.w8.astype(np.int64).reshape(pt, n, kt, n).transpose(0, 2, 3, 1)              # [pb, kb, in, out]
         w, ws = _blocks(mem, [np.concatenate([wfmt.pack_tile(t[pb, kb], Fmt.INT8) for kb in range(kt)])
                               .astype(np.int8).view(np.uint8).reshape(-1) for pb in range(pt)], align)
-        return {"fmt": Fmt.INT8, "pt": pt, "kt": kt, "w": w, "trows": n, "srows": 0, "wstride": ws,
+        return {"fmt": Fmt.INT8, "pt": pt, "kt": kt, "w": w, "trows": cfg.tile_rows(Fmt.INT8), "srows": 0, "wstride": ws,
                 "packed": not align}
     assert L.fmt == "AF4" and L.info.get("group") == 1 and cfg.w_aff, "INT8 or AF4 with G = 1"
     fmt = Fmt.AF4
     codes = L.info["codes"].astype(np.int64).reshape(pt, n, kt, n).transpose(0, 2, 3, 1)   # [pb, kb, in, out]
     side = wfmt.affine.side_bytes(L.info["m"], L.info["z"]).reshape(pt, n, kt)             # [pb, lane, kb]
-    trows = wfmt.tile_rows(n, fmt)
-    w, ws = _blocks(mem, [np.concatenate([wfmt.pack_tile(codes[pb, kb], fmt) for kb in range(kt)])
-                          .astype(np.uint8).reshape(-1) for pb in range(pt)], align)
+    trows = cfg.tile_rows(fmt)
+    wb = [np.concatenate([wfmt.pack_tile(codes[pb, kb], fmt) for kb in range(kt)])
+          .astype(np.uint8).reshape(-1) for pb in range(pt)]
     srows = -(-kt // AFF_GROUPS_PER_ROW)
-    s, ss = _blocks(mem, [np.stack([side_row(side[pb, :, r * AFF_GROUPS_PER_ROW:(r + 1) * AFF_GROUPS_PER_ROW].T, n)
-                                    for r in range(srows)]).astype("<u4").view(np.uint8).reshape(-1)
-                          for pb in range(pt)], align)
+    sb = [np.stack([side_row(side[pb, :, r * AFF_GROUPS_PER_ROW:(r + 1) * AFF_GROUPS_PER_ROW].T, n)
+                    for r in range(srows)]).astype("<u4").view(np.uint8).reshape(-1) for pb in range(pt)]
+    wsize = -(-len(wb[0]) // mem.bb) * mem.bb
+    if align and cfg.w_par != 1 and wsize + len(sb[0]) <= -(-wsize // align) * align:
+        # 64-byte beats (ADR-0032): the side rows of a block lie in the padding after its
+        # weights, so the indexed table is one array of blocks, not two
+        w, ws = _blocks(mem, [np.concatenate([x, np.zeros(wsize - len(x), np.uint8), y])
+                              for x, y in zip(wb, sb)], align)
+        s, ss = w + wsize, ws
+    else:
+        w, ws = _blocks(mem, wb, align)
+        s, ss = _blocks(mem, sb, align)
     # what the decoder makes of it must be the reference's weights
     chk = wfmt.decode_tile(wfmt.pack_tile(codes[0, 0], fmt), n, fmt, 0, None, side[0, :, 0], cfg.w_zp)
     assert np.array_equal(chk, L.w8[:n, :n].T.astype(np.int64)), "decoder and reference disagree"
@@ -208,7 +217,8 @@ def compile_llm(q: QModel, cfg: PulsarConfig, mem_bytes: int, context: int | Non
     c, n, bb = q.cfg, cfg.n, cfg.beat_bytes
     ctx = context or c.max_seq
     b = q.bits
-    assert cfg.tfm and bb == n == 16, "a TFM configuration with N = 16 and a 128-bit port"
+    assert cfg.tfm and n == 16 and bb == cfg.wrow_bytes, \
+        "a TFM configuration with N = 16 and a WBUF row per beat (128 bit, or 512 with w_par = 8)"
     assert all(b[k] == 8 for k in ("n", "qk", "v", "p", "a", "g", "u", "sg", "m")) and b["res"] == 16, \
         "the transformer unit has INT8 activations and an INT16 residual stream"
     assert c.kv_heads == c.heads and q.emb_table is None and ctx % n == 0
@@ -219,10 +229,17 @@ def compile_llm(q: QModel, cfg: PulsarConfig, mem_bytes: int, context: int | Non
     mem = _Mem(mem_bytes, bb)
     wpr = n * 8 // 32                                        # parameter words per row
 
+    def beats(rows: np.ndarray) -> np.ndarray:
+        """[R, N] bytes -> R beats: a scratchpad row of N bytes is the low bytes of its beat."""
+        out = np.zeros((len(rows), bb), np.uint8)
+        out[:, :n] = rows
+        return out
+
     def vwords(words) -> tuple:
         words = np.asarray(words, np.uint32)
         rows = -(-len(words) // wpr)
-        return mem.put(np.pad(words, (0, rows * wpr - len(words))).astype("<u4").view(np.uint8)), rows
+        raw = np.pad(words, (0, rows * wpr - len(words))).astype("<u4").view(np.uint8).reshape(rows, n)
+        return mem.put(beats(raw).reshape(-1)), rows
 
     def rq_words(L) -> tuple:
         return vwords(word(L.m, L.sh))
@@ -230,12 +247,16 @@ def compile_llm(q: QModel, cfg: PulsarConfig, mem_bytes: int, context: int | Non
     # ------------------------------------------------------------------ the image
     prog_room = mem.put(np.zeros(0, np.uint8))               # programs first, filled in at the end
     ident = None
-    lay = {name: _layer_data(mem, cfg, L, BLOCK if name == "head" else 0) for name, L in q.lin.items()}
+    lay = {name: _layer_data(mem, cfg, L, BLOCK * bb // n if name == "head" else 0) for name, L in q.lin.items()}
     head = lay["head"]
     assert head["kt"] * n <= cfg.acc_rows and (head["kt"] + 1) * n <= cfg.abuf_rows
     m_row, m_dim, sh_e = q.emb
     assert int(m_row.max()) < 1 << 31 and int(m_row.min()) >= 0
-    mrow_addr, _ = vwords(m_row)                             # 4 tokens per row
+    apr = cfg.amax_par if cfg.amax_par != 1 else wpr        # tokens per V row of the ARGMAX
+    if cfg.amax_par != 1:                                    # a whole beat of multipliers per row
+        mrow_addr = mem.put(np.pad(np.asarray(m_row, np.uint32), (0, -len(m_row) % apr)).astype("<u4").view(np.uint8))
+    else:
+        mrow_addr, _ = vwords(m_row)                         # 4 tokens per row
     # the same once more for the lookup of one row: every row on its own 64-byte beat
     mrow_rows = -(-len(m_row) // wpr)
     mrow_ix, mrow_stride = _blocks(mem, list(np.pad(np.asarray(m_row, np.uint32), (0, mrow_rows * wpr - len(m_row)))
@@ -245,9 +266,11 @@ def compile_llm(q: QModel, cfg: PulsarConfig, mem_bytes: int, context: int | Non
     cs = (np.rint(np.cos(ang) * (1 << ROPE_Q)).astype(np.int64) & 0xFFFF) \
         | ((np.rint(np.sin(ang) * (1 << ROPE_Q)).astype(np.int64) & 0xFFFF) << 16)
     rope_rows = -(-h2 // wpr)
-    rope_addr, rope_stride = _blocks(mem, list(np.pad(cs, ((0, 0), (0, rope_rows * wpr - h2))).astype("<u4")
-                                               .view(np.uint8).reshape(ctx, -1)), 128)
-    assert rope_rows * bb <= 128 and head["kt"] * head["trows"] * bb <= 4096
+    rope_align = 128 * bb // n                               # one burst per position
+    rope_addr, rope_stride = _blocks(mem, [beats(r.reshape(rope_rows, n)).reshape(-1) for r in
+                                           np.pad(cs, ((0, 0), (0, rope_rows * wpr - h2))).astype("<u4")
+                                           .view(np.uint8).reshape(ctx, -1)], rope_align)
+    assert rope_rows * bb <= rope_align and head["kt"] * head["trows"] * bb <= 4096
 
     def norm_words(key) -> tuple:
         m, k = q.norm[key]
@@ -266,7 +289,7 @@ def compile_llm(q: QModel, cfg: PulsarConfig, mem_bytes: int, context: int | Non
                                                                     sha * np.ones(d, np.int64))])),
                   "mlp": vwords(word(mm * np.ones(f, np.int64), shm * np.ones(f, np.int64))),
                   "lut": mem.put(table.astype(np.int8).view(np.uint8))}
-    ident = mem.put(np.eye(n, dtype=np.uint8))
+    ident = mem.put(beats(np.eye(n, dtype=np.uint8)).reshape(-1))
 
     # ------------------------------------------------------------------ programs
     a_h, a_a, a_m, a_id = 0, d // n, 0, max(d, f) // n + d // n   # ABUF rows: norm out, mix, MLP, one-hot
@@ -349,9 +372,9 @@ def compile_llm(q: QModel, cfg: PulsarConfig, mem_bytes: int, context: int | Non
                      st.cap[Buf.P] // head["srows"] if head["srows"] else 1 << 30))
     for pb in range(0, head["pt"], per):
         cnt = min(per, head["pt"] - pb)
-        st.room(w=cnt * head["kt"] * head["trows"], p=cnt * head["srows"], v=cnt * n // wpr)
+        st.room(w=cnt * head["kt"] * head["trows"], p=cnt * head["srows"], v=cnt * n // apr)
         blocks(head, pb, cnt, a_h, 0)
-        p_m = st.load(Buf.V, mrow_addr + pb * n // wpr * bb, cnt * n // wpr) * wpr
+        p_m = st.load(Buf.V, mrow_addr + pb * n // apr * bb, cnt * n // apr) * wpr
         st.comp.append(Vec(Sub.ARGMAX, n=cnt * n, src=0, p=p_m, aux=int(pb == 0), aux2=pb * n))
     st.end()
     token = st.prog

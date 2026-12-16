@@ -36,7 +36,8 @@ Operations (VEC sub-codes, fields n / src / dst / p / aux / aux2 of the instruct
           mix with the values, requantize (word p + 1 + j) -> ABUF rows from dst
   MLP     y[j] = sat8(rshift(lut[ta[j]] * tb[j] * m[j], sh[j])) -> ABUF rows from dst
           (lut: the activation table, LOAD L, indexed by the byte of ta[j])
-  ARGMAX  acc[j] * word[p + j] (unsigned 32) over n elements from ACC row src; a strictly
+  ARGMAX  acc[j] * word[p + j] (unsigned 32) over n elements from ACC row src (with
+          amax_par = N: word j % N of the whole beat of V row p / 4 + j / N); a strictly
           larger product replaces the best; aux bit 0 starts a new search; element j is
           token aux2 + j; next = the best token so far
 """
@@ -111,6 +112,7 @@ class TfmUnit:
         self.q = np.zeros(T_LEN, np.int64)
         self.kv = np.zeros((kv_blocks, kv_positions, 2, kv_d), np.int64)
         self.vp = np.zeros(VP_WORDS, np.uint32)
+        self.vw = np.zeros((VP_WORDS // 4, 16), np.uint32)   # whole beats of the V rows (amax_par = N)
         self.best = (0, 0)
         self.token = self.pos = self.next = 0
         self.tap = None          # optional tap(first_token, products) of every ARGMAX (receipts)
@@ -238,7 +240,14 @@ class TfmUnit:
         self._to_abuf(m, i.dst, sat(rshift(g * self.tb[:i.n] * _m(w), _sh(w)), 8))
 
     def _argmax(self, m, i: Vec) -> None:
-        prod = self._acc(m, i.src, i.n) * self._words(i.p, i.n).astype(np.int64)
+        if m.cfg.amax_par != 1:                            # N logits per V row: row p / 4 + r
+            lanes = m.cfg.amax_par
+            if i.n % lanes or i.p % 4 or i.p // 4 + i.n // lanes > len(self.vw):
+                raise TfmError("ARGMAX: whole rows of logits and V rows in range")
+            words = self.vw[i.p // 4:i.p // 4 + i.n // lanes, :lanes].reshape(-1)
+        else:
+            words = self._words(i.p, i.n)
+        prod = self._acc(m, i.src, i.n) * words.astype(np.int64)
         if self.tap is not None:
             self.tap(i.aux2, prod)
         best = None if i.aux & 1 else self.best

@@ -473,16 +473,23 @@ def test_cl_n16t():
     _run("n16t", ["cl_registers", "cl_llm"])
 
 
+def test_cl_n16w():
+    """Stage 22 (ADR-0032): the 512-bit weight path (eight weight rows per cycle) with the
+    transformer unit and the 16 MiB on-chip memory; networks and a language model."""
+    _run("n16w", ["cl_registers", "cl_selftest", "cl_mnist", "cl_sram", "cl_llm"])
+
+
 def test_cl_n16s():
     """The fallback configuration: on-chip memory and probes without the weight decoder."""
     _run("n16s", ["cl_registers", "cl_sram"])
 
 
 def test_cl_resnet18():
-    """Opt-in (RESNET18_F2=1): the whole ResNet-18 through the F2 CL, N = 16."""
+    """Opt-in (RESNET18_F2=1): the whole ResNet-18 through the F2 CL, N = 16
+    (RESNET18_F2_CONFIG picks the configuration, n16 by default)."""
     if os.environ.get("RESNET18_F2", "0") == "0":
         pytest.skip("set RESNET18_F2=1 to run")
-    _run("n16", "cl_resnet18", {"PULSAR_P_RESNET18_F2": "1"})
+    _run(os.environ.get("RESNET18_F2_CONFIG", "n16"), "cl_resnet18", {"PULSAR_P_RESNET18_F2": "1"})
 
 
 def test_cl_n32():

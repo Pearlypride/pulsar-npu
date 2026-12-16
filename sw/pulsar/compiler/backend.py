@@ -42,7 +42,7 @@ from ..config import PulsarConfig
 from ..golden.postproc import FUNC_NONE, FUNC_RELU, quantize_multiplier
 from ..isa.encoding import Buf, Conv, End, Load, Pool, Program, Queue, Store, Sync, encode
 from .ir import AddLayer, ConvLayer, Network, PoolLayer, TensorSpec
-from .layers import DramImage, _params_rows, _rows_to_beats, add_multipliers
+from .layers import DramImage, _params_rows, _rows_to_beats, _w_beats, add_multipliers
 
 CH_A, CH_O, CH_W = 0, 1, 2
 _FUNCS = {"none": FUNC_NONE, "relu": FUNC_RELU}
@@ -244,7 +244,7 @@ class WsConvBackend:
         tiw = srcs[0].wp if tw == ow else (tw - 1) * s + kw     # ABUF row stride of a tile
         tiles = [(oy0, min(th, oh - oy0), ox0, min(tw, ow - ox0))
                  for oy0 in range(0, oh, th) for ox0 in range(0, ow, tw)]
-        w_fmt, trows, prow = 0, n, 3
+        w_fmt, trows, prow = 0, self.cfg.tile_rows(0), 3
         if kind != "conv":                    # constants: one parameter set (+ 2 tiles)
             whole, chunks = True, [[(0, 1)] for _ in range(cbo)]
         else:
@@ -255,7 +255,7 @@ class WsConvBackend:
                                               f"({wq.label}) need a W_PACK configuration")
                 assert wq.n == n, f"{layer.name}: weights quantized for N = {wq.n}"
                 w_fmt = int(wq.fmt)
-            trows = wfmt.tile_rows(n, w_fmt)
+            trows = self.cfg.tile_rows(w_fmt)
             per_pb = kh * kw * cbi
             prow = 4 if wfmt.is_codebook(w_fmt) else 3
             if wfmt.is_affine(w_fmt):                         # + the side rows (ADR-0027)
@@ -302,8 +302,8 @@ class WsConvBackend:
         if p.kind == "add":
             ma, mb, scale = add_multipliers(L.x.scale, L.x2.scale, L.y.scale)
             diag = np.concatenate([np.eye(n, dtype=np.int64) * ma, np.eye(n, dtype=np.int64) * mb])
-            p.w_addr = img.alloc(2 * n * bb)
-            img.put(p.w_addr, _rows_to_beats(diag, bb))
+            p.w_addr = img.alloc(2 * p.trows * bb)
+            img.put(p.w_addr, _w_beats(self.cfg, diag))
             bias = -(ma * L.x.zero_point + mb * L.x2.zero_point)
             p.p_addr = img.alloc(3 * 4 * n)
             img.put(p.p_addr, self._params_set(bias, scale, L.y.zero_point, _FUNCS[L.func], 1))
@@ -318,7 +318,7 @@ class WsConvBackend:
                  for kx in range(L.kw) for cb in range(p.cbi)]
         w_rows = np.concatenate([
             wfmt.pack_tile(wpad[ky, kx, cb * n:(cb + 1) * n, pb * n:(pb + 1) * n], p.w_fmt)
-            for pb, ky, kx, cb in order])
+            for pb, ky, kx, cb in order]).reshape(-1, self.cfg.wrow_bytes)
         if L.wq is not None:                  # the packed tiles decode to the IR's weights
             tb = L.wq.tables
             per_pb = L.kh * L.kw * p.cbi
@@ -336,7 +336,7 @@ class WsConvBackend:
                 assert np.array_equal(eff, ref), f"{L.name}: packed tile != effective weights"
         p.w_addr = img.alloc(len(w_rows) * bb)
         img.put(p.w_addr, _rows_to_beats(w_rows, bb))
-        p.w_bytes = len(w_rows) * n + 4 * n * p.cbo * (p.prow - 3)   # + codebook / side rows
+        p.w_bytes = w_rows.size + 4 * n * p.cbo * (p.prow - 3)   # + codebook / side rows
         # bias folds the input zero point (ADR-0007); padded channels get neutral params.
         bias = np.asarray(L.bias, np.int64) - L.x.zero_point * np.asarray(L.w, np.int64).sum(axis=(0, 1, 2))
         qm = [quantize_multiplier(float(sc)) for sc in L.requant_scale]
@@ -442,7 +442,7 @@ class WsConvBackend:
             p = plans[key[0]]
             slot = idx % 2
             if p.kind == "add":
-                prog.append(Load(Buf.W, slot * self.w_half, p.w_addr, seg_rows=2 * n))
+                prog.append(Load(Buf.W, slot * self.w_half, p.w_addr, seg_rows=2 * p.trows))
             if p.kind != "conv":
                 prog.append(Load(Buf.P, slot * self.p_half, p.p_addr, seg_rows=3))
             elif p.whole:
@@ -561,7 +561,7 @@ class WsConvBackend:
                 for k, a_off in enumerate(p.a_offsets()):
                     cols = p.tile_cols(k, tw)
                     o = p.offset(k) if p.full_width else 0
-                    prog.append(Conv(w_addr=w_slot + k * n,
+                    prog.append(Conv(w_addr=w_slot + k * p.trows,
                                      a_base=a_slot + a_off + o,
                                      a_stride_x=1, a_stride_y=cols, m_x=tw, m_y=th,
                                      acc_addr=o_slot, acc=k > 0, act=k == 1, p_addr=p_slot))

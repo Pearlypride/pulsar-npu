@@ -30,9 +30,12 @@ module pulsar_top #(
     parameter bit W_PACK = 1'b0,  // 1: packed weight formats + weight decoder (ADR-0024)
     parameter bit W_AFF = 1'b0,  // 1: decoder v2, affine formats with a multiplier (ADR-0027)
     parameter bit W_ZP = 1'b0,  // 1: decoder v2 zero points (needs W_AFF)
+    // Weight rows per beat (ADR-0032). > 1: WBUF rows of W_PAR * N * 4 bits = AXI_DATA_W.
+    parameter int unsigned W_PAR = 1,
     parameter bit TFM = 1'b0,  // 1: transformer unit, VEC instructions (ADR-0030); N = 16
     parameter int unsigned KV_ROWS = 65536,  // its key / value memory, rows of N bytes
-    parameter int unsigned KV_LAT = 3  // read latency of that memory
+    parameter int unsigned KV_LAT = 3,  // read latency of that memory
+    parameter int unsigned AMAX_PAR = 1  // logits ARGMAX compares per cycle: 1 or N (ADR-0032)
 ) (
     input  logic                    clk_i,
     input  logic                    rst_i,
@@ -369,17 +372,19 @@ module pulsar_top #(
   logic [AbAw-1:0] ab_raddr;
   logic [PbAw-1:0] pb_raddr;
   logic [AccAw-1:0] ob_waddr;
-  logic [N*8-1:0] wb_rdata, ab_rdata, ob_wdata;
+  localparam int unsigned WbW = (W_PAR == 1) ? N * 8 : W_PAR * N * 4;
+  logic [WbW-1:0] wb_rdata;
+  logic [N*8-1:0] ab_rdata, ob_wdata;
   logic [N*32-1:0] pb_rdata;
 
   pulsar_sram_1r1w #(
-      .WIDTH(N * 8),
+      .WIDTH(WbW),
       .DEPTH(WBUF_ROWS)
   ) u_wbuf (
       .clk_i,
       .we_i   (sp_we && sp_buf == pulsar_isa_pkg::BufW),
       .waddr_i(sp_row[WbAw-1:0]),
-      .wdata_i(sp_data[N*8-1:0]),
+      .wdata_i(sp_data[WbW-1:0]),
       .wmask_i(1'b1),
       .re_i   (wb_re),
       .raddr_i(wb_raddr),
@@ -462,6 +467,7 @@ module pulsar_top #(
       .W_PACK    (W_PACK),
       .W_AFF     (W_AFF),
       .W_ZP      (W_ZP),
+      .W_PAR     (W_PAR),
       .TFM       (TFM)
   ) u_compute (
       .clk_i,
@@ -509,7 +515,8 @@ module pulsar_top #(
         .ACC_ROWS  (ACC_ROWS),
         .ABUF_ROWS (ABUF_ROWS),
         .KV_ROWS   (KV_ROWS),
-        .KV_LAT    (KV_LAT)
+        .KV_LAT    (KV_LAT),
+        .AMAX_PAR  (AMAX_PAR)
     ) u_tfm (
         .clk_i,
         .rst_i,
@@ -527,7 +534,7 @@ module pulsar_top #(
         .ab_wdata_o (tfm_ab_wdata),
         .vp_we_i    (sp_we && sp_buf == pulsar_isa_pkg::BufV),
         .vp_row_i   (sp_row[9:0]),
-        .vp_data_i  (sp_data[N*8-1:0]),
+        .vp_data_i  (sp_data),
         .lut_we_i   (sp_we && sp_buf == pulsar_isa_pkg::BufL),
         .lut_row_i  (sp_row[LutAw-1:0]),
         .lut_data_i (sp_data)
@@ -541,7 +548,9 @@ module pulsar_top #(
     assign tfm_ab_waddr = '0;
     assign tfm_ab_wdata = '0;
     logic unused_tfm;
-    assign unused_tfm = &{1'b0, vec_start, acc_rdata, csr_pos, csr_token, KV_ROWS[0], KV_LAT[0]};
+    assign unused_tfm = &{
+      1'b0, vec_start, acc_rdata, csr_pos, csr_token, KV_ROWS[0], KV_LAT[0], AMAX_PAR[0]
+    };
   end
 
   assign all_idle = dmaq_empty && dq_idle && !dma_busy && cmpq_empty && cmp_idle;

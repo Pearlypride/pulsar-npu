@@ -48,7 +48,12 @@ module pulsar_compute #(
     parameter bit W_PACK = 1'b0,  // packed weight formats + decoder (ADR-0024); needs N >= 4
     parameter bit W_AFF = 1'b0,  // decoder v2: affine formats, w_fmt 7 (ADR-0027); needs W_PACK
     parameter bit W_ZP = 1'b0,  // decoder v2: zero point per lane; needs W_AFF
+    // Weight rows per beat (ADR-0032). > 1: a WBUF row is W_PAR * N * 4 bits, the burst of
+    // a tile is N / W_PAR beats (INT8: twice that), and a codebook / affine tile reads its
+    // side row under the first beat (no F_CB0 / F_CB1). Needs W_PACK; 8- and 4-bit formats.
+    parameter int unsigned W_PAR = 1,
     parameter bit TFM = 1'b0,  // transformer unit attached: VEC instructions (ADR-0030)
+    localparam int unsigned WbW = (W_PAR == 1) ? N * 8 : W_PAR * N * 4,
     localparam int unsigned WbAw = $clog2(WBUF_ROWS),
     localparam int unsigned AbAw = $clog2(ABUF_ROWS),
     localparam int unsigned AccAw = $clog2(ACC_ROWS),
@@ -71,7 +76,7 @@ module pulsar_compute #(
     // Scratchpad read ports.
     output logic wb_re_o,
     output logic [WbAw-1:0] wb_raddr_o,
-    input logic [N*8-1:0] wb_rdata_i,
+    input logic [WbW-1:0] wb_rdata_i,
     output logic ab_re_o,
     output logic [AbAw-1:0] ab_raddr_o,
     input logic [N*8-1:0] ab_rdata_i,
@@ -120,7 +125,7 @@ module pulsar_compute #(
   assign is_mm = op == pulsar_isa_pkg::OpGemm || op == pulsar_isa_pkg::OpConv;
   assign is_pool = op == pulsar_isa_pkg::OpPool;
   assign is_vec = TFM && op == pulsar_isa_pkg::OpVec;
-  assign is_cb = W_PACK && is_mm && f_kx[2];  // codebook formats: w_fmt >= 4
+  assign is_cb = W_PACK && W_PAR == 1 && is_mm && f_kx[2];  // codebook formats: w_fmt >= 4
   assign f_kx = q_insn_i[pulsar_isa_pkg::FKxLsb+:3];
   assign f_ky = q_insn_i[pulsar_isa_pkg::FKyLsb+:3];
   assign f_acc = q_insn_i[pulsar_isa_pkg::FAccBit];
@@ -157,7 +162,7 @@ module pulsar_compute #(
 
   front_e front_q, prm_next_q;
   logic [1:0] prm_k_q;
-  logic [$clog2(N)-1:0] beat_q;
+  logic [$clog2(N)-1:0] beat_q, beat_last;
   logic [WbAw-1:0] wptr_q;
   logic [23:0] act_i_q, act_m, act_m_q;  // act_m_q: registered ACT row count (timing)
 
@@ -198,7 +203,7 @@ module pulsar_compute #(
 
   assign burst_start = front_q == F_BURST_WAIT && !slot_valid_q;
   assign w_iss = burst_start || front_q == F_BURST;
-  assign burst_last_now = w_iss && (burst_start ? (N == 1) : (32'(beat_q) == N - 1));
+  assign burst_last_now = w_iss && (burst_start ? (N == 1) : (beat_q == beat_last));
   assign act_inj = front_q == F_ACT_RUN;
   assign act_m = 24'(f_mx) * 24'(f_my);
   assign prm_we = front_q == F_PRM && prm_k_q != 2'd0;
@@ -335,12 +340,17 @@ module pulsar_compute #(
   assign chan_o = f_chan;
 
   assign wb_re_o = w_iss;
-  assign pb_re_o = (front_q == F_PRM && prm_k_q != 2'd3) || front_q == F_CB0;
-  assign pb_raddr_o = PbAw'(f_paddr) + ((front_q == F_CB0) ? PbAw'(3) : PbAw'(prm_k_q));
+  // The side row of a codebook / affine tile: F_CB0, or under the first beat (W_PAR > 1).
+  logic side_rd;
+  assign side_rd = W_PACK && W_PAR != 1 && burst_start && f_kx[2];
+  assign pb_re_o = (front_q == F_PRM && prm_k_q != 2'd3) || front_q == F_CB0 || side_rd;
+  assign pb_raddr_o = PbAw'(f_paddr) + ((front_q == F_CB0 || side_rd) ? PbAw'(3) : PbAw'(prm_k_q));
 
   // Weight path to the array: direct (W_PACK = 0) or through the decoder.
   logic arr_w_valid, arr_w_last;
   logic [N*8-1:0] arr_w_row;
+  logic [N-1:0] arr_wp_valid;
+  logic [W_PAR*N*8-1:0] arr_wp_row;
   logic w_valid_q, w_last_q;
 
   always_ff @(posedge clk_i) begin
@@ -353,7 +363,68 @@ module pulsar_compute #(
     end
   end
 
-  if (W_PACK) begin : g_wdec
+  if (W_PACK && W_PAR != 1) begin : g_wpar
+    // One WBUF row per beat; the beats of a tile by its format.
+    localparam int unsigned BeatW = $clog2(2 * N / W_PAR);
+    logic [2:0] fmt, fmt_q, sh, sh_q;
+    logic [1:0] land_q, side_sel_q;
+    logic cb_we_q;
+    logic [$clog2(N)-1:0] last_q;
+
+    assign fmt = burst_start ? f_kx : fmt_q;
+    assign sh = burst_start ? f_ky : sh_q;
+    assign beat_last = last_q;
+    assign wb_raddr_o = burst_start ? WbAw'(f_w) : wptr_q;
+
+    always_ff @(posedge clk_i) begin
+      if (burst_start) begin
+        fmt_q      <= f_kx;
+        sh_q       <= f_ky;
+        side_sel_q <= f_ky[1:0];
+        last_q     <= $clog2(N)'((f_kx == 3'd0) ? 2 * N / W_PAR - 1 : N / W_PAR - 1);
+      end
+    end
+
+    always_ff @(posedge clk_i) begin
+      if (rst_i) begin
+        land_q  <= '0;
+        cb_we_q <= 1'b0;
+      end else begin
+        land_q  <= {land_q[0], burst_last_now};
+        cb_we_q <= side_rd;
+      end
+    end
+    assign land = land_q[1];
+
+    pulsar_wdec_par #(
+        .N    (N),
+        .W_PAR(W_PAR),
+        .W_AFF(W_AFF),
+        .W_ZP (W_ZP)
+    ) u_wdec (
+        .clk_i,
+        .rst_i,
+        .iss_i     (w_iss),
+        .beat_i    (burst_start ? '0 : BeatW'(beat_q)),
+        .fmt_i     (fmt),
+        .shift_i   (sh),
+        .row_i     (wb_rdata_i),
+        .cb_we_i   (cb_we_q),
+        .cb_row_i  (pb_rdata_i),
+        .side_sel_i(side_sel_q),
+        .w_valid_o (arr_wp_valid),
+        .w_row_o   (arr_wp_row)
+    );
+
+    assign arr_w_valid = 1'b0;
+    assign arr_w_last  = 1'b0;
+    assign arr_w_row   = '0;
+    logic unused_wpar;
+    assign unused_wpar = &{1'b0, w_valid_q, w_last_q};
+  end else if (W_PACK) begin : g_wdec
+    assign beat_last    = $clog2(N)'(N - 1);
+    assign arr_wp_valid = '0;
+    assign arr_wp_row   = '0;
     // Bit position of the beat inside the packed tile, in units of N bits (= bits per
     // lane): beat k starts at k * b. The row read is the one holding the beat's last bit.
     localparam int unsigned PosW = $clog2(N) + 4;
@@ -417,11 +488,14 @@ module pulsar_compute #(
     logic unused_wdec;
     assign unused_wdec = &{1'b0, wptr_q, w_valid_q, w_last_q, pos_hi[2:0]};
   end else begin : g_raw
-    assign wb_raddr_o  = burst_start ? WbAw'(f_w) : wptr_q;
-    assign land        = burst_last_now;
-    assign arr_w_valid = w_valid_q;
-    assign arr_w_last  = w_last_q;
-    assign arr_w_row   = wb_rdata_i;
+    assign beat_last    = $clog2(N)'(N - 1);
+    assign arr_wp_valid = '0;
+    assign arr_wp_row   = '0;
+    assign wb_raddr_o   = burst_start ? WbAw'(f_w) : wptr_q;
+    assign land         = burst_last_now;
+    assign arr_w_valid  = w_valid_q;
+    assign arr_w_last   = w_last_q;
+    assign arr_w_row    = wb_rdata_i;
   end
 
   // ------------------------------------------------------------------ slot + A-seq
@@ -545,25 +619,51 @@ module pulsar_compute #(
     end
   end
 
-  pulsar_systolic_array #(
-      .N        (N),
-      .IN_W     (8),
-      .ACC_W    (32),
-      .DSP_CHAIN(DSP_CHAIN),
-      .USE_DSP  (USE_DSP)
-  ) u_array (
-      .clk_i,
-      .rst_i,
-      .w_valid_i  (arr_w_valid),
-      .w_last_i   (arr_w_last),
-      .w_row_i    (arr_w_row),
-      .a_valid_i  (a_valid_q),
-      .a_flip_i   (a_flip_q),
-      .a_row_i    (ab_rdata_i),
-      .out_valid_o(arr_valid),
-      .out_flip_o (arr_flip),
-      .out_row_o  (arr_row)
-  );
+  if (W_PAR == 1) begin : g_arr
+    pulsar_systolic_array #(
+        .N        (N),
+        .IN_W     (8),
+        .ACC_W    (32),
+        .DSP_CHAIN(DSP_CHAIN),
+        .USE_DSP  (USE_DSP)
+    ) u_array (
+        .clk_i,
+        .rst_i,
+        .w_valid_i  (arr_w_valid),
+        .w_last_i   (arr_w_last),
+        .w_row_i    (arr_w_row),
+        .a_valid_i  (a_valid_q),
+        .a_flip_i   (a_flip_q),
+        .a_row_i    (ab_rdata_i),
+        .out_valid_o(arr_valid),
+        .out_flip_o (arr_flip),
+        .out_row_o  (arr_row)
+    );
+    logic unused_wp;
+    assign unused_wp = &{1'b0, arr_wp_valid, arr_wp_row};
+  end else begin : g_arr_par
+    pulsar_systolic_array_par #(
+        .N        (N),
+        .IN_W     (8),
+        .ACC_W    (32),
+        .DSP_CHAIN(DSP_CHAIN),
+        .USE_DSP  (USE_DSP),
+        .W_PAR    (W_PAR)
+    ) u_array (
+        .clk_i,
+        .rst_i,
+        .wp_valid_i (arr_wp_valid),
+        .wp_row_i   (arr_wp_row),
+        .a_valid_i  (a_valid_q),
+        .a_flip_i   (a_flip_q),
+        .a_row_i    (ab_rdata_i),
+        .out_valid_o(arr_valid),
+        .out_flip_o (arr_flip),
+        .out_row_o  (arr_row)
+    );
+    logic unused_w;
+    assign unused_w = &{1'b0, arr_w_valid, arr_w_last, arr_w_row};
+  end
 
   // ------------------------------------------------------------------ tags
   localparam int unsigned TagW = AccAw + 2;  // {act, acc, addr}

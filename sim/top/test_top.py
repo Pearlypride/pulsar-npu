@@ -76,7 +76,7 @@ def cfg_from_env() -> PulsarConfig:
                         w_pack=bool(simlib.param("W_PACK", 0)),
                         w_aff=bool(simlib.param("W_AFF", 0)), w_zp=bool(simlib.param("W_ZP", 0)),
                         tfm=bool(simlib.param("TFM", 0)), kv_rows=simlib.param("KV_ROWS", 65536),
-                        kv_lat=simlib.param("KV_LAT", 3))
+                        kv_lat=simlib.param("KV_LAT", 3), w_par=simlib.param("W_PAR", 1), amax_par=simlib.param("AMAX_PAR", 1))
 
 
 class TopTB:
@@ -324,7 +324,7 @@ async def act_standalone(dut):
 async def pool_ops(dut):
     """POOL (ADR-0017) on a random 10x10 activation tile: max 3x3 s2 and 1x1 through
     post-processing, sum 2x2 s2 into ACC + ACT, sum 8x1, GEMMs before and after."""
-    from pulsar.compiler.layers import DramImage, _params_rows, _rows_to_beats
+    from pulsar.compiler.layers import DramImage, _params_rows, _rows_to_beats, _w_beats
     from pulsar.golden.postproc import requant
     tb = TopTB(dut)
     n, bb, r = tb.cfg.n, tb.cfg.beat_bytes, tb.rng
@@ -336,8 +336,9 @@ async def pool_ops(dut):
             r.integers(-20, 20, n), r.integers(0, 2, n)) for _ in range(2)]
     a_addr = img.alloc(100 * bb)
     img.put(a_addr, _rows_to_beats(a, bb))
-    w_addr = img.alloc(n * bb)
-    img.put(w_addr, _rows_to_beats(w, bb))
+    wr = tb.cfg.tile_rows(0)                                  # WBUF rows of an INT8 tile
+    w_addr = img.alloc(wr * bb)
+    img.put(w_addr, _w_beats(tb.cfg, w))
     p_addr = img.alloc(6 * 4 * n)
     img.put(p_addr, np.concatenate([_params_rows(tb.cfg, *q) for q in prm]))
     out_addr = img.alloc(128 * bb)
@@ -352,7 +353,7 @@ async def pool_ops(dut):
     exp[96:106] = pp(a[10:20], 1)
     exp[112:122] = pp(np.stack([grid[y, 2:10].sum(axis=0) for y in range(10)]), 0)
     prog = Program([
-        Load(Buf.W, 0, w_addr, seg_rows=n), Load(Buf.A, 0, a_addr, seg_rows=100),
+        Load(Buf.W, 0, w_addr, seg_rows=wr), Load(Buf.A, 0, a_addr, seg_rows=100),
         Load(Buf.P, 0, p_addr, seg_rows=6),
         Sync(Queue.DMA, signal=True, chan=0), Sync(Queue.COMPUTE, wait=True, chan=0),
         Gemm(w_addr=0, a_base=50, acc_addr=80, m=8, act=True, p_addr=3),
@@ -380,7 +381,7 @@ async def pool_ops(dut):
 async def dma_boundaries(dut):
     """LOAD / STORE segments that straddle 4 KiB boundaries (split by the DMA), passed
     through an identity GEMM: output rows must equal input rows."""
-    from pulsar.compiler.layers import DramImage, _params_rows, _rows_to_beats
+    from pulsar.compiler.layers import DramImage, _params_rows, _rows_to_beats, _w_beats
     tb = TopTB(dut)
     cfg, n, bb = tb.cfg, tb.cfg.n, tb.cfg.beat_bytes
     await tb.start(1 << 16)
@@ -393,13 +394,13 @@ async def dma_boundaries(dut):
         stride = 4096 + 3 * bb                         # segment 1 crosses 12 KiB
         img.put(src0, _rows_to_beats(a[:half], bb))
         img.put(src0 + stride, _rows_to_beats(a[half:2 * half], bb))
-        img.put(0, _rows_to_beats(np.eye(n, dtype=np.int64), bb))
+        img.put(0, _w_beats(cfg, np.eye(n, dtype=np.int64)))
         img.put(1024, _params_rows(cfg, np.zeros(n), np.full(n, 1 << 23), np.full(n, 23),
                                    np.zeros(n), 0))
         dst = 5 * 4096 - (9 + trial) * bb
-        img.top = 6 * 4096
+        img.top = 8 * 4096                             # 64-byte beats: the output ends past 6 pages
         prog = Program([
-            Load(Buf.W, 0, 0, seg_rows=n), Load(Buf.P, 0, 1024, seg_rows=3),
+            Load(Buf.W, 0, 0, seg_rows=cfg.tile_rows(0)), Load(Buf.P, 0, 1024, seg_rows=3),
             Load(Buf.A, 0, src0, seg_count=2, seg_rows=half, dram_stride=stride),
             Sync(Queue.DMA, signal=True), Sync(Queue.COMPUTE, wait=True),
             Gemm(w_addr=0, a_base=0, acc_addr=0, m=2 * half, act=True, p_addr=0),
@@ -721,6 +722,8 @@ async def wfmt_layers(dut):
         af = wfmt.is_affine(fmt)
         if af and not tb.cfg.w_aff:
             continue
+        if tb.cfg.w_par != 1 and wfmt.bits_of(fmt) not in (4, 8):
+            continue                    # the wide decoder (ADR-0032): 8- and 4-bit codes
         ms = wfmt.max_shift(fmt)
         # GEMM: 3 x 2 tiles with ragged edges, a different shift per tile.
         m, k, p = 2 * n + 5, 3 * n - 1, 2 * n - 3
@@ -840,6 +843,37 @@ async def network_wfmt(dut):
 
 
 @cocotb.test()
+async def network_wide(dut):
+    """ADR-0032: compiled networks on a configuration with several weight rows per beat
+    (W_PAR > 1): INT8 and the 4-bit formats, one per layer and each in every layer, and a
+    residual network. Exact output per layer and exact latency (run_compiled)."""
+    from pulsar.compiler.testnets import SHAPES, random_net, random_resnet
+    from pulsar.wfmt.select import apply_formats, uniform_formats
+    tb = TopTB(dut)
+    if tb.cfg.w_par == 1:
+        return
+    n = tb.cfg.n
+    await tb.start(1 << 22)
+    base = random_net(np.random.default_rng(5), SHAPES)
+    names = [L.name for L in base.layers]
+    plans = {"mixed": dict(zip(names, ["AF4", "CB4", "INT8", "INT4", "AF4", "INT8"])),
+             "INT8": {}}
+    plans.update({f: uniform_formats(base, f) for f in ("INT4", "CB4", "AF4")})
+    for label, fm in plans.items():
+        net = apply_formats(base, {k: v for k, v in fm.items() if v != "INT8"}, n,
+                            aff_group=1 if label == "AF4" else 2, zp=tb.cfg.w_zp) if fm else base
+        cm = compile_network(net, tb.cfg, dram_size=1 << 22)
+        xq = tb.rng.integers(-128, 128, (net.input.h, net.input.w, net.input.c))
+        perf, _, _ = await tb.run_compiled(cm, xq, f"wide {label}")
+        dut._log.info("wide %s: %d cycles", label, perf["cycles"])
+    res = random_resnet(np.random.default_rng(4))
+    net = apply_formats(res, uniform_formats(res, "AF4"), n, zp=tb.cfg.w_zp)
+    cm = compile_network(net, tb.cfg, dram_size=1 << 22)
+    xq = tb.rng.integers(-128, 128, (net.input.h, net.input.w, net.input.c))
+    await tb.run_compiled(cm, xq, "wide resnet AF4")
+
+
+@cocotb.test()
 async def resnet_gptq_layers(dut):
     """Opt-in (RESNET_GPTQ_SAMPLE=<file written by benchmarks/wfmt_imagenette.py>): real
     ResNet-18 convolutions with GPTQ weights on the activations of a real image, on the
@@ -932,6 +966,8 @@ def tb_skip_mnist() -> bool:
     return simlib.param("MNIST_IMAGES", 4) == 0
 
 
+WIDE = PulsarConfig(axi_w=512, w_par=8, wbuf_rows=256, w_pack=True, w_aff=True, w_zp=True)
+
 TOP_CONFIGS = {
     "N4": PulsarConfig(n=4, axi_w=32, wbuf_rows=512, abuf_rows=512, acc_rows=128, pbuf_rows=48),
     "N8": PulsarConfig(n=8, axi_w=64, wbuf_rows=1024, abuf_rows=1024, acc_rows=256, pbuf_rows=48),
@@ -958,13 +994,28 @@ EXTRA = {"N16-out1": (PulsarConfig(dma_outstanding=1), ["gemv_bandwidth", "netwo
          # KV260 configuration with the weight decoder (ADR-0024)
          "N16-wp": (PulsarConfig(w_pack=True, w_aff=True, w_zp=True),
                     ["gemm_layers", "conv_layers", "network_random", "ddr_wcet", "wfmt_layers",
-                     "network_wfmt"])}
+                     "network_wfmt"]),
+         # ADR-0032: a 512-bit port, WBUF rows of one beat, eight weight rows per cycle
+         "N16-wide": (WIDE, ["gemm_layers", "conv_layers", "act_standalone", "pool_ops", "dma_boundaries",
+                             "network_random", "network_residual", "wfmt_layers", "network_wide"])}
 
 
 @pytest.mark.parametrize("name", list(TOP_CONFIGS) + list(EXTRA))
 def test_top(name):
     cfg, cases = (TOP_CONFIGS[name], None) if name in TOP_CONFIGS else EXTRA[name]
     simlib.run("pulsar_top", "test_top", cfg.rtl_params(), block="top", testcase=cases)
+
+
+def test_top_llm_wide():
+    """ADR-0032: the same on the configuration with eight weight rows per cycle."""
+    cfg = replace(WIDE, tfm=True, kv_rows=512)
+    simlib.run("pulsar_top", "test_top", cfg.rtl_params(), block="top-llm-wide", testcase="llm_tokens")
+
+
+def test_top_llm_wide_amax():
+    """ADR-0032, option D: the same with ARGMAX over 16 logits per cycle."""
+    cfg = replace(WIDE, tfm=True, kv_rows=512, amax_par=16)
+    simlib.run("pulsar_top", "test_top", cfg.rtl_params(), block="top-llm-wide-amax", testcase="llm_tokens")
 
 
 def test_top_llm():

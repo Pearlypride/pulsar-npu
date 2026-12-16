@@ -9,7 +9,7 @@
 # (scripts/f2_run.sh up --minutes N --session s4; setup) and is terminated by
 # `scripts/f2_run.sh down`.
 #
-#   scripts/f2_llm_session.sh <agfi> [repeats] [session] [bundle]
+#   scripts/f2_llm_session.sh <agfi> [repeats] [session] [bundle] [config] [resnet memory: sram|ddr4]
 #       -> build/f2/hw/<session>/*.json on the instance (scripts/f2_run.sh pull)
 #
 # The bundle (image, reference tokens, cycle model) is made by `make bench-llm-f2` and
@@ -25,17 +25,21 @@ AGFI=${1:?agfi-...}
 REP=${2:-10}
 S=${3:-s4}
 BUNDLE=${4:-stories15M}     # stage 22: stories15M-early (ADR-0032, option A), the same AFI
+CONFIG=${5:-n16t}           # stage 22: n16w with the bundle stories15M-n16w (options B + C8 + D)
+RESNET_MEM=${6:-sram}       # n16w: ddr4 (its ResNet-18 image, 27.8 MB, does not fit the on-chip memory)
+RN=$([ "$RESNET_MEM" = sram ] && echo "--mem sram" || echo "")
+RO=$([ "$RESNET_MEM" = sram ] && echo sram || echo ddr)
 O=build/f2/hw/$S
 R="$ROOT/scripts/f2_run.sh"
 
 if ! "$R" ssh "test -f pulsar/$O/logs/session.log"; then
   "$R" ssh "mkdir -p pulsar/$O/logs"
-  "$R" f2 --config n16t afi-load "$AGFI" || exit 1
+  "$R" f2 --config "$CONFIG" afi-load "$AGFI" || exit 1
   "$R" ssh "cat > pulsar/$O/logs/steps.sh" << EOF
 #!/bin/bash
 cd ~/pulsar
 A=$AGFI; O=$O; B=build/llm_f2/$BUNDLE
-F="sudo env PATH=\$PATH:/usr/local/bin .venv/bin/pulsar-f2 --config n16t"
+F="sudo env PATH=\$PATH:/usr/local/bin .venv/bin/pulsar-f2 --config $CONFIG"
 fail=0
 step() { echo; echo "=== \$(date -u +%T) \$*"; "\$@" || { echo "*** FAILED (\$?): \$*"; fail=\$((fail + 1)); }; }
 step sha256sum \$B/image.bin \$B/bundle.json
@@ -52,7 +56,7 @@ step \$F --mem sram llm --bundle \$B --reload --repeat 2 --afi \$A --out \$O/sra
 step \$F --mem sram run selftest
 step \$F --mem sram bench selftest --runs 2000 --probes --afi \$A --out \$O/sram_selftest.json
 step \$F --mem sram --wfmt AF4 bench mnist --runs 2000 --probes --afi \$A --out \$O/sram_mnist_af4.json
-step \$F --mem sram --wfmt AF4 bench resnet18 --runs 300 --inputs 4 --probes --afi \$A --out \$O/sram_resnet18_af4.json
+step \$F $RN --wfmt AF4 bench resnet18 --runs 300 --inputs 4 --probes --afi \$A --out \$O/${RO}_resnet18_af4.json
 echo; echo "session steps failed: \$fail"
 echo "SESSION DONE"
 EOF
