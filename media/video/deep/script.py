@@ -149,7 +149,7 @@ LINES = [
      "The read latency is longer than a single bank's, but it is always the same.",
      "На карте {t:F2|эф два} память — {n:banks} {p:banks:банк|банка|банков} {t:UltraRAM|ультра-рам} по "
      "{n:bank_mib:dative} мебибайту. Задержка чтения больше, чем у одного банка, но всегда одна и та же.",
-     {"k": "code", "path": "fpga/aws_f2/pulsar_f2_sram.sv", "a": 99, "b": 108, "hl": [102, 103], "banks": True}),
+     {"k": "code", "path": "fpga/aws_f2/pulsar_f2_sram.sv", "a": 101, "b": 110, "hl": [104, 105], "banks": True}),
     ("a7", "arch",
      "A small instruction set drives it all: load, store, matrix multiply, convolution, pooling, activation, a vector "
      "unit for the transformer, and synchronisation. One instruction is {n:insn_bytes} bytes.",

@@ -49,3 +49,9 @@ set_property parent pblock_CL [get_pblocks pblock_CL_SLR1]
 add_cells_to_pblock pblock_CL_SLR1 [get_cells [list WRAPPER/CL/CORE/u_pcis_pipe/u_a]]
 add_cells_to_pblock pblock_CL_SLR1 [get_cells -hierarchical -filter \
     {NAME =~ WRAPPER/CL/CORE/u_ocl_pipe/g_stage[0]*}]
+
+# Stage 23 (ADR-0033): place and route against a clock 0.12 ns tighter than 250 MHz. Vivado
+# stops improving a path once it meets timing; the build of stage 22 ended with 346 paths
+# under +0.1 ns (worst +0.001). The uncertainty stays in the checkpoint: a slack of 0 in the
+# reports of this build is +0.12 ns at 250 MHz.
+set_clock_uncertainty -setup 0.120 [get_clocks clk_main_a0]

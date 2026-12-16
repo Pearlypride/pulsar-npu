@@ -1,7 +1,7 @@
 # ADR-0033: A language model on two FPGAs of one f2.12xlarge — feasibility first
 
-- Status: Proposed. Step 0 (this ADR) and step 1 (the study, no RTL) are done; the owner chooses
-  a variant before anything is built.
+- Status: Accepted, with the owner's decision of 2026-12-17 (section "Decision"): the relay
+  over two cards is not built; the stage becomes timing first, then stories42M on one card.
 - Date: 2026-12-17
 - Stage: 23
 
@@ -151,6 +151,16 @@ closed.
    that is a later stage and a larger instance.
 4. Before the build: count the UltraRAM sites of the CL region in Vivado on the n16w checkpoint
    (a few minutes on the build instance) so the capacity stops being an estimate.
+
+## Decision (owner, 2026-12-17)
+
+- **Variant A is not built.** A hand-over through the host breaks "one cycle count from the
+  input to the output", which is the thesis of the project. The relay stays in this ADR as a
+  possible future, for hardware with a direct link between the chips.
+- The IAM policy with `f2.12xlarge` is not applied; the file stays in the repository.
+- **The stage is now:** step 1, timing of `n16w` (the count of UltraRAM sites, registers on
+  the paths that are critical, a slack of at least +0.1 ns at 250 MHz, a short F2 session s7 on
+  the new AFI); step 2, after approval, variant B: stories42M whole on one card.
 
 ## Other decisions of this stage
 

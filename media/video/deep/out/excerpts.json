@@ -37,8 +37,8 @@
  {
   "line": "a6",
   "path": "fpga/aws_f2/pulsar_f2_sram.sv",
-  "a": 99,
-  "b": 108,
+  "a": 101,
+  "b": 110,
   "sha256": "4ac067bb9780c294ab46db9fc547ff735a0f354854933e87d2bc5e9c28af241e"
  },
  {
