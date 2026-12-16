@@ -885,15 +885,21 @@ async def llm_tokens(dut):
     from pulsar.llm import build as LB
     from pulsar.llm import model as LM
     from pulsar.llm.compile import compile_llm
-    mc = LM.Config(d=32, layers=2, heads=2, kv_heads=2, ffn=48, vocab=64, rope_theta=100.0, max_seq=16)
-    model = LM.random_model(mc, seed=3)
-    rng = np.random.default_rng(4)
-    wins = [rng.integers(0, mc.vocab, 16) for _ in range(12)]
-    cal = LB.Calib(model, wins, rows=8)
+    sram = MemTiming(rd_latency=16, rd_gap=1, wr_gap=1, b_latency=4)
+    small = LM.Config(d=32, layers=2, heads=2, kv_heads=2, ffn=48, vocab=64, rope_theta=100.0, max_seq=16)
+    # ADR-0032, option A: a model whose layers take several steps, with the LOADs of step
+    # k + 1 before the compute of step k (the DMA fills one half of the buffers while the
+    # array reads the other)
+    wide = LM.Config(d=128, layers=2, heads=4, kv_heads=4, ffn=192, vocab=64, rope_theta=100.0, max_seq=16)
     await tb.start(1 << 20)
-    for fmt, timing in (("AF4", MemTiming()), ("INT8", MemTiming(rd_latency=16, rd_gap=1, wr_gap=1, b_latency=4))):
+    for mc, fmt, timing, early in ((small, "AF4", MemTiming(), False), (small, "INT8", sram, False),
+                                   (wide, "AF4", sram, True)):
+        model = LM.random_model(mc, seed=3)
+        rng = np.random.default_rng(4)
+        wins = [rng.integers(0, mc.vocab, 16) for _ in range(12)]
+        cal = LB.Calib(model, wins, rows=8)
         q = LB.quantize(model, cal, wins, fmt, method="round" if fmt == "INT8" else "gptq", aff_group=1)
-        img = compile_llm(q, tb.cfg, 1 << 20)
+        img = compile_llm(q, tb.cfg, 1 << 20, early_load=early)
         tb.set_timing(timing)
         await tb.run_raw(img.data, img.words("init"), img.init_addr)
         prompt = [1, 7, 3]
@@ -913,8 +919,9 @@ async def llm_tokens(dut):
             cycles.append(perf["cycles"])
         assert got == want, f"{fmt}: {got} != {want}"
         assert len(set(cycles)) == 1, f"cycles per token differ: {cycles}"
-        dut._log.info("llm %s: %d tokens equal the reference, %d cycles per token at every position "
-                      "(%d instructions)", fmt, len(got), cycles[0], len(img.token))
+        dut._log.info("llm %s%s: %d tokens equal the reference, %d cycles per token at every position "
+                      "(%d instructions, %d steps)", fmt, ", early loads" if early else "", len(got), cycles[0],
+                      len(img.token), img.info["steps"])
 
 
 def tb_cfg_n() -> int:
@@ -962,7 +969,7 @@ def test_top(name):
 
 def test_top_llm():
     """N = 16 with the weight decoder and the transformer unit: a language model token by token."""
-    cfg = PulsarConfig(w_pack=True, w_aff=True, w_zp=True, tfm=True, kv_rows=128)
+    cfg = PulsarConfig(w_pack=True, w_aff=True, w_zp=True, tfm=True, kv_rows=512)
     simlib.run("pulsar_top", "test_top", cfg.rtl_params(), block="top-llm", testcase="llm_tokens")
 
 

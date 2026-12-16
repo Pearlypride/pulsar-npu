@@ -405,42 +405,45 @@ async def cl_llm(dut):
     from pulsar.llm import build as LB
     from pulsar.llm import model as LM
     from pulsar.llm.compile import compile_llm
-    mc = LM.Config(d=32, layers=2, heads=2, kv_heads=2, ffn=48, vocab=64, rope_theta=100.0, max_seq=16)
-    model = LM.random_model(mc, seed=5)
-    rng = np.random.default_rng(6)
-    wins = [rng.integers(0, mc.vocab, 16) for _ in range(12)]
-    q = LB.quantize(model, LB.Calib(model, wins, rows=8), wins, "AF4", method="gptq", aff_group=1)
-    b = L.bundle_of(compile_llm(q, sp.cfg, 1 << 20))
+    small = LM.Config(d=32, layers=2, heads=2, kv_heads=2, ffn=48, vocab=64, rope_theta=100.0, max_seq=16)
+    # ADR-0032, option A: layers of several steps, the LOADs of step k + 1 before the compute of step k
+    wide = LM.Config(d=128, layers=2, heads=4, kv_heads=4, ffn=192, vocab=64, rope_theta=100.0, max_seq=16)
     await tb.start()
     await tb.run(ses.wait_ddr(interval_s=200e-9))
-    prompt = [1, 9, 4]
-    want = q.generate(prompt, mc.max_seq - len(prompt))
-    seen = {}
-    for memory in (S.MEM_SRAM, S.MEM_DDR4):
-        await tb.select(memory)
-        await tb.run(L.load(b))
-        assert await tb.run(L.loaded(b)), "load check through PCIS failed"
-        res = await tb.run(L.init(b))
-        assert res["status"] & 0b110 == 0b010
-        valids = tb.ddr_valids
-        out, runs = await tb.run(L.generate(b, prompt, mc.max_seq - len(prompt)))
-        assert out == want, f"{memory}: {out} != {want}"
-        for pos, r in enumerate(runs):
+    for mc, early, count in ((small, False, 13), (wide, True, 5)):
+        model = LM.random_model(mc, seed=5)
+        rng = np.random.default_rng(6)
+        wins = [rng.integers(0, mc.vocab, 16) for _ in range(12)]
+        q = LB.quantize(model, LB.Calib(model, wins, rows=8), wins, "AF4", method="gptq", aff_group=1)
+        b = L.bundle_of(compile_llm(q, sp.cfg, 1 << 20, early_load=early))
+        prompt = [1, 9, 4]
+        want = q.generate(prompt, count)
+        seen = {}
+        for memory in (S.MEM_SRAM, S.MEM_DDR4):
+            await tb.select(memory)
+            await tb.run(L.load(b))
+            assert await tb.run(L.loaded(b)), "load check through PCIS failed"
+            res = await tb.run(L.init(b))
+            assert res["status"] & 0b110 == 0b010
+            valids = tb.ddr_valids
+            out, runs = await tb.run(L.generate(b, prompt, count))
+            assert out == want, f"{memory}: {out} != {want}"
+            for pos, r in enumerate(runs):
+                if memory == S.MEM_SRAM:
+                    timing = sp.sram
+                else:
+                    t = tb.timing
+                    timing = replace(t, refresh_phase=(t.refresh_phase + tb.starts[len(tb.starts) - len(runs) + pos])
+                                     % t.t_refi)
+                pred, _ = L.predicted(sp, b, out[pos], pos, timing)
+                meas = {k: r[k] for k in S.COUNTERS}
+                assert meas == pred, f"{memory} position {pos}: measured {meas} != predicted {pred}"
             if memory == S.MEM_SRAM:
-                timing = sp.sram
-            else:
-                t = tb.timing
-                timing = replace(t, refresh_phase=(t.refresh_phase + tb.starts[len(tb.starts) - len(runs) + pos])
-                                 % t.t_refi)
-            pred, _ = L.predicted(sp, b, out[pos], pos, timing)
-            meas = {k: r[k] for k in S.COUNTERS}
-            assert meas == pred, f"{memory} position {pos}: measured {meas} != predicted {pred}"
-        if memory == S.MEM_SRAM:
-            assert tb.ddr_valids == valids, "the sh_ddr port saw a VALID in the on-chip mode"
-            assert len({r["cycles"] for r in runs}) == 1, "cycles per token differ on the on-chip memory"
-        seen[memory] = sorted({r["cycles"] for r in runs})
-    dut._log.info("cl_llm: %d tokens equal the reference from both memories; cycles per token %s",
-                  len(want), seen)
+                assert tb.ddr_valids == valids, "the sh_ddr port saw a VALID in the on-chip mode"
+                assert len({r["cycles"] for r in runs}) == 1, "cycles per token differ on the on-chip memory"
+            seen[memory] = sorted({r["cycles"] for r in runs})
+        dut._log.info("cl_llm%s: %d tokens equal the reference from both memories; cycles per token %s",
+                      " (early loads)" if early else "", len(want), seen)
 
 
 def _run(name: str, cases, extra=None):

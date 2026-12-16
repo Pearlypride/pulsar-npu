@@ -1,0 +1,191 @@
+{
+ "kind": "software: golden machine and cycle model, nothing on RTL or on a card",
+ "model": "stories15M",
+ "config": "n16t",
+ "clock_mhz": 250.0,
+ "program": "early loads (ADR-0032, option A)",
+ "image_sha256": "b44cae0872bf8c6129b52491ae0d92c072f227304333f3b277f4d4c5378161a5",
+ "base_image_sha256": "726c321990bb00c7805015f40ec03f24f35df94e705eb09ce0e040cfc74e29a0",
+ "bytes_changed": 399583,
+ "token_program": {
+  "addr": 10323120,
+  "instructions": 67518,
+  "same_instructions": true
+ },
+ "machine_tokens": 32,
+ "machine_equals_reference": [
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true
+ ],
+ "predicted": {
+  "sram": {
+   "counters": {
+    "cycles": 1353362,
+    "array_rows": 59616,
+    "array_wait_data": 281,
+    "array_wait_drain": 279435,
+    "array_starve": 208,
+    "dma_busy": 649568,
+    "dma_wait_sync": 370469,
+    "insns": 67517,
+    "prologue": 506,
+    "array_wait_data_steady": 6
+   },
+   "probe": {
+    "ar": 28401,
+    "r": 155898,
+    "aw": 0,
+    "w": 0,
+    "b": 0,
+    "t_ar0": 3,
+    "t_r0": 19,
+    "t_r1": 1353150,
+    "t_w1": 0,
+    "t_b1": 0,
+    "ar_stall": 0,
+    "aw_stall": 0,
+    "w_stall": 0,
+    "r_wait": 502855,
+    "r_gap": 15,
+    "w_busy": 0
+   },
+   "checked": [
+    [
+     1,
+     0
+    ],
+    [
+     31999,
+     255
+    ],
+    [
+     12345,
+     100
+    ]
+   ]
+  },
+  "ddr4": {
+   "counters": {
+    "cycles": 1354880,
+    "array_rows": 59616,
+    "array_wait_data": 1656,
+    "array_wait_drain": 279435,
+    "array_starve": 351,
+    "dma_busy": 782031,
+    "dma_wait_sync": 368349,
+    "insns": 67517,
+    "prologue": 761,
+    "array_wait_data_steady": 1269
+   },
+   "probe": {
+    "ar": 28401,
+    "r": 155898,
+    "aw": 0,
+    "w": 0,
+    "b": 0,
+    "t_ar0": 3,
+    "t_r0": 134,
+    "t_r1": 1354716,
+    "t_w1": 0,
+    "t_b1": 0,
+    "ar_stall": 0,
+    "aw_stall": 0,
+    "w_stall": 0,
+    "r_wait": 723301,
+    "r_gap": 149,
+    "w_busy": 0
+   },
+   "note": "refresh phase 0; on the card the phase is not controlled"
+  }
+ },
+ "predicted_before": {
+  "sram": {
+   "counters": {
+    "cycles": 1741573,
+    "array_rows": 59616,
+    "array_wait_data": 388669,
+    "array_wait_drain": 279435,
+    "array_starve": 31,
+    "dma_busy": 639571,
+    "dma_wait_sync": 0,
+    "insns": 67517,
+    "prologue": 506,
+    "array_wait_data_steady": 388217
+   },
+   "probe": {
+    "ar": 28401,
+    "r": 155898,
+    "aw": 0,
+    "w": 0,
+    "b": 0,
+    "t_ar0": 3,
+    "t_r0": 19,
+    "t_r1": 1741361,
+    "t_w1": 0,
+    "t_b1": 0,
+    "ar_stall": 0,
+    "aw_stall": 0,
+    "w_stall": 0,
+    "r_wait": 523549,
+    "r_gap": 15,
+    "w_busy": 0
+   },
+   "checked": [
+    [
+     1,
+     0
+    ],
+    [
+     31999,
+     255
+    ],
+    [
+     12345,
+     100
+    ]
+   ]
+  },
+  "ddr4": {
+   "counters": {
+    "cycles": 1854907,
+    "array_rows": 59616,
+    "array_wait_data": 501888,
+    "array_wait_drain": 279435,
+    "array_starve": 146,
+    "dma_busy": 756496,
+    "dma_wait_sync": 0,
+    "insns": 67517,
+    "prologue": 752,
+    "array_wait_data_steady": 501305
+   },
+   "probe": {
+    "ar": 28401,
+    "r": 155898,
+    "aw": 0,
+    "w": 0,
+    "b": 0,
+    "t_ar0": 3,
+    "t_r0": 134,
+    "t_r1": 1854714,
+    "t_w1": 0,
+    "t_b1": 0,
+    "ar_stall": 0,
+    "aw_stall": 0,
+    "w_stall": 0,
+    "r_wait": 815484,
+    "r_gap": 148,
+    "w_busy": 0
+   },
+   "note": "refresh phase 0; on the card the phase is not controlled"
+  }
+ },
+ "cycles": 1353362,
+ "cycles_before": 1741573,
+ "seconds": 130.9214162826538
+}

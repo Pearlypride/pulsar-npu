@@ -136,12 +136,69 @@ def _machine_job(k):
 _M: dict = {}
 
 
+def early(model: str, jobs: int) -> None:
+    """Stage 22 (ADR-0032, option A): the bundle <model>-early. The same quantized model
+    (the cache of the full run), the token program compiled with the LOADs of step k + 1
+    before the compute of step k. The image differs from the bundle of stage 18 in the
+    token program only; the reference tokens are those of stage 18."""
+    t0 = time.time()
+    old = FL.Bundle.load(BUNDLE / model)
+    q = pickle.loads((ROOT / "build" / "llm" / (model + "-f2-v2") / "chosen.pkl").read_bytes())
+    img = compile_llm(q, HW, MEM_BYTES, early_load=True)
+    bundle = FL.bundle_of(img)
+    lo, hi = old.token_addr, old.token_addr + 16 * old.token_len
+    assert (bundle.init_addr, bundle.token_addr, bundle.init_len, bundle.token_len) == \
+        (old.init_addr, old.token_addr, old.init_len, old.token_len)
+    assert bundle.data[:lo] == old.data[:lo] and bundle.data[hi:] == old.data[hi:], "the image moved"
+    was, now = old.words("token"), bundle.words("token")
+    assert sorted(was) == sorted(now) and was != now, "not the same instructions in another order"
+    prompts = old.meta["prompts"]
+    _M.update(img=img, ids=[p["prompt_tokens"] for p in prompts], bundle=bundle)
+    window = old.shape["ctx"]
+    pj = [(F2S.MEM_SRAM, 1, 0), (F2S.MEM_SRAM, 31999, window - 1), (F2S.MEM_SRAM, 12345, 100), (F2S.MEM_DDR4, 1, 0)]
+    with E._pool(min(jobs, len(prompts) + len(pj))) as pool:
+        fm = [pool.submit(_machine_job, k) for k in range(len(prompts))]
+        fp = [pool.submit(_predict_job, j) for j in pj]
+        mt, preds = [f.result() for f in fm], [f.result() for f in fp]
+    same = [g == p["tokens"][:len(g)] for g, p in zip(mt, prompts)]
+    print(f"golden machine = reference on the first {MACHINE_TOKENS} generated tokens of every prompt: {same}", flush=True)
+    assert all(same)
+    sram = [p for p in preds if p["memory"] == F2S.MEM_SRAM]
+    assert all(p["counters"] == sram[0]["counters"] and p["probe"] == sram[0]["probe"] for p in sram), \
+        "the cycle model gives different counters for different tokens / positions"
+    predicted = {F2S.MEM_SRAM: {"counters": sram[0]["counters"], "probe": sram[0]["probe"],
+                                "checked": [[p["token"], p["pos"]] for p in sram]},
+                 F2S.MEM_DDR4: {"counters": preds[-1]["counters"], "probe": preds[-1]["probe"],
+                                "note": "refresh phase 0; on the card the phase is not controlled"}}
+    bundle.meta = {**old.meta, "info": img.info, "predicted": predicted, "program": "early loads (ADR-0032, option A)",
+                   "base_image_sha256": old.sha256}
+    tag = model + "-early"
+    bundle.save(BUNDLE / tag)
+    mhz = F2S.CONFIGS["n16t"].clock_mhz
+    cyc, cyc0 = predicted[F2S.MEM_SRAM]["counters"]["cycles"], old.meta["predicted"][F2S.MEM_SRAM]["counters"]["cycles"]
+    res = {"kind": "software: golden machine and cycle model, nothing on RTL or on a card",
+           "model": model, "config": "n16t", "clock_mhz": mhz, "program": bundle.meta["program"],
+           "image_sha256": bundle.sha256, "base_image_sha256": old.sha256,
+           "bytes_changed": sum(x != y for x, y in zip(bundle.data[lo:hi], old.data[lo:hi])),
+           "token_program": {"addr": lo, "instructions": old.token_len, "same_instructions": True},
+           "machine_tokens": MACHINE_TOKENS, "machine_equals_reference": same,
+           "predicted": predicted, "predicted_before": old.meta["predicted"],
+           "cycles": cyc, "cycles_before": cyc0, "seconds": time.time() - t0}
+    (E.OUT / f"llm_f2_{tag}.json").write_text(json.dumps(res, indent=1) + "\n")
+    print(f"bundle {BUNDLE / tag}: sha256 {bundle.sha256[:16]}; cycle model: {cyc:,} cycles per token from the "
+          f"on-chip memory ({mhz * 1e6 / cyc:.1f} tokens/s at {mhz:g} MHz), was {cyc0:,}; "
+          f"{predicted[F2S.MEM_DDR4]['counters']['cycles']:,} through the DDR4 model; {time.time() - t0:.0f} s", flush=True)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="stories15M", choices=list(MODELS))
     ap.add_argument("--quick", action="store_true")
+    ap.add_argument("--early", action="store_true", help="stage 22: the bundle <model>-early from the cache")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     a = ap.parse_args()
+    if a.early:
+        return early(a.model, a.jobs)
     t0 = time.time()
     import sentencepiece
     wfile, text, tokfile = files(a.model)

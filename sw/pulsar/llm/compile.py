@@ -84,8 +84,12 @@ class _Mem:
 class _Steps:
     """The token program: steps with their LOADs in alternating halves of the buffers."""
 
-    def __init__(self, cfg: PulsarConfig):
+    def __init__(self, cfg: PulsarConfig, early: bool = False):
         self.cfg, self.prog, self.k = cfg, Program(), 0
+        # early (ADR-0032, option A): the LOADs of step k + 1 stand before the compute
+        # instructions of step k. The fetch unit dispatches in program order, so only then
+        # does the DMA fill the other half of the buffers while step k computes.
+        self.early, self.held = early, []
         self.cap = {Buf.W: cfg.wbuf_rows // 2, Buf.P: (cfg.pbuf_rows - P_SIDE0) // 2,
                     Buf.V: VP_WORDS // 8, Buf.L: cfg.lut_rows}
         self._new()
@@ -132,11 +136,29 @@ class _Steps:
             self.prog.append(Sync(Queue.DMA, wait=True, chan=CH_F))
         self.prog += self.loads
         self.prog.append(Sync(Queue.DMA, signal=True, chan=CH_W))
-        self.prog.append(Sync(Queue.COMPUTE, wait=True, chan=CH_W))
-        self.prog += self.comp
-        self.prog.append(Sync(Queue.COMPUTE, signal=True, chan=CH_F))
+        comp = [Sync(Queue.COMPUTE, wait=True, chan=CH_W), *self.comp, Sync(Queue.COMPUTE, signal=True, chan=CH_F)]
+        if self.early:
+            # the table (Buf.L) has no second half: its LOAD must not run under the MLP of
+            # the step before. Then that step keeps the order of ADR-0030 (compute first),
+            # and the MLP must be far from the end of its step: the fetch unit runs at most
+            # a compute queue (8 instructions) ahead.
+            mlp = [k for k, x in enumerate(self.held) if isinstance(x, Vec) and x.sub == Sub.MLP]
+            if mlp and any(x.buf == Buf.L for x in self.loads):
+                assert max(mlp) < len(self.held) - 16, "a table LOAD too close to the MLP before it"
+                at = len(self.prog) - len(self.loads) - 1 - (self.k >= 2)
+                self.prog[at:at] = self.held
+            else:
+                self.prog += self.held
+            self.held = comp
+        else:
+            self.prog += comp
         self.k += 1
         self._new()
+
+    def end(self) -> None:
+        self.flush()
+        self.prog += self.held
+        self.held = []
 
 
 def _blocks(mem: _Mem, blocks: list, align: int) -> tuple:
@@ -181,7 +203,8 @@ def _layer_data(mem: _Mem, cfg: PulsarConfig, L, align: int = 0) -> dict:
             "wstride": ws, "sstride": ss, "packed": not align}
 
 
-def compile_llm(q: QModel, cfg: PulsarConfig, mem_bytes: int, context: int | None = None) -> LlmImage:
+def compile_llm(q: QModel, cfg: PulsarConfig, mem_bytes: int, context: int | None = None,
+                early_load: bool = False) -> LlmImage:
     c, n, bb = q.cfg, cfg.n, cfg.beat_bytes
     ctx = context or c.max_seq
     b = q.bits
@@ -250,7 +273,7 @@ def compile_llm(q: QModel, cfg: PulsarConfig, mem_bytes: int, context: int | Non
     init = Program([Load(Buf.A, a_id, ident, seg_rows=n),
                     Sync(Queue.DMA, signal=True, chan=CH_W), Sync(Queue.COMPUTE, wait=True, chan=CH_W),
                     Vec(Sub.CFG, n=d, src=c.heads, dst=hd, p=ctx, aux=c.layers), End()])
-    st = _Steps(cfg)
+    st = _Steps(cfg, early_load)
 
     def tile_fields(L, kb):
         if L["fmt"] == Fmt.INT8:
@@ -330,7 +353,7 @@ def compile_llm(q: QModel, cfg: PulsarConfig, mem_bytes: int, context: int | Non
         blocks(head, pb, cnt, a_h, 0)
         p_m = st.load(Buf.V, mrow_addr + pb * n // wpr * bb, cnt * n // wpr) * wpr
         st.comp.append(Vec(Sub.ARGMAX, n=cnt * n, src=0, p=p_m, aux=int(pb == 0), aux2=pb * n))
-    st.flush()
+    st.end()
     token = st.prog
     token.append(End())
     weights_end = mem.top
@@ -341,6 +364,7 @@ def compile_llm(q: QModel, cfg: PulsarConfig, mem_bytes: int, context: int | Non
     return LlmImage(cfg, mem.data, init_addr, token_addr, init, token, ctx, {
         "bytes": int(mem.top), "weights_and_parameters_bytes": int(weights_end),
         "program_bytes": 16 * (len(init) + len(token)), "instructions": len(token), "steps": st.k,
+        "early_load": bool(early_load),
         "tiles": tiles, "kv_bytes": c.layers * ctx * 2 * d,
         "shape": {"d": d, "heads": c.heads, "hd": hd, "ctx": ctx, "layers": c.layers, "ffn": f,
                   "vocab": c.vocab}})

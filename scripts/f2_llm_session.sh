@@ -9,7 +9,7 @@
 # (scripts/f2_run.sh up --minutes N --session s4; setup) and is terminated by
 # `scripts/f2_run.sh down`.
 #
-#   scripts/f2_llm_session.sh <agfi> [repeats] [session]
+#   scripts/f2_llm_session.sh <agfi> [repeats] [session] [bundle]
 #       -> build/f2/hw/<session>/*.json on the instance (scripts/f2_run.sh pull)
 #
 # The bundle (image, reference tokens, cycle model) is made by `make bench-llm-f2` and
@@ -24,6 +24,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 AGFI=${1:?agfi-...}
 REP=${2:-10}
 S=${3:-s4}
+BUNDLE=${4:-stories15M}     # stage 22: stories15M-early (ADR-0032, option A), the same AFI
 O=build/f2/hw/$S
 R="$ROOT/scripts/f2_run.sh"
 
@@ -33,7 +34,7 @@ if ! "$R" ssh "test -f pulsar/$O/logs/session.log"; then
   "$R" ssh "cat > pulsar/$O/logs/steps.sh" << EOF
 #!/bin/bash
 cd ~/pulsar
-A=$AGFI; O=$O; B=build/llm_f2/stories15M
+A=$AGFI; O=$O; B=build/llm_f2/$BUNDLE
 F="sudo env PATH=\$PATH:/usr/local/bin .venv/bin/pulsar-f2 --config n16t"
 fail=0
 step() { echo; echo "=== \$(date -u +%T) \$*"; "\$@" || { echo "*** FAILED (\$?): \$*"; fail=\$((fail + 1)); }; }

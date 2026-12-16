@@ -93,3 +93,35 @@ def test_f2_session_on_the_model_card_and_one_cycle_count(setup):
         b.save(tmp)
         b2 = L.Bundle.load(tmp)
     assert (b2.data, b2.words("token"), b2.shape) == (b.data, b.words("token"), b.shape)
+
+
+def test_early_load_is_the_same_token_in_fewer_cycles(setup):
+    """ADR-0032, option A: the LOADs of step k + 1 before the compute of step k. The same
+    instructions and image, the same tokens on the golden machine, one (smaller) cycle
+    count for every token and position."""
+    from pulsar.f2 import llm as L
+    from pulsar.f2 import spec as S
+    # wide enough for its layers to take several steps (the model of `setup` takes three,
+    # each with the table LOAD that keeps the old order)
+    mc = M.Config(d=128, layers=2, heads=4, kv_heads=4, ffn=192, vocab=64, rope_theta=100.0, max_seq=16)
+    m = M.random_model(mc, seed=7)
+    rng = np.random.default_rng(8)
+    wins = [rng.integers(0, mc.vocab, 16) for _ in range(12)]
+    cal = B.Calib(m, wins, rows=8)
+    sp = S.CONFIGS["n16t"].on_sram()
+    q = B.quantize(m, cal, wins, "AF4", method="gptq", aff_group=1)
+    old, new = compile_llm(q, sp.cfg, 1 << 20), compile_llm(q, sp.cfg, 1 << 20, early_load=True)
+    assert old.info["steps"] >= 8
+    assert sorted(map(repr, old.token)) == sorted(map(repr, new.token)) and old.token != new.token
+    assert old.init == new.init and (old.init_addr, old.token_addr) == (new.init_addr, new.token_addr)
+    a, b = np.array(old.data), np.array(new.data)
+    diff = np.flatnonzero(a != b)
+    assert diff.size and old.token_addr <= diff.min() and diff.max() < old.token_addr + 16 * len(old.token)
+    for prompt in ([1], [5, 9, 3]):
+        mach = Machine(HW, new.data)
+        assert run_tokens(mach, new, prompt, 12) == q.generate(prompt, 12)
+    bo, bn = L.bundle_of(old), L.bundle_of(new)
+    base = L.predicted(sp, bn, 1, 0)[0]
+    assert base["cycles"] < L.predicted(sp, bo, 1, 0)[0]["cycles"]
+    for tok, pos in [(0, 0), (63, 15), (17, 7)]:
+        assert L.predicted(sp, bn, tok, pos)[0] == base, (tok, pos)

@@ -27,19 +27,26 @@ sys.path.insert(0, str(ROOT / "sw"))
 from pulsar import receipt as R  # noqa: E402
 from pulsar.f2 import llm as L  # noqa: E402
 
+SESSION = "s4"
 RAW = ROOT / "benchmarks" / "results" / "f2_hw" / "s4" / "sram_llm.json.gz"
 BUNDLE = ROOT / "benchmarks" / "results" / "llm_f2_bundle" / "stories15M"
 OUT = ROOT / "benchmarks" / "results" / "receipts_s4"
 COMMIT = "e1bf963"      # host software of session s4 (benchmarks/results/f2_hw/s4/evidence/repo.txt)
+# stage 22: receipts_s4.py <session> <bundle> <commit of the session's host software>
+if len(sys.argv) == 4:
+    SESSION, COMMIT = sys.argv[1], sys.argv[3]
+    RAW = RAW.parents[1] / SESSION / "sram_llm.json.gz"
+    BUNDLE = BUNDLE.parent / sys.argv[2]
+    OUT = OUT.parent / f"receipts_{SESSION}"
 
 
 def job(k: int) -> dict:
     raw = json.loads(gzip.decompress(RAW.read_bytes()))
     b = L.Bundle.load(BUNDLE)
-    rec = R.from_card(raw, k, b, {"session": "s4"}, {"package": "pulsar 0.0.0", "commit": COMMIT})
-    (OUT / f"s4-prompt{k}.json").write_text(json.dumps(rec, indent=1) + "\n")
-    res = R.verify(R.load(OUT / f"s4-prompt{k}.json"), b)
-    (OUT / f"verify-{k}.json").write_text(json.dumps(res, indent=1) + "\n")
+    rec = R.from_card(raw, k, b, {"session": SESSION}, {"package": "pulsar 0.0.0", "commit": COMMIT})
+    (OUT / f"{SESSION}-prompt{k}.json").write_text(json.dumps(rec, indent=1) + "\n")
+    res = R.verify(R.load(OUT / f"{SESSION}-prompt{k}.json"), b)
+    (OUT / (f"verify-{k}.json" if SESSION == "s4" else f"verify-{SESSION}-{k}.json")).write_text(json.dumps(res, indent=1) + "\n")
     return {"prompt": k, "ok": res["ok"], "logits": rec["logits_sha256"][:16], "tokens": len(rec["output_tokens"])}
 
 
