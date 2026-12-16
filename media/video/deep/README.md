@@ -21,6 +21,8 @@ Rules the builder and `sw/tests/test_deep_video.py` hold:
   *Vivado report*, *estimate*, *public* or *plan*. The label is shown as a pill and is said in the line.
 - Code, reports and JSON on screen are rendered from the file lines named on screen. `out/excerpts.json` keeps their
   SHA-256 and the test reads them again.
+- Stage 22 added lines above one excerpt: `sw/pulsar/llm/compile.py` 301–324 of the released video is now
+  324–347, the same text and SHA-256 (`out/excerpts.json`); the video still shows the old numbers.
 - AWS screenshots are only the masked PNGs of [docs/img/aws](../../../docs/img/aws/README.md), made by
   `scripts/aws_shots.py`. They hide the IAM user name, the keys, the buckets, the account alias and the IPs. Vivado
   reports and the CI log are cleaned excerpts that name the SHA-256 of the full file.

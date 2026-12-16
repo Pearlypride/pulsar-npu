@@ -1,5 +1,5 @@
 {
- "generated": "stage 16, 2026-12-13; CloudTrail records added 2026-12-14; session s4 (stage 18) added 2026-12-14",
+ "generated": "stage 16, 2026-12-13; CloudTrail records added 2026-12-14; session s4 (stage 18) added 2026-12-14; session s6a (stage 22) added 2026-12-16",
  "sources": {
   "launch_terminate": "CloudTrail event history (RunInstances, TerminateInstances; docs/evidence/cloudtrail/<instance>.json, read 2026-12-14 by scripts/evidence_cloudtrail.sh), for all three sessions. Cross-checked with the project's ledger (build/cloud/ledger, written by scripts/f2_run.sh at launch and at down) for s1, s2 and with evidence/launch.json (EC2) and evidence/termination.json for s3: equal to the second, except the s2 launch (ledger 12:47:46, CloudTrail 12:47:45; the ledger is written after the call returns)",
   "afi": "EC2 describe-fpga-images and describe-fpga-image-attribute loadPermission, read 2026-12-13 (stage 16)"
@@ -181,6 +181,32 @@
    "hashes": "docs/evidence/s5/SHA256SUMS (made on the instance before the copy)",
    "summary": "docs/evidence/s5/README.md; the video media/video",
    "make": "scripts/f2_demo_session.sh; make video"
+  },
+  {
+   "session": "s6a",
+   "stage": 22,
+   "afi": "agfi-05420aa03c5406733",
+   "instance_id": "i-084e0913bfb299025",
+   "instance_type": "f2.6xlarge",
+   "availability_zone": "us-east-1a",
+   "ami": "ami-0ade775ce1137d8d3 (from the instance's metadata service)",
+   "launch_utc": "2026-12-16T10:29:10Z",
+   "terminate_utc": "2026-12-16T10:48:18Z",
+   "cloudtrail": {
+    "file": "docs/evidence/cloudtrail/i-084e0913bfb299025.json",
+    "run_instances_event_id": "7ade53ba-326a-4eb4-bc05-d876b0e1d5d5",
+    "terminate_instances_event_id": "253057a3-3073-42b0-b3a6-20e4bb1d77c6"
+   },
+   "minutes": 19.1,
+   "usd": 0.63,
+   "first_result_utc": "2026-12-16T10:33:16Z",
+   "clock_mhz": 250.0061,
+   "fpga_describe_local_image": "benchmarks/results/f2_hw/s6a/evidence/fpga-describe-local-image.{afi-load,pull}.txt (saved on the instance at the AFI load and before the copy)",
+   "host_commit": "b36ecb0: the host software was copied to the instance at setup from a clean tree at that commit. evidence/repo.txt was written at the pull and lists 19 files changed on the laptop after the setup (work on the next step, not on the instance)",
+   "model_image_sha256": "b44cae0872bf8c61 (first 16 digits; bundle stories15M-early: the image of s4 with the token program in another order; the whole hash is in the raw files and in the session log, made on the instance by sha256sum)",
+   "hashes": "benchmarks/results/f2_hw/s6a/SHA256SUMS (made on the instance before the copy)",
+   "summary": "benchmarks/results/f2_llm_s6a.md",
+   "make": "make f2-llm-s6a"
   }
  ],
  "gpu_sessions": [

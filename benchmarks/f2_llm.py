@@ -170,12 +170,12 @@ def report(r: dict) -> str:
 
 
 def main() -> None:
+    global SESSION, DATA
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", nargs="?", default="report", choices=["report", "pack"])
     ap.add_argument("src", nargs="?")
-    ap.add_argument("--session", default=SESSION)
+    ap.add_argument("--session", default="s4")
     args = ap.parse_args()
-    global SESSION, DATA
     SESSION, DATA = args.session, OUT / "f2_hw" / args.session
     name = "f2_llm" if SESSION == "s4" else f"f2_llm_{SESSION}"
     if args.cmd == "pack":

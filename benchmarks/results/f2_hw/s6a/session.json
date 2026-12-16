@@ -1,0 +1,15 @@
+{
+ "instance": "f2.6xlarge",
+ "zone": "us-east-1a",
+ "afi": "agfi-05420aa03c5406733",
+ "config": "n16t",
+ "date": "2026-12-16",
+ "shell": "0x10212415",
+ "clock_mhz": 250.0061,
+ "minutes": 19.1,
+ "usd_per_hour": 1.98,
+ "cost_usd": 0.63,
+ "stage": 22,
+ "bundle": "stories15M-early",
+ "note": "Stage 22, option A (ADR-0032): the AFI of session s4, unchanged; the token program has the same instructions in another order (the LOADs of step k + 1 before the compute of step k). In s4 the same model took 1 741 573 cycles per token."
+}

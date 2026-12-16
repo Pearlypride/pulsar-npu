@@ -107,6 +107,29 @@ log and the AFI/instance evidence: [s5/](s5/README.md).
 | hash list | `s5/SHA256SUMS` made on the instance; `s5/SHA256SUMS.after-termination` for the file written after the termination |
 | receipt | [receipts/s5-prompt0.json](receipts/s5-prompt0.json), checked in full ([verify-s5-0.json](receipts/verify-s5-0.json)) |
 
+### 1.3 The session of stage 22 (s6a): the same AFI, the token program in another order
+
+ADR-0032, option A. The AFI of s4, unchanged. The model image differs from the s4 image only in the
+token program: the same 67 518 instructions with the LOADs of step k + 1 before the compute of step k
+(`compile_llm(early_load=True)`, bundle `stories15M-early`). Summary:
+[f2_llm_s6a.md](../../benchmarks/results/f2_llm_s6a.md) (`make f2-llm-s6a`); raw files:
+[f2_hw/s6a](../../benchmarks/results/f2_hw/s6a/).
+
+| | s6a |
+|---|---|
+| AFI | `agfi-05420aa03c5406733` (`afi-0ebcc3d7f54e308b9`), configuration `n16t` |
+| instance | `i-084e0913bfb299025`, f2.6xlarge, us-east-1a, `ami-0ade775ce1137d8d3` (metadata service and CloudTrail) |
+| launch → terminate (UTC) | 2026-12-16 10:29:10 → 10:48:18 (CloudTrail: [i-084e0913bfb299025.json](cloudtrail/i-084e0913bfb299025.json); `evidence/termination.json` agrees to the second) |
+| minutes, cost | 19.1, $0.63 |
+| CL clock against the host clock | 250.006 MHz (one 1 s probe in `sram_llm.json`) |
+| host software commit | `b36ecb0`, copied to the instance from a clean tree at the setup. `evidence/repo.txt` was written at the pull and lists 19 files changed on the laptop after the setup (the next step of stage 22); they were not on the instance |
+| model image | SHA-256 `b44cae0872bf8c61…` (`sha256sum` on the instance, `session.log`); equal to the s4 image outside the token program (`llm_f2_stories15M-early.json`) |
+| result, on-chip memory | 26 520 token runs (8 prompts to the full context; 1 + 10 + 2 passes), every token equal to the integer reference, **all 1 353 362 cycles**, equal to the cycle model in all ten counters. In s4: 1 741 573 |
+| result, DDR4 | 22 440 token runs, every token equal to the reference, 1 354 354 – 1 354 863 cycles, 505 distinct |
+| control | selftest 2 000 runs, 3 755 cycles; MNIST AF4 2 000 runs, 23 864 cycles; ResNet-18 AF4 300 runs, 10 016 402 cycles: all bit-exact, one cycle count each, equal to the model and to s4 |
+| hash list | `f2_hw/s6a/SHA256SUMS` made on the instance (`make evidence-check`: 17 files match) |
+| receipts | `receipts/s6a-prompt0.json` … `s6a-prompt7.json`, each checked in full (`verify-s6a-0.json` …; `make receipts-s6a`) |
+
 ## 2. What was not collected
 
 - s1, s2: the instance's own metadata (id, AMI as the instance saw it), the host-software

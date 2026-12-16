@@ -81,7 +81,7 @@ SV_SRCS := $(sort $(shell find $(ROOT)/rtl $(ROOT)/fpga -type f \( -name '*.sv' 
 BOARD_DIR := $(ROOT)/fpga/qmtech_xc7a100t
 
 
-.PHONY: llm-early llm-early-local llm-speed llm-speed-local deep-video deep-video-local deep-short deep-short-local deep-short-stills deep-stills deep-voice-gen deep-voice-select video video-local video-here video-voice video-voice-gen video-voice-select video-voice-check video-shots receipts-s5 receipts-s5-local receipts-s4 receipts-s4-local gpu-prep gpu-prep-local f2-llm f2-hw f2-hw-local f2-bus f2-bus-local f2-det f2-det-local f2-det16 f2-det16-local evidence-check evidence-recompute evidence-recompute-local bench-llm-f2 bench-llm-f2-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
+.PHONY: f2-llm-s6a receipts-s6a receipts-s6a-local llm-early llm-early-local llm-speed llm-speed-local deep-video deep-video-local deep-short deep-short-local deep-short-stills deep-stills deep-voice-gen deep-voice-select video video-local video-here video-voice video-voice-gen video-voice-select video-voice-check video-shots receipts-s5 receipts-s5-local receipts-s4 receipts-s4-local gpu-prep gpu-prep-local f2-llm f2-hw f2-hw-local f2-bus f2-bus-local f2-det f2-det-local f2-det16 f2-det16-local evidence-check evidence-recompute evidence-recompute-local bench-llm-f2 bench-llm-f2-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
 .PHONY: lab lab-vendor lab-pdf lab-pdf-investor lab-shot help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
         test test-sw test-rtl test-rtl-local test-random-init test-random-init-local test-random-init-ci \
         reset-audit synth synth-wfmt synth-wfmt-local ci ci-local clean distclean
@@ -259,6 +259,13 @@ f2-det16-local:
 	$(PYTHON) $(ROOT)/benchmarks/f2_det.py --session s3
 f2-llm: ## Stage 18: the language model on AWS F2, summary of session s4 from the raw files (seconds, runs anywhere)
 	$(PYTHON) $(ROOT)/benchmarks/f2_llm.py
+f2-llm-s6a: ## Stage 22, option A: summary of session s6a from the raw files (seconds, runs anywhere)
+	$(PYTHON) $(ROOT)/benchmarks/f2_llm.py --session s6a
+receipts-s6a: ## Stage 22: receipts for the 8 prompts of session s6a and their check in software (cloud worker, ~25 min)
+	$(call cloud_heavy,receipts-s6a-local)
+	mkdir -p $(ROOT)/docs/evidence/receipts && cp $(ROOT)/benchmarks/results/receipts_s6a/*.json $(ROOT)/docs/evidence/receipts/
+receipts-s6a-local:
+	$(PYTHON) $(ROOT)/benchmarks/receipts_s4.py s6a stories15M-early b36ecb0
 evidence-check: ## Stage 16: hashes of the raw files of every F2 session (seconds, runs anywhere)
 	$(PYTHON) $(ROOT)/benchmarks/evidence.py check
 evidence-recompute: ## Stage 16: every F2 summary again from the raw files, then compare with the repository (cloud worker)
@@ -266,7 +273,7 @@ evidence-recompute: ## Stage 16: every F2 summary again from the raw files, then
 	@$(PYTHON) $(ROOT)/benchmarks/f2_det.py render > /dev/null
 	@$(PYTHON) $(ROOT)/benchmarks/f2_det.py render --session s3 > /dev/null
 	@git -C $(ROOT) diff --stat -- benchmarks/results docs/img
-evidence-recompute-local: evidence-check f2-hw-local f2-bus-local f2-det-local f2-det16-local f2-llm
+evidence-recompute-local: evidence-check f2-hw-local f2-bus-local f2-det-local f2-det16-local f2-llm f2-llm-s6a
 
 bench-llm-v2: ## Language model with the decoder-v2 formats (AF4 / AF3), integer reference (cloud worker)
 	$(call cloud_heavy,bench-llm-v2-local)

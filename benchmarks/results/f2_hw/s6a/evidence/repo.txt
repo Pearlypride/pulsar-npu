@@ -1,0 +1,21 @@
+commit b36ecb0de9906dd7ba593c2859071a06c6cc651a
+modified files: 19
+ M Makefile
+ M fpga/aws_f2/cl_pulsar.sv
+ M fpga/aws_f2/cl_pulsar_defines.vh
+ M fpga/aws_f2/pulsar_cl_core.sv
+ M rtl/ctrl/pulsar_compute.sv
+ M rtl/pulsar.f
+ M rtl/tfm/pulsar_tfm.sv
+ M rtl/top/pulsar_top.sv
+ M scripts/reset_audit.py
+ M sim/top/test_top.py
+ M sw/pulsar/compiler/backend.py
+ M sw/pulsar/compiler/layers.py
+ M sw/pulsar/config.py
+ M sw/pulsar/f2/spec.py
+ M sw/pulsar/golden/machine.py
+ M sw/pulsar/llm/compile.py
+ M sw/pulsar/perf/cyclesim.py
+?? rtl/array/pulsar_systolic_array_par.sv
+?? rtl/wdec/pulsar_wdec_par.sv
