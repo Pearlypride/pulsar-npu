@@ -1,0 +1,2 @@
+{"label":"afi-load","collected_utc":"2026-12-16T13:36:57Z","instance_id":"i-0621b25f95505b8b4","instance_type":"f2.6xlarge","availability_zone":"us-east-1a","ami_id":"ami-0ade775ce1137d8d3","kernel":"4.18.0-553.124.1.el8_10.x86_64"}
+{"label":"pull","collected_utc":"2026-12-16T13:52:02Z","instance_id":"i-0621b25f95505b8b4","instance_type":"f2.6xlarge","availability_zone":"us-east-1a","ami_id":"ami-0ade775ce1137d8d3","kernel":"4.18.0-553.124.1.el8_10.x86_64"}

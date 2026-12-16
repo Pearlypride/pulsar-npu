@@ -1,0 +1,15 @@
+{
+ "instance": "f2.6xlarge",
+ "zone": "us-east-1a",
+ "afi": "agfi-04d732518d1753a12",
+ "config": "n16w",
+ "date": "2026-12-16",
+ "shell": "0x10212415",
+ "clock_mhz": 250.0065,
+ "minutes": 19.0,
+ "usd_per_hour": 1.98,
+ "cost_usd": 0.63,
+ "stage": 22,
+ "bundle": "stories15M-n16w",
+ "note": "Stage 22, options A + B + C8 + D (ADR-0032): a new AFI, configuration n16w (512-bit weight path, eight weight rows per cycle, the side row read under the first beat, ARGMAX over 16 logits per cycle); the same quantized model laid out for 512-bit WBUF rows, the LOADs of step k + 1 before the compute of step k. In s4 the same model took 1 741 573 cycles per token on n16t, in s6a 1 353 362. ResNet-18 AF4 runs through the DDR4: its image is 27.8 MB on n16w and does not fit the on-chip memory."
+}

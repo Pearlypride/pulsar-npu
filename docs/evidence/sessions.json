@@ -1,5 +1,5 @@
 {
- "generated": "stage 16, 2026-12-13; CloudTrail records added 2026-12-14; session s4 (stage 18) added 2026-12-14; session s6a (stage 22) added 2026-12-16",
+ "generated": "stage 16, 2026-12-13; CloudTrail records added 2026-12-14; session s4 (stage 18) added 2026-12-14; session s6a (stage 22) added 2026-12-16; session s6b and the n16w AFI (stage 22) added 2026-12-16",
  "sources": {
   "launch_terminate": "CloudTrail event history (RunInstances, TerminateInstances; docs/evidence/cloudtrail/<instance>.json, read 2026-12-14 by scripts/evidence_cloudtrail.sh), for all three sessions. Cross-checked with the project's ledger (build/cloud/ledger, written by scripts/f2_run.sh at launch and at down) for s1, s2 and with evidence/launch.json (EC2) and evidence/termination.json for s3: equal to the second, except the s2 launch (ledger 12:47:46, CloudTrail 12:47:45; the ledger is written after the call returns)",
   "afi": "EC2 describe-fpga-images and describe-fpga-image-attribute loadPermission, read 2026-12-13 (stage 16)"
@@ -47,6 +47,18 @@
    "created_utc": "2026-12-14T16:05:11Z",
    "available_utc": "2026-12-14T16:27:47Z",
    "config": "n16t",
+   "owner_account": "998493219292",
+   "shell_version": "0x10212415",
+   "pci_vendor_device": "1d0f:f0aa",
+   "public": false,
+   "load_permissions": "owner only"
+  },
+  "agfi-04d732518d1753a12": {
+   "afi": "afi-0360a7612f3b463fd",
+   "name": "pulsar-2026_12_16-114346.Developer_CL",
+   "created_utc": "2026-12-16T13:09:57Z",
+   "available_utc": "2026-12-16T13:32:38Z",
+   "config": "n16w",
    "owner_account": "998493219292",
    "shell_version": "0x10212415",
    "pci_vendor_device": "1d0f:f0aa",
@@ -207,6 +219,32 @@
    "hashes": "benchmarks/results/f2_hw/s6a/SHA256SUMS (made on the instance before the copy)",
    "summary": "benchmarks/results/f2_llm_s6a.md",
    "make": "make f2-llm-s6a"
+  },
+  {
+   "session": "s6b",
+   "stage": 22,
+   "afi": "agfi-04d732518d1753a12",
+   "instance_id": "i-0621b25f95505b8b4",
+   "instance_type": "f2.6xlarge",
+   "availability_zone": "us-east-1a",
+   "ami": "ami-0ade775ce1137d8d3 (from the instance's metadata service)",
+   "launch_utc": "2026-12-16T13:33:33Z",
+   "terminate_utc": "2026-12-16T13:52:34Z",
+   "cloudtrail": {
+    "file": "docs/evidence/cloudtrail/i-0621b25f95505b8b4.json",
+    "run_instances_event_id": "d8192818-17c4-4c74-9493-fb96334e6da4",
+    "terminate_instances_event_id": "91a01322-c270-497b-a141-9876b2761bca"
+   },
+   "minutes": 19.0,
+   "usd": 0.63,
+   "first_result_utc": "2026-12-16T13:37:44Z",
+   "clock_mhz": 250.0065,
+   "fpga_describe_local_image": "benchmarks/results/f2_hw/s6b/evidence/fpga-describe-local-image.{afi-load,pull}.txt (saved on the instance at the AFI load and before the copy)",
+   "host_commit": "c79da0e: the host software was copied to the instance at setup from a clean tree at that commit. evidence/repo.txt was written at the pull and lists 3 files changed on the laptop after the setup (the summary tool and two summaries; not on the instance)",
+   "model_image_sha256": "904416c340e88a6d (first 16 digits; bundle stories15M-n16w: the quantized model of s4 laid out for configuration n16w; the whole hash is in the raw files and in the session log, made on the instance by sha256sum)",
+   "hashes": "benchmarks/results/f2_hw/s6b/SHA256SUMS (made on the instance before the copy)",
+   "summary": "benchmarks/results/f2_llm_s6b.md",
+   "make": "make f2-llm-s6b"
   }
  ],
  "gpu_sessions": [

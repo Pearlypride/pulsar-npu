@@ -13,7 +13,7 @@ and of the sessions of stage 22 (ADR-0032) with --session.
       the same for another session -> benchmarks/results/f2_llm_s6a.{json,md}
 
 Every number has its source: *measured* = the counters of the card (AWS F2, VU47P, AFI of
-configuration n16t), one START .. DONE per token; *model* = the cycle model
+configuration n16t; n16w in session s6b), one START .. DONE per token; *model* = the cycle model
 (pulsar.perf.cyclesim with the transformer unit), computed before the session by
 benchmarks/llm_f2.py and stored in the bundle the card's host read; *reference* = the
 integer reference of the model in software (pulsar.llm.intref). Nothing is computed here
@@ -89,13 +89,13 @@ def run() -> dict:
     sram = [s for s in se.values() if s["memory"] == S.MEM_SRAM]
     dd = [s for s in se.values() if s["memory"] == S.MEM_DDR4]
     control = {}
-    for n in ("sram_selftest", "sram_mnist_af4", "sram_resnet18_af4"):
+    for n in ("sram_selftest", "sram_mnist_af4", "sram_resnet18_af4", "ddr_resnet18_af4"):
         if (DATA / f"{n}.json.gz").exists():
             c = load(n)
             cy = sorted(set(np.asarray(c["counters"]["cycles"]).tolist()))
             pc = (c.get("predicted") or {}).get("ideal")
             control[n] = {"runs": c["runs"], "wrong": len(c["wrong_output"]) + len(c["bad_status"]),
-                          "cycles": cy if len(cy) <= 4 else None, "distinct": len(cy),
+                          "cycles": cy if len(cy) <= 4 else None, "distinct": len(cy), "min": cy[0], "max": cy[-1],
                           "model": pc if isinstance(pc, int) else None}
     res = {"source": MEASURED, "stage": session.get("stage", 18), "session": session, "model": first["model"],
            "shape": first["shape"], "info": first["info"], "image_sha256": first["image_sha256"],
@@ -163,8 +163,11 @@ def report(r: dict) -> str:
                 "| series | runs | wrong | distinct cycle counts | cycles | model |", "|---|---:|---:|---:|---:|---:|"]
         for n, c in r["control"].items():
             out.append(f"| {n} | {_n(c['runs'])} | {c['wrong']} | {c['distinct']} | "
-                       f"{', '.join(_n(x) for x in c['cycles']) if c['cycles'] else '-'} | "
+                       f"{', '.join(_n(x) for x in c['cycles']) if c['cycles'] else _n(c['min']) + ' .. ' + _n(c['max'])} | "
                        f"{_n(c['model']) if c['model'] else '-'} |")
+        if any(n.startswith("ddr_") for n in r["control"]):
+            out += ["", "A ddr_ series ran through the DDR4 (the network's image does not fit the on-chip memory of this "
+                    "configuration); its model column is the DDR4 model without refresh, not a prediction of a run."]
         out.append("")
     return "\n".join(out)
 
