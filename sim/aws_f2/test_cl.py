@@ -209,7 +209,7 @@ async def cl_registers(dut):
     info = await tb.run(ses.probe())
     sp = tb.spec
     assert (info["n"], info["axi_w"], info["pulsar_n"]) == (sp.cfg.n, sp.cfg.axi_w, sp.cfg.n)
-    assert info["config_word"] == sp.config_word() and info["sram_bytes"] == sp.sram_bytes
+    assert info["config_word"] == sp.config_word() and info["sram_bytes"] == sp.sram_space
     assert info["memory"] == S.MEM_DDR4
     assert not info["ddr_ready"] and info["clk_mhz_nominal"] == 250
     assert await tb.run(ses.wait_ddr(interval_s=200e-9))
@@ -410,7 +410,12 @@ async def cl_llm(dut):
     wide = LM.Config(d=128, layers=2, heads=4, kv_heads=4, ffn=192, vocab=64, rope_theta=100.0, max_seq=16)
     await tb.start()
     await tb.run(ses.wait_ddr(interval_s=200e-9))
-    for mc, early, count in ((small, False, 13), (wide, True, 5)):
+    cases = [(small, False, 13), (wide, True, 5)]
+    if sp.cfg.vec_len > 1024:
+        # stage 23: an MLP longer than 1,024 (vectors of 2,048 elements)
+        cases.append((LM.Config(d=64, layers=1, heads=2, kv_heads=2, ffn=1104, vocab=64, rope_theta=100.0,
+                                max_seq=16), True, 3))
+    for mc, early, count in cases:
         model = LM.random_model(mc, seed=5)
         rng = np.random.default_rng(6)
         wins = [rng.integers(0, mc.vocab, 16) for _ in range(12)]
@@ -446,6 +451,45 @@ async def cl_llm(dut):
                       " (early loads)" if early else "", len(want), seen)
 
 
+@cocotb.test()
+async def cl_llm_bundle(dut):
+    """Opt-in (LLM_F2_BUNDLE=<name>, stage 23): a bundle of benchmarks/llm_f2.py through the
+    F2 CL from the on-chip memory. The first tokens of its first prompt: every next token
+    equals the integer reference and all ten counters equal the bundle's cycle model."""
+    name = os.environ.get("PULSAR_P_LLM_BUNDLE", "")
+    if not name:
+        dut._log.info("cl_llm_bundle: opt-in (LLM_F2_BUNDLE=<bundle>)")
+        return
+    from pulsar.f2 import llm as L
+    tb = ClTB(dut)
+    sp = tb.spec
+    b = L.Bundle.load(simlib.ROOT / "benchmarks" / "results" / "llm_f2_bundle" / name)
+    assert len(b.data) <= sp.sram_bytes, "the image does not fit the on-chip memory"
+    pred = b.meta["predicted"][S.MEM_SRAM]["counters"]
+    ref = b.meta["prompts"][0]["tokens"]
+    count = int(os.environ.get("PULSAR_P_LLM_TOKENS", "3"))
+    await tb.start()
+    await tb.run(ses.wait_ddr(interval_s=200e-9))
+    await tb.select(S.MEM_SRAM)
+    await tb.run(L.load(b))
+    assert await tb.run(L.loaded(b)), "load check through PCIS failed"
+    res = await tb.run(L.init(b))
+    assert res["status"] & 0b110 == 0b010
+    for pos in range(count):
+        r = await tb.run(L.token(b, ref[pos], pos))
+        meas = {n: r[n] for n in S.COUNTERS}
+        assert r["next"] == ref[pos + 1] or pos + 1 < len(b.meta["prompts"][0]["prompt_tokens"]), \
+            f"position {pos}: next token {r['next']} != reference {ref[pos + 1]}"
+        assert meas == pred, f"position {pos}: measured {meas} != cycle model {pred}"
+        dut._log.info("cl_llm_bundle %s: position %d, next %d, %d cycles = model", name, pos, r["next"], r["cycles"])
+    # one position late in the context (its key / value rows of earlier positions are not
+    # written: the token is not compared, the counters are)
+    r = await tb.run(L.token(b, ref[200], 200))
+    assert {n: r[n] for n in S.COUNTERS} == pred, "position 200: counters differ from the cycle model"
+    dut._log.info("cl_llm_bundle %s: %d tokens equal the reference, %d cycles per token at every position = model",
+                  name, count, pred["cycles"])
+
+
 def _run(name: str, cases, extra=None):
     sp = S.CONFIGS[name]
     simlib.run("pulsar_cl_core", "test_cl", sp.cl_params(), block="aws_f2_cl",
@@ -477,6 +521,21 @@ def test_cl_n16w():
     """Stage 22 (ADR-0032): the 512-bit weight path (eight weight rows per cycle) with the
     transformer unit and the 16 MiB on-chip memory; networks and a language model."""
     _run("n16w", ["cl_registers", "cl_selftest", "cl_mnist", "cl_sram", "cl_llm"])
+
+
+def test_cl_n16x():
+    """Stage 23 (ADR-0033): n16w with 28 MiB of on-chip memory in UltraRAM and block RAM
+    banks, the key / value memory in block RAM, vectors of 2,048 elements."""
+    _run("n16x", ["cl_registers", "cl_selftest", "cl_mnist", "cl_sram", "cl_llm"])
+
+
+def test_cl_llm_bundle():
+    """Opt-in (LLM_F2_BUNDLE=stories42M-n16x [LLM_F2_CONFIG=n16x] [LLM_F2_TOKENS=3]): tokens of
+    a real model through the F2 CL against its reference tokens and cycle model."""
+    if not os.environ.get("LLM_F2_BUNDLE"):
+        pytest.skip("set LLM_F2_BUNDLE=<bundle> to run")
+    _run(os.environ.get("LLM_F2_CONFIG", "n16x"), "cl_llm_bundle",
+         {"PULSAR_P_LLM_BUNDLE": os.environ["LLM_F2_BUNDLE"], "PULSAR_P_LLM_TOKENS": os.environ.get("LLM_F2_TOKENS", "3")})
 
 
 def test_cl_n16s():

@@ -46,6 +46,10 @@ module pulsar_cl_core #(
     parameter int unsigned SRAM_AW     = 0,      // on-chip memory: 2**SRAM_AW x 64 bytes; 0 none
     parameter int unsigned SRAM_RD_LAT = 10,     // its timing (pulsar.perf.f2.F2_SRAM)
     parameter int unsigned SRAM_B_LAT  = 4,
+    parameter int unsigned SRAM_NBANK  = 0,      // banks that are there (0: all of the address space)
+    parameter int unsigned SRAM_NBRAM  = 0,      // the last of them, built from block RAM
+    parameter bit          KV_BRAM     = 1'b0,   // key / value memory in block RAM
+    parameter int unsigned VEC_AW      = 10,     // 2**VEC_AW elements per vector
     parameter int unsigned CLK_MHZ     = 250
 ) (
     input  logic         clk_i,
@@ -288,7 +292,9 @@ module pulsar_cl_core #(
       .TFM        (TFM),
       .KV_ROWS    (KV_ROWS),
       .KV_LAT     (KV_LAT),
-      .AMAX_PAR   (AMAX_PAR)
+      .AMAX_PAR   (AMAX_PAR),
+      .VEC_AW     (VEC_AW),
+      .KV_BRAM    (KV_BRAM)
   ) u_pulsar (
       .clk_i,
       .rst_i,
@@ -611,6 +617,8 @@ module pulsar_cl_core #(
         .AW    (SRAM_AW),
         .RD_LAT(SRAM_RD_LAT),
         .B_LAT (SRAM_B_LAT),
+        .NBANK (SRAM_NBANK),
+        .NBRAM (SRAM_NBRAM),
         .ODEPTH(SRAM_AW > 14 ? 32 : 16)  // several banks: a longer read pipeline
     ) u_sram (
         .clk_i,

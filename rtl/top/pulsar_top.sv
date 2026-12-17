@@ -35,7 +35,9 @@ module pulsar_top #(
     parameter bit TFM = 1'b0,  // 1: transformer unit, VEC instructions (ADR-0030); N = 16
     parameter int unsigned KV_ROWS = 65536,  // its key / value memory, rows of N bytes
     parameter int unsigned KV_LAT = 3,  // read latency of that memory
-    parameter int unsigned AMAX_PAR = 1  // logits ARGMAX compares per cycle: 1 or N (ADR-0032)
+    parameter int unsigned AMAX_PAR = 1,  // logits ARGMAX compares per cycle: 1 or N (ADR-0032)
+    parameter int unsigned VEC_AW = 10,  // 2**VEC_AW elements per vector of that unit
+    parameter bit KV_BRAM = 1'b0  // its key / value memory in block RAM
 ) (
     input  logic                    clk_i,
     input  logic                    rst_i,
@@ -516,7 +518,9 @@ module pulsar_top #(
         .ABUF_ROWS (ABUF_ROWS),
         .KV_ROWS   (KV_ROWS),
         .KV_LAT    (KV_LAT),
-        .AMAX_PAR  (AMAX_PAR)
+        .AMAX_PAR  (AMAX_PAR),
+        .VEC_AW    (VEC_AW),
+        .KV_BRAM   (KV_BRAM)
     ) u_tfm (
         .clk_i,
         .rst_i,

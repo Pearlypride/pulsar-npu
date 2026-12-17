@@ -90,6 +90,10 @@ module cl_pulsar #(
       .SRAM_AW    (`PULSAR_SRAM_AW),
       .SRAM_RD_LAT(`PULSAR_SRAM_RD_LAT),
       .SRAM_B_LAT (`PULSAR_SRAM_B_LAT),
+      .SRAM_NBANK (`PULSAR_SRAM_NBANK),
+      .SRAM_NBRAM (`PULSAR_SRAM_NBRAM),
+      .KV_BRAM    (`PULSAR_KV_BRAM),
+      .VEC_AW     (`PULSAR_VEC_AW),
       .CLK_MHZ    (250)
   ) CORE (
       .clk_i       (clk_main_a0),

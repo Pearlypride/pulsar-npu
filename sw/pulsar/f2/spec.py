@@ -55,9 +55,22 @@ class F2Spec:
     store_beat: int = 0
     store_groups: int = 0
 
+    # Stage 23 (ADR-0033): banks of 1 MiB the memory really has, when that is not the whole
+    # address space of 2**sram_aw beats (0: all of it), and how many of them, the last ones,
+    # are built from block RAM instead of UltraRAM. Every bank has the same timing.
+    sram_banks: int = 0
+    sram_bram_banks: int = 0
+    kv_bram: bool = False         # the key / value memory of the transformer unit in block RAM
+
+    @property
+    def sram_space(self) -> int:
+        """Bytes of the address space of the on-chip memory (what the CL register CONFIG says)."""
+        return (64 << self.sram_aw) if self.sram_aw else 0
+
     @property
     def sram_bytes(self) -> int:
-        return (64 << self.sram_aw) if self.sram_aw else 0
+        """Bytes of on-chip memory that are there."""
+        return (self.sram_banks << 20) if self.sram_banks else self.sram_space
 
     def on_sram(self) -> "F2Spec":
         """This configuration with the on-chip memory selected (CL register MEM_SEL)."""
@@ -79,7 +92,9 @@ class F2Spec:
         """Parameters of pulsar_cl_core for this configuration (simulation)."""
         return {**self.cfg.rtl_params(),
                 **({"SRAM_AW": self.sram_aw, "SRAM_RD_LAT": self.sram.rd_latency,
-                    "SRAM_B_LAT": self.sram.b_latency} if self.sram_aw else {})}
+                    "SRAM_B_LAT": self.sram.b_latency} if self.sram_aw else {}),
+                **({"SRAM_NBANK": self.sram_banks, "SRAM_NBRAM": self.sram_bram_banks} if self.sram_banks else {}),
+                **({"KV_BRAM": 1} if self.kv_bram else {})}
 
     def defines(self) -> str:
         """cl_pulsar_defines.vh for this configuration."""
@@ -92,7 +107,9 @@ class F2Spec:
                 ("W_PACK", int(self.cfg.w_pack)), ("W_AFF", int(self.cfg.w_aff)),
                 ("W_ZP", int(self.cfg.w_zp)), ("W_PAR", self.cfg.w_par), ("TFM", int(self.cfg.tfm)), ("KV_ROWS", self.cfg.kv_rows),
                 ("KV_LAT", self.cfg.kv_lat), ("AMAX_PAR", self.cfg.amax_par), ("SRAM_AW", self.sram_aw),
-                ("SRAM_RD_LAT", self.sram.rd_latency), ("SRAM_B_LAT", self.sram.b_latency)]
+                ("SRAM_RD_LAT", self.sram.rd_latency), ("SRAM_B_LAT", self.sram.b_latency),
+                ("SRAM_NBANK", self.sram_banks), ("SRAM_NBRAM", self.sram_bram_banks),
+                ("KV_BRAM", int(self.kv_bram)), ("VEC_AW", self.cfg.vec_len.bit_length() - 1)]
         body = "\n".join(f"`define PULSAR_{k} {v}" for k, v in rows)
         return ("// SPDX-License-Identifier: Apache-2.0\n// Copyright 2026 The PULSAR Authors\n"
                 f"//\n// F2 configuration \"{self.name}\" (written by scripts/f2_build.sh from "
@@ -131,7 +148,17 @@ N16W = F2Spec("n16w", PulsarConfig(w_pack=True, w_aff=True, w_zp=True, tfm=True,
                                    wbuf_rows=256, amax_par=16), sram_aw=SRAM16_AW, sram=F2_SRAM16,
               note="N = 16, 512-bit weight path (8 weight rows per cycle), transformer unit, "
                    "16 MiB on-chip memory + DDR4")
-CONFIGS = {s.name: s for s in (N16, N32, N16V2, N16S, N16V3, N16T, N16W)}
+# Stage 23 (ADR-0033): n16w for a model of 42 M weights on one card. 28 MiB of on-chip memory
+# in an address space of 32: 25 banks of UltraRAM and 3 of block RAM, all with the timing of
+# the 16 MiB memory; the key / value memory of 8 layers (2 MiB) in block RAM, read latency 8
+# (inside the fixed flush of a pass: no cycle count depends on it); vectors of 2,048 elements
+# and 512 WBUF rows for an MLP of 1,376.
+N16X = F2Spec("n16x", PulsarConfig(w_pack=True, w_aff=True, w_zp=True, tfm=True, axi_w=512, w_par=8,
+                                   wbuf_rows=512, amax_par=16, kv_rows=131072, kv_lat=8, vec_len=2048),
+              sram_aw=SRAM16_AW + 1, sram=F2_SRAM16, sram_banks=28, sram_bram_banks=3, kv_bram=True,
+              note="N = 16, 512-bit weight path, transformer unit for 8 layers of d = 512, "
+                   "28 MiB on-chip memory (25 UltraRAM + 3 block RAM banks) + DDR4")
+CONFIGS = {s.name: s for s in (N16, N32, N16V2, N16S, N16V3, N16T, N16W, N16X)}
 
 
 def with_timing(spec: F2Spec, timing: MemTiming) -> F2Spec:

@@ -55,7 +55,7 @@ class TB:
         self.abuf = np.zeros((p("ABUF_ROWS", 64), N), np.int64)      # the model's
         self.hw_abuf = np.zeros_like(self.abuf)                      # what the DUT wrote
         self.lut = np.zeros(256, np.int64)
-        self.g = G.TfmUnit(N, kv_positions=self.ctx, kv_blocks=self.blocks, kv_d=self.d)
+        self.g = G.TfmUnit(N, kv_positions=self.ctx, kv_blocks=self.blocks, kv_d=self.d, vec_len=1 << p("VEC_AW", 10))
         self.vrow = 0
         self.ops = 0
 
@@ -222,11 +222,14 @@ async def tokens(dut):
     cocotb.log.info("%d operations equal the model and the cycle formula", tb.ops)
 
 
-@pytest.mark.parametrize("d,heads,ctx,f,kv_lat", [(64, 2, 16, 96, 3), (96, 6, 32, 128, 2), (128, 2, 16, 160, 4)])
+# the last case (stage 23): vectors of 2,048 elements, the key / value memory in block RAM slices
+@pytest.mark.parametrize("d,heads,ctx,f,kv_lat", [(64, 2, 16, 96, 3), (96, 6, 32, 128, 2), (128, 2, 16, 160, 4),
+                                                  (128, 2, 16, 1104, 8)])
 def test_tfm(d, heads, ctx, f, kv_lat):
     blocks = 2
+    big = {"VEC_AW": 11, "KV_BRAM": 1, "KV_ROWS": 32768} if f > 1024 else {}
     simlib.run("pulsar_tfm", "test_tfm",
-               {"ACC_ROWS": 128, "ABUF_ROWS": 64, "KV_ROWS": 1 << (blocks * ctx * 2 * d // N - 1).bit_length(),
-                "KV_LAT": kv_lat},
+               {"ACC_ROWS": 128, "ABUF_ROWS": 128 if big else 64,
+                "KV_ROWS": 1 << (blocks * ctx * 2 * d // N - 1).bit_length(), "KV_LAT": kv_lat, **big},
                block="tfm", extra_env={"PULSAR_P_TD": str(d), "PULSAR_P_TH": str(heads), "PULSAR_P_TC": str(ctx),
                                        "PULSAR_P_TB": str(blocks), "PULSAR_P_TF": str(f)})

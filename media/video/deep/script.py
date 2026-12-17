@@ -149,7 +149,7 @@ LINES = [
      "The read latency is longer than a single bank's, but it is always the same.",
      "На карте {t:F2|эф два} память — {n:banks} {p:banks:банк|банка|банков} {t:UltraRAM|ультра-рам} по "
      "{n:bank_mib:dative} мебибайту. Задержка чтения больше, чем у одного банка, но всегда одна и та же.",
-     {"k": "code", "path": "fpga/aws_f2/pulsar_f2_sram.sv", "a": 101, "b": 110, "hl": [104, 105], "banks": True}),
+     {"k": "code", "path": "fpga/aws_f2/pulsar_f2_sram.sv", "a": 110, "b": 119, "hl": [113, 114], "banks": True}),
     ("a7", "arch",
      "A small instruction set drives it all: load, store, matrix multiply, convolution, pooling, activation, a vector "
      "unit for the transformer, and synchronisation. One instruction is {n:insn_bytes} bytes.",
@@ -312,7 +312,7 @@ LINES = [
      "Every operation takes a fixed number of cycles.",
      "Блок трансформера рядом с массивом делает нормализацию, поворотные позиции, внимание и {t:MLP|эм-эл-пэ}. "
      "Каждая операция — фиксированное число тактов.",
-     {"k": "code", "path": "sw/pulsar/llm/compile.py", "a": 359, "b": 382, "hl": [361, 366, 369, 379]}),
+     {"k": "code", "path": "sw/pulsar/llm/compile.py", "a": 354, "b": 377, "hl": [356, 361, 364, 374]}),
     ("l3", "llm",
      "The {t:KV|K V} cache sits in the unit's own on-chip memory, {n:kv_bytes} bytes. Attention always walks all "
      "{n:llm_ctx} positions, so the time does not depend on the place in the text.",

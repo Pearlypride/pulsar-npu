@@ -114,6 +114,9 @@ async def lockstep(dut):
     cycles = int(os.environ.get("PULSAR_LOCKSTEP_CYCLES", "30000"))
     rng = random.Random(simlib.seed_from_env())
     model = _IdDetAxiMem(timing, DDR_BEAT, bytearray(beats * DDR_BEAT))
+    # stage 23: only the first NBANK banks are there; the others read as zero, writes are dropped
+    there = simlib.param("NBANK", 0) << simlib.param("BANK_AW", 14)
+    gone = bytes((beats - there) * DDR_BEAT) if there else b""
     ms = Master(rng, beats)
     d = dut
     Clock(d.clk_i, 4, unit="ns").start(start_high=False)
@@ -192,6 +195,8 @@ async def lockstep(dut):
         stats["w"] += m.wvalid and o.wready
         await RisingEdge(d.clk_i)
         model.edge(m)
+        if gone:
+            model.data[there * DDR_BEAT:] = gone
         ms.fired(m, o)
         c += 1
         assert c < cycles + 200_000, "the test does not finish"
@@ -221,6 +226,17 @@ def test_f2_sram_banks():
 def test_f2_sram_banks_tight():
     """16 banks at the smallest latency the pipeline allows (RD_LAT = NS + 3)."""
     _run({"AW": 8, "BANK_AW": 4, "RD_LAT": 14, "B_LAT": 3, "RPIPE": 1, "ODEPTH": 16})
+
+
+def test_f2_sram_mixed():
+    """Stage 23 (ADR-0033): 8 banks of 4,096 beats of which 7 are there: 4 UltraRAM, 3 block
+    RAM; the eighth reads as zero. The timing of the 16 MiB memory."""
+    _run({"AW": 15, "BANK_AW": 12, "RD_LAT": 16, "B_LAT": 4, "ODEPTH": 32, "NBANK": 7, "NBRAM": 3})
+
+
+def test_f2_sram_mixed_bram():
+    """The same with block RAM banks on the side that is read while it is written to."""
+    _run({"AW": 15, "BANK_AW": 12, "RD_LAT": 16, "B_LAT": 4, "ODEPTH": 32, "NBANK": 8, "NBRAM": 7})
 
 
 def test_f2_sram_tight():

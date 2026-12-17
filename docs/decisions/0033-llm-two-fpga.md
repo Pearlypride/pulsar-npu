@@ -227,6 +227,69 @@ measured in Vivado. [llm_one_card.md](../../benchmarks/results/llm_one_card.md),
 
 Stopped here for the owner's choice; nothing of step 2b is built.
 
+## Пауза 2b (2026-12-17)
+
+Step 2b (variant 4 of step 2a, approved by the owner: key / value memory and programs in block
+RAM, everything else in UltraRAM, AF4 everywhere) was put on hold by the owner the day it
+started. This is the point to continue from.
+
+**Where the code is.** Branch `stage23-2b-wip` (pushed). `main` has nothing of step 2b but
+this section. **The branch is not tested**: no cocotb run of the new RTL has finished, no
+Vivado run was started. Only this was checked on it: `make lint` is clean and 369 of the 370
+Python tests pass. The one that fails is `test_deep_video.py::test_excerpts_equal_the_files`:
+the video excerpt of `rtl/tfm/pulsar_tfm.sv` (the key / value memory instance) now has one
+more line and must be pinned again.
+
+**Written on the branch (untested unless said).**
+
+- Configuration `n16x` (`sw/pulsar/f2/spec.py`): n16w with 28 MiB of on-chip memory in an
+  address space of 32 MiB (25 banks of UltraRAM + 3 of block RAM), key / value memory of
+  131,072 rows in block RAM with read latency 8, vectors of 2,048 elements, 512 WBUF rows.
+  UltraRAM: 25 x 32 + 2 = 802 of 864 blocks (7.2 % spare; the 778 of step 2a assumed slices
+  of 256 KiB). Block RAM, estimate: 3 x 256 + 512 + 80 = 1,360 of 1,788 tiles.
+- The image needs no placement of the programs: every bank has the same timing, so the
+  compiler only has to stay under 28 MiB (dense image 28,053,696 bytes = 26.75 MiB).
+- **No cycle count is expected to change**: the memory keeps the timing of the 16 MiB build
+  (read latency 16), and the key / value latency lies inside the fixed 24-cycle flush of a
+  pass of the transformer unit (the cycle model has no term for it). So stories42M should
+  take the 1,228,951 cycles of step 2a and stories15M on the same bitstream its 471,198.
+  Not confirmed in RTL yet.
+- RTL: `pulsar_f2_sram` (parameters NBANK, NBRAM; absent banks read as zero),
+  `pulsar_f2_sram_bank` (BRAM = 1: 16 columns x 16 blocks of 1,024 x 32 bit, the stages of
+  the UltraRAM bank), `pulsar_sram_pipe` (BRAM = 1: slices of 4,096 words in groups of 8
+  behind a three-stage register tree), `pulsar_tfm` (VEC_AW, KV_BRAM), parameters through
+  `pulsar_top`, `pulsar_cl_core`, `cl_pulsar`, the defines.
+- Software: `PulsarConfig.vec_len`, the golden unit sized by it, `compile_llm` uses it;
+  `benchmarks/llm_f2.py --card` builds the bundles `stories42M-n16x` (dense table, reference
+  tokens, golden machine, cycle model) and `stories15M-n16x` (the image of s6b / s7 with the
+  cycle model of n16x); `make llm-one-card`. Never run.
+- Tests written, never run to the end: `test_f2_sram_mixed`, `test_f2_sram_mixed_bram`,
+  the fourth case of `test_tfm` (MLP of 1,104, key / value in block RAM, latency 8),
+  `test_cl_n16x`, and the opt-in `test_cl_llm_bundle` (`LLM_F2_BUNDLE=stories42M-n16x`).
+- Floorplan: the slices of the key / value memory are taken out of the SLR2 pblock
+  (`small_shell_cl_pnr_user.xdc`). Not tried in Vivado; whether a child cell may sit in the
+  parent pblock this way must be checked in the first build.
+
+**Not done.** cocotb of everything above; the bundles; `make ci` on the branch; the Vivado
+build (first a synthesis-only run to see how Vivado maps the block RAM memories: the
+estimate assumes one RAMB36 per 1,024 x 32 block with byte enables and 15 or 16 per slice of
+4,096 x 128); timing (goal +0.05 ns at 250 MHz, else a lower clock); AFI; session s8;
+evidence; the GPU comparison; Lab, README.
+
+**Next step when resumed.** On the branch: `make test-rtl PYTEST_ARGS="-x
+sim/aws_f2/test_f2_sram.py sim/tfm/test_tfm.py"`, then `make llm-one-card`, then
+`make test-rtl PYTEST_ARGS="-k n16x sim/aws_f2/test_cl.py"` and the opt-in bundle test for
+both models; then `scripts/f2_instance.sh launch`, `scripts/f2_build.sh n16x --flow SynthCL`.
+Known risks: the key / value latency of 8 against the flush of 24 (the unit test decides);
+block RAM inference; timing with 93 % of the UltraRAM and about 76 % of the block RAM of
+the region in use.
+
+**AWS at the pause.** Nothing running: no F2 instance, no build instance, the CI worker is
+terminated (its data volume stays, $6.4 a month). One stopped `t3.medium` in the account
+was not started or touched in this stage. AFIs of this stage: `agfi-056f9889c8ad24d17`
+(n16w at +0.125 ns, session s7); no AFI of n16x exists. F2 spend: $8.79 in all, $0.65 of it
+in stage 23 (s7); step 2 has spent nothing on F2. IAM unchanged.
+
 ## Other decisions of this stage
 
 - The DMA packer for ResNet-18 on `n16w` is not built. `n16t` stays the configuration for

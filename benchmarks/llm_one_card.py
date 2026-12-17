@@ -60,8 +60,7 @@ def mixes(names: list) -> dict:
 def card(q, ctx: int, dense: bool, jobs: int) -> dict:
     c = q.cfg
     kv_rows = 1 << int(np.ceil(np.log2(c.layers * ctx * 2 * c.d // 16)))
-    cfg = replace(F2S.N16W.cfg, kv_rows=kv_rows, wbuf_rows=512, abuf_rows=8192, acc_rows=2048)
-    C.VEC_LEN = 4096
+    cfg = replace(F2S.N16W.cfg, kv_rows=kv_rows, wbuf_rows=512, abuf_rows=8192, acc_rows=2048, vec_len=4096)
     img = C.compile_llm(q, cfg, 512 << 20, context=ctx, early_load=True, dense_table=dense)
     bundle = FL.bundle_of(img)
     aw = int(np.ceil(np.log2(len(bundle.data) / 64)))

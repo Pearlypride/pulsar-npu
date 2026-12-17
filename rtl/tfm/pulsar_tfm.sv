@@ -29,6 +29,9 @@ module pulsar_tfm #(
     // Logits compared per cycle by ARGMAX (ADR-0032): 1, or N with a port of N words of
     // 32 bit (a LOAD V beat is then also kept whole, as the multipliers of N logits).
     parameter int unsigned AMAX_PAR = 1,
+    // Elements of a vector (the scratch vectors TA / TB of an MLP): 2**VEC_AW (stage 23).
+    parameter int unsigned VEC_AW = 10,
+    parameter bit KV_BRAM = 1'b0,  // the key / value memory in block RAM slices (KV_LAT >= 8)
     localparam int unsigned AccAw = $clog2(ACC_ROWS),
     localparam int unsigned AbAw = $clog2(ABUF_ROWS),
     localparam int unsigned KvAw = $clog2(KV_ROWS),
@@ -70,7 +73,7 @@ module pulsar_tfm #(
   localparam int unsigned SqrtC = 31;
   localparam int unsigned DivC = 49;
   localparam int unsigned MaxR = 4;  // rows of N per head
-  localparam int unsigned TAw = 10;  // 1,024 elements per vector
+  localparam int unsigned TAw = VEC_AW;  // elements per vector
 
   // ------------------------------------------------------------------ instruction, shape
   typedef enum logic [3:0] {
@@ -375,7 +378,8 @@ module pulsar_tfm #(
   pulsar_sram_pipe #(
       .WIDTH (N * 8),
       .DEPTH (KV_ROWS),
-      .RD_LAT(KV_LAT)
+      .RD_LAT(KV_LAT),
+      .BRAM  (KV_BRAM)
   ) u_kv (
       .clk_i,
       .we_i(kv_we),
@@ -446,7 +450,7 @@ module pulsar_tfm #(
 
   logic [15:0] widx;  // parameter word of the element issued now
   logic [TAw-1:0] rope_a;
-  assign rope_a = rbase_q + 10'(ri_q);
+  assign rope_a = TAw'(rbase_q) + TAw'(ri_q);
   always_comb begin
     unique case (pass_q)
       P_EMB:   widx = p_q + 16'd4 + cnt_q;
@@ -459,7 +463,7 @@ module pulsar_tfm #(
   assign acc_re_o = issue && (pass_q == P_EMB || pass_q == P_RQ || pass_q == P_AMAX);
   assign acc_raddr_o = AccAw'(src_q) + ((pass_q == P_EMB || (pass_q == P_AMAX && AMAX_PAR > 1)) ?
                                         AccAw'(cnt_q) : AccAw'(cnt_q[15:4]));
-  assign ta_raddr = (pass_q == P_ROPE) ? (cnt_q[0] ? rope_a + 10'(h2) : rope_a) : cnt_q[TAw-1:0];
+  assign ta_raddr = (pass_q == P_ROPE) ? (cnt_q[0] ? rope_a + TAw'(h2) : rope_a) : cnt_q[TAw-1:0];
   assign qb_raddr = 6'(hrow_q) + 6'(r_q);
   assign kv_raddr = kvt_q + KvAw'(r_q);
 
@@ -1045,7 +1049,7 @@ module pulsar_tfm #(
     rp_yb_q <= rope_sat(rp_ob);
   end
   assign rope_we = rp_v_q[5] || rp_v_q[6];
-  assign rope_waddr = rp_v_q[5] ? rp_addr_q[5] : rp_addr_q[6] + 10'(h2);
+  assign rope_waddr = rp_v_q[5] ? rp_addr_q[5] : rp_addr_q[6] + TAw'(h2);
   assign rope_wdata = rp_v_q[5] ? rp_ya_q : rp_yb_q;
 
   // ------------------------------------------------------------------ dot pipe

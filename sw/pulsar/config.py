@@ -38,6 +38,8 @@ class PulsarConfig:
     tfm: bool = False        # transformer unit: VEC instructions, LOAD V, indexed LOAD
     kv_rows: int = 65536     # its key / value memory: rows of N bytes (blocks * context * 2 * d / N)
     kv_lat: int = 3          # read latency of that memory, cycles
+    vec_len: int = 1024      # longest vector of the unit (its vector memories; RTL VEC_AW): a
+                             # power of two, at least max(d, ffn) of the model (stage 23)
     amax_par: int = 1        # logits ARGMAX compares per cycle (ADR-0032, option D; RTL
                              # AMAX_PAR): 1, or N with a beat of N words of 32 bit. Then a
                              # V row keeps its whole beat for ARGMAX (N multipliers)
@@ -52,6 +54,8 @@ class PulsarConfig:
             raise ValueError("axi_w/8 must divide 256 (activation LUT rows)")
         if self.amax_par != 1 and (not self.tfm or self.amax_par != self.n or self.axi_w != self.n * 32):
             raise ValueError("amax_par: 1, or N with tfm and axi_w = N * 32")
+        if self.vec_len & (self.vec_len - 1) or not 1024 <= self.vec_len <= 4096:
+            raise ValueError("vec_len: 1024, 2048 or 4096")
         if self.w_pack and self.n < 4:
             raise ValueError("w_pack needs N >= 4 (codebook row of 128 bits)")
         if self.w_aff and not self.w_pack:
@@ -113,6 +117,7 @@ class PulsarConfig:
                 **({"W_AFF": 1} if self.w_aff else {}), **({"W_ZP": 1} if self.w_zp else {}),
                 **({"W_PAR": self.w_par} if self.w_par != 1 else {}),
                 **({"TFM": 1, "KV_ROWS": self.kv_rows, "KV_LAT": self.kv_lat} if self.tfm else {}),
+                **({"VEC_AW": self.vec_len.bit_length() - 1} if self.vec_len != 1024 else {}),
                 **({"AMAX_PAR": self.amax_par} if self.amax_par != 1 else {})}
 
     @property

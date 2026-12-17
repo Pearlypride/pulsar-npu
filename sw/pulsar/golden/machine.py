@@ -43,7 +43,7 @@ class Machine:
         self.acc = np.zeros((cfg.acc_rows, n), np.int64)
         self.obuf = np.zeros((cfg.acc_rows, n), np.int64)
         # Transformer unit (stage 18, ADR-0030); its state survives from run to run.
-        self.tfm = TfmUnit(n) if cfg.tfm else None
+        self.tfm = TfmUnit(n, vec_len=cfg.vec_len) if cfg.tfm else None
         # Activity counters for the energy estimate (pulsar.perf.energy): scratchpad row
         # accesses by kind, DRAM bytes moved.
         self.stats = {"macs": 0, "rows": 0, "insns": 0, "w_reads": 0, "a_reads": 0,

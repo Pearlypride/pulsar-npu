@@ -215,11 +215,6 @@ def _layer_data(mem: _Mem, cfg: PulsarConfig, L, align: int = 0, dense: bool = F
             "wstride": ws, "sstride": ss, "packed": not align}
 
 
-# Longest vector of the transformer unit as built (RTL: depth of its vector memories). The
-# what-if runs of stage 23 (benchmarks/llm_two_fpga.py) raise it to size a unit not built.
-VEC_LEN = 1024
-
-
 def compile_llm(q: QModel, cfg: PulsarConfig, mem_bytes: int, context: int | None = None,
                 early_load: bool = False, dense_table: bool = False) -> LlmImage:
     c, n, bb = q.cfg, cfg.n, cfg.beat_bytes
@@ -231,7 +226,7 @@ def compile_llm(q: QModel, cfg: PulsarConfig, mem_bytes: int, context: int | Non
         "the transformer unit has INT8 activations and an INT16 residual stream"
     assert c.kv_heads == c.heads and q.emb_table is None and ctx % n == 0
     assert c.layers * ctx * 2 * c.d // n <= cfg.kv_rows, "the key / value memory is too small"
-    assert c.head_dim % n == 0 and c.head_dim <= 4 * n and ctx <= 256 and max(c.d, c.ffn) <= VEC_LEN
+    assert c.head_dim % n == 0 and c.head_dim <= 4 * n and ctx <= 256 and max(c.d, c.ffn) <= cfg.vec_len and c.d <= 1024
     assert int(np.max(q.res_e)) <= 15
     d, f, hd, h2 = c.d, c.ffn, c.head_dim, c.head_dim // 2
     mem = _Mem(mem_bytes, bb)

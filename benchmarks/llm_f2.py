@@ -202,14 +202,84 @@ def early(model: str, jobs: int, config: str = "n16t") -> None:
           f"{predicted[F2S.MEM_DDR4]['counters']['cycles']:,} through the DDR4 model; {time.time() - t0:.0f} s", flush=True)
 
 
+def one_card(model: str, jobs: int, config: str) -> None:
+    """Stage 23 (ADR-0033): the bundle <model>-<config> of a configuration with a memory of
+    its own size (n16x). stories42M: the AF4 network of benchmarks/llm_two_fpga.py (its
+    cache), compiled with the dense table; reference tokens of the card prompts from the
+    integer reference, the first MACHINE_TOKENS of each also on the golden machine.
+    stories15M: the image of the bundle stories15M-n16w as it is (a control on the same
+    bitstream), the cycle model of this configuration."""
+    t0 = time.time()
+    spec = F2S.CONFIGS[config]
+    tag = f"{model}-{config}"
+    window = 256
+    pj = [(F2S.MEM_SRAM, 1, 0), (F2S.MEM_SRAM, 31999, window - 1), (F2S.MEM_SRAM, 12345, 100), (F2S.MEM_DDR4, 1, 0)]
+    if model == "stories15M":
+        old = FL.Bundle.load(BUNDLE / "stories15M-n16w")
+        bundle = FL.Bundle(old.data, old.init_addr, old.token_addr, old.init_len, old.token_len, old.shape)
+        meta, info, same = dict(old.meta), old.meta["info"], None
+        _M.update(bundle=bundle, config=config)
+        with E._pool(min(jobs, len(pj))) as pool:
+            preds = list(pool.map(_predict_job, pj))
+    else:
+        import sentencepiece
+        import llm_two_fpga as T
+        q = pickle.loads((ROOT / "build" / "llm" / (model + "-two-fpga") / (E._fname(T.AF4) + ".pkl")).read_bytes())
+        _, _, tokfile = files(model)
+        sp = sentencepiece.SentencePieceProcessor(model_file=str(tokfile))
+        img = compile_llm(q, spec.cfg, spec.sram_bytes, context=window, early_load=True, dense_table=True)
+        bundle = FL.bundle_of(img)
+        card = [[BOS, *sp.encode(p)] for p in CARD_PROMPTS]
+        q.warm()
+        _M.update(q=q, card_ids=card, window=window, bundle=bundle, config=config, img=img, ids=card, cfg=spec.cfg)
+        with E._pool(min(jobs, 2 * len(card) + len(pj))) as pool:
+            fr = [pool.submit(_reference_job, k) for k in range(len(card))]
+            fm = [pool.submit(_machine_job, k) for k in range(len(card))]
+            fp = [pool.submit(_predict_job, j) for j in pj]
+            refs, mt, preds = [f.result() for f in fr], [f.result() for f in fm], [f.result() for f in fp]
+        same = [g == r[:len(g)] for g, r in zip(mt, refs)]
+        print(f"golden machine = reference on the first {MACHINE_TOKENS} generated tokens of every prompt: {same}", flush=True)
+        assert all(same)
+        info = img.info
+        meta = {"model": model, "prompts": [{"text": t, "prompt_tokens": ids, "tokens": r, "reference_text": sp.decode(r)}
+                                            for t, ids, r in zip(CARD_PROMPTS, card, refs)],
+                "vocab": [sp.id_to_piece(i) for i in range(sp.get_piece_size())],
+                "weights": "AF4 GPTQ, G = 1, every activation INT8 (benchmarks/llm_two_fpga.py)"}
+    assert len(bundle.data) <= spec.sram_bytes, "the image does not fit the on-chip memory"
+    sram = [p for p in preds if p["memory"] == F2S.MEM_SRAM]
+    assert all(p["counters"] == sram[0]["counters"] and p["probe"] == sram[0]["probe"] for p in sram), \
+        "the cycle model gives different counters for different tokens / positions"
+    predicted = {F2S.MEM_SRAM: {"counters": sram[0]["counters"], "probe": sram[0]["probe"],
+                                "checked": [[p["token"], p["pos"]] for p in sram]},
+                 F2S.MEM_DDR4: {"counters": preds[-1]["counters"], "probe": preds[-1]["probe"],
+                                "note": "refresh phase 0; on the card the phase is not controlled"}}
+    bundle.meta = {**meta, "info": info, "predicted": predicted, "config": config,
+                   "program": "early loads, 512-bit weight rows, ARGMAX over 16 logits"
+                              + (", dense table (ADR-0033)" if info.get("dense_table") else "")}
+    bundle.save(BUNDLE / tag)
+    cyc, mhz = predicted[F2S.MEM_SRAM]["counters"]["cycles"], spec.clock_mhz
+    res = {"kind": "software: integer reference, golden machine and cycle model, nothing on RTL or on a card",
+           "model": model, "config": config, "clock_mhz": mhz, "image_sha256": bundle.sha256,
+           "image_bytes": len(bundle.data), "memory_bytes": spec.sram_bytes, "info": info,
+           "machine_tokens": MACHINE_TOKENS, "machine_equals_reference": same, "predicted": predicted,
+           "cycles": cyc, "tokens_per_s": mhz * 1e6 / cyc, "seconds": time.time() - t0}
+    (E.OUT / f"llm_f2_{tag}.json").write_text(json.dumps(res, indent=1) + "\n")
+    print(f"bundle {BUNDLE / tag}: sha256 {bundle.sha256[:16]}, {len(bundle.data):,} bytes of {spec.sram_bytes:,}; "
+          f"cycle model: {cyc:,} cycles per token from the on-chip memory ({mhz * 1e6 / cyc:.1f} tokens/s at {mhz:g} MHz); "
+          f"{predicted[F2S.MEM_DDR4]['counters']['cycles']:,} through the DDR4 model; {time.time() - t0:.0f} s", flush=True)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="stories15M", choices=list(MODELS))
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--early", action="store_true", help="stage 22: the bundle <model>-early from the cache")
+    ap.add_argument("--card", action="store_true", help="stage 23: the bundle <model>-<config> (n16x)")
     ap.add_argument("--config", default="n16t", help="with --early: n16t (bundle -early) or n16w (bundle -n16w)")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     a = ap.parse_args()
+    if a.card:
+        return one_card(a.model, a.jobs, a.config)
     if a.early:
         return early(a.model, a.jobs, a.config)
     t0 = time.time()

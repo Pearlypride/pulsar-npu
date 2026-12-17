@@ -103,13 +103,15 @@ class TfmError(RuntimeError):
 
 
 class TfmUnit:
-    def __init__(self, n: int = 16, kv_positions: int = 256, kv_blocks: int = 8, kv_d: int = 512):
+    def __init__(self, n: int = 16, kv_positions: int = 256, kv_blocks: int = 8, kv_d: int = 512,
+                 vec_len: int = T_LEN):
         self.n = n
         self.d = self.heads = self.hd = self.ctx = self.blocks = 0
-        self.x = np.zeros(T_LEN, np.int64)
-        self.ta = np.zeros(T_LEN, np.int64)
-        self.tb = np.zeros(T_LEN, np.int64)
-        self.q = np.zeros(T_LEN, np.int64)
+        self.vec_len = vec_len
+        self.x = np.zeros(vec_len, np.int64)
+        self.ta = np.zeros(vec_len, np.int64)
+        self.tb = np.zeros(vec_len, np.int64)
+        self.q = np.zeros(vec_len, np.int64)
         self.kv = np.zeros((kv_blocks, kv_positions, 2, kv_d), np.int64)
         self.vp = np.zeros(VP_WORDS, np.uint32)
         self.vw = np.zeros((VP_WORDS // 4, 16), np.uint32)   # whole beats of the V rows (amax_par = N)
@@ -143,7 +145,7 @@ class TfmUnit:
         sub = Sub(i.sub)
         if sub == Sub.CFG:
             self.d, self.heads, self.hd, self.ctx, self.blocks = i.n, i.src, i.dst, i.p, i.aux
-            if (self.d != self.heads * self.hd or self.d % self.n or self.hd % 2 or self.d > T_LEN
+            if (self.d != self.heads * self.hd or self.d % self.n or self.hd % 2 or self.d > min(self.vec_len, T_LEN)
                     or self.ctx > self.kv.shape[1] or self.blocks > self.kv.shape[0]
                     or self.d > self.kv.shape[3] or self.ctx % self.n):
                 raise TfmError("shape not supported by this unit")
