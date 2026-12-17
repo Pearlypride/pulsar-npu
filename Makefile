@@ -81,7 +81,7 @@ SV_SRCS := $(sort $(shell find $(ROOT)/rtl $(ROOT)/fpga -type f \( -name '*.sv' 
 BOARD_DIR := $(ROOT)/fpga/qmtech_xc7a100t
 
 
-.PHONY: bench-llm-two-fpga bench-llm-two-fpga-local f2-llm-s6b receipts-s6b receipts-s6b-local f2-wide-predict f2-wide-predict-local llm-wide llm-wide-local f2-llm-s6a receipts-s6a receipts-s6a-local llm-early llm-early-local llm-speed llm-speed-local deep-video deep-video-local deep-short deep-short-local deep-short-stills deep-stills deep-voice-gen deep-voice-select video video-local video-here video-voice video-voice-gen video-voice-select video-voice-check video-shots receipts-s5 receipts-s5-local receipts-s4 receipts-s4-local gpu-prep gpu-prep-local f2-llm f2-hw f2-hw-local f2-bus f2-bus-local f2-det f2-det-local f2-det16 f2-det16-local evidence-check evidence-recompute evidence-recompute-local bench-llm-f2 bench-llm-f2-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
+.PHONY: f2-llm-s7 receipts-s7 receipts-s7-local bench-llm-two-fpga bench-llm-two-fpga-local f2-llm-s6b receipts-s6b receipts-s6b-local f2-wide-predict f2-wide-predict-local llm-wide llm-wide-local f2-llm-s6a receipts-s6a receipts-s6a-local llm-early llm-early-local llm-speed llm-speed-local deep-video deep-video-local deep-short deep-short-local deep-short-stills deep-stills deep-voice-gen deep-voice-select video video-local video-here video-voice video-voice-gen video-voice-select video-voice-check video-shots receipts-s5 receipts-s5-local receipts-s4 receipts-s4-local gpu-prep gpu-prep-local f2-llm f2-hw f2-hw-local f2-bus f2-bus-local f2-det f2-det-local f2-det16 f2-det16-local evidence-check evidence-recompute evidence-recompute-local bench-llm-f2 bench-llm-f2-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
 .PHONY: lab lab-vendor lab-pdf lab-pdf-investor lab-shot help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
         test test-sw test-rtl test-rtl-local test-random-init test-random-init-local test-random-init-ci \
         reset-audit synth synth-wfmt synth-wfmt-local ci ci-local clean distclean
@@ -276,6 +276,13 @@ receipts-s6b: ## Stage 22: receipts for the 8 prompts of session s6b and their c
 	mkdir -p $(ROOT)/docs/evidence/receipts && cp $(ROOT)/benchmarks/results/receipts_s6b/*.json $(ROOT)/docs/evidence/receipts/
 receipts-s6b-local:
 	$(PYTHON) $(ROOT)/benchmarks/receipts_s4.py s6b stories15M-n16w c79da0e
+f2-llm-s7: ## Stage 23, step 1: summary of session s7 (n16w rebuilt for timing) from the raw files
+	$(PYTHON) $(ROOT)/benchmarks/f2_llm.py --session s7
+receipts-s7: ## Stage 23: receipts for the 8 prompts of session s7 and their check in software (cloud worker)
+	$(call cloud_heavy,receipts-s7-local)
+	mkdir -p $(ROOT)/docs/evidence/receipts && cp $(ROOT)/benchmarks/results/receipts_s7/*.json $(ROOT)/docs/evidence/receipts/
+receipts-s7-local:
+	$(PYTHON) $(ROOT)/benchmarks/receipts_s4.py s7 stories15M-n16w 6c69bd2
 evidence-check: ## Stage 16: hashes of the raw files of every F2 session (seconds, runs anywhere)
 	$(PYTHON) $(ROOT)/benchmarks/evidence.py check
 evidence-recompute: ## Stage 16: every F2 summary again from the raw files, then compare with the repository (cloud worker)
@@ -283,7 +290,7 @@ evidence-recompute: ## Stage 16: every F2 summary again from the raw files, then
 	@$(PYTHON) $(ROOT)/benchmarks/f2_det.py render > /dev/null
 	@$(PYTHON) $(ROOT)/benchmarks/f2_det.py render --session s3 > /dev/null
 	@git -C $(ROOT) diff --stat -- benchmarks/results docs/img
-evidence-recompute-local: evidence-check f2-hw-local f2-bus-local f2-det-local f2-det16-local f2-llm f2-llm-s6a f2-llm-s6b
+evidence-recompute-local: evidence-check f2-hw-local f2-bus-local f2-det-local f2-det16-local f2-llm f2-llm-s6a f2-llm-s6b f2-llm-s7
 
 bench-llm-v2: ## Language model with the decoder-v2 formats (AF4 / AF3), integer reference (cloud worker)
 	$(call cloud_heavy,bench-llm-v2-local)

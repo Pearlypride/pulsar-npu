@@ -1,0 +1,15 @@
+{
+    "fpga_image_id": "afi-012a030ad73c41f4f",
+    "fpga_image_global_id": "agfi-056f9889c8ad24d17",
+    "name": "pulsar-2026_12_16-212616.Developer_CL",
+    "state": "available",
+    "shell_version": "0x10212415",
+    "pci_id": {
+        "DeviceId": "0xf0aa",
+        "VendorId": "0x1d0f",
+        "SubsystemId": "0x5053",
+        "SubsystemVendorId": "0x1d0f"
+    },
+    "create_time": "2026-12-16T22:28:44+00:00",
+    "update_time": "2026-12-16T22:51:41+00:00"
+}

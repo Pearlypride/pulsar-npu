@@ -1,0 +1,15 @@
+{
+ "instance": "f2.6xlarge",
+ "zone": "us-east-1a",
+ "afi": "agfi-056f9889c8ad24d17",
+ "config": "n16w",
+ "date": "2026-12-16",
+ "shell": "0x10212415",
+ "clock_mhz": 250.0032,
+ "minutes": 19.7,
+ "usd_per_hour": 1.98,
+ "cost_usd": 0.65,
+ "stage": 23,
+ "bundle": "stories15M-n16w",
+ "note": "Stage 23, step 1 (ADR-0033): a new AFI of the same configuration n16w built for timing: every bank of the on-chip memory is eight columns with their own registered ports, place and route ran 0.12 ns tighter; slack +0.125 ns at 250 MHz (stage 22: +0.001 ns). The timing contract of the memory is unchanged, so the image, the program and the cycle model are those of session s6b. ResNet-18 AF4 runs through the DDR4: its image does not fit the on-chip memory of n16w."
+}

@@ -23,9 +23,9 @@ All numbers: [llm_two_fpga.md](../../benchmarks/results/llm_two_fpga.md), made b
 
 ### 1. Capacity of a card (estimate)
 
-- xcvu47p has 960 UltraRAM blocks (270.0 Mb, AMD product table); the Small Shell leaves 88 %
-  (AWS F2 user guide), 844 blocks if that share is applied flat. **The sites of the CL region
-  were not counted in Vivado** (that needs the build instance; one run of a few minutes).
+- xcvu47p has 960 UltraRAM blocks. **864 of them are in the CL region of the Small Shell**
+  (counted in Vivado on the routed checkpoint of `n16w`, step 1 of the new plan; the study
+  first assumed 844 from the "88 %" of the AWS user guide).
 - `n16w` as built uses 546 (synthesis): 512 for the 16 MiB memory, 32 for 1 MiB of key / value
   memory, 2 for the wide vector memory.
 - All usable UltraRAM gives about 26 MiB per card for weights and key / value memory together,
@@ -162,6 +162,34 @@ closed.
   the paths that are critical, a slack of at least +0.1 ns at 250 MHz, a short F2 session s7 on
   the new AFI); step 2, after approval, variant B: stories42M whole on one card.
 
+## Step 1 of the new plan: timing (done)
+
+- **Where the slack went.** Vivado on the routed checkpoint of stage 22: 346 paths of
+  `clk_main_a0` under +0.1 ns (10 under +0.02). About half are one kind: the register of the
+  read or write address of a memory bank to the UltraRAM blocks of that bank, one register
+  for eight columns that lie apart, the worst ones across an SLR boundary (3.1 ns of routing).
+  The rest are ordinary paths that the router left where they were once they met 4 ns.
+- **What changed.** A bank is eight columns of 64 bit; each has its own copy of the write
+  port and the read address in a register next to it (`pulsar_f2_sram_bank`). Place and route
+  run with 0.12 ns more clock uncertainty (`small_shell_cl_pnr_user.xdc`), so Vivado keeps
+  working on a path until it has that much room.
+- **The cycle counts did not change.** The read pipeline of the memory is one stage longer and
+  still inside its read latency (16 cycles; 10 for the one-bank memory): the timing contract,
+  the cycle model and every program's cycle count are those of stage 22. cocotb: the memory
+  against its model (also at the smallest latency, now one more), the CL of every
+  configuration, ResNet-18 whole through the CL.
+- **Result (Vivado 2025.2, 3,366 s): slack +0.125 ns at 250 MHz** on every clock, hold +0.009 ns
+  (the build's own reports say +0.005 ns: they include the 0.12 ns). The clock was not lowered.
+  Stage 22: +0.001 ns.
+- **Measured on AWS F2 (VU47P), session s7**, AFI `agfi-056f9889c8ad24d17`: 26,520 token runs of
+  stories15M from the on-chip memory, every token equal to the reference, **all 471,198
+  cycles**, equal to the cycle model in all ten counters (530.6 tokens per second, as in s6b);
+  through the DDR4 22,440 runs, no wrong token, 708,988 – 712,108 cycles; selftest 2,997 and
+  MNIST AF4 18,126 cycles, equal to the model. 19.7 minutes, $0.65.
+  [f2_llm_s7.md](../../benchmarks/results/f2_llm_s7.md), [evidence](../evidence/README.md) 1.5.
+- Option E of ADR-0032 asked for +0.05 ns of slack; that condition is now met. It is not part
+  of this stage.
+
 ## Other decisions of this stage
 
 - The DMA packer for ResNet-18 on `n16w` is not built. `n16t` stays the configuration for
@@ -173,7 +201,7 @@ closed.
   be confirmed in the price list), so the $40 of the session are about ten hours.
 
 **Кратко (RU).** Этап 23, шаги 0–1: проверка без RTL. (1) Ёмкость: на карте 960 блоков UltraRAM,
-оболочка оставляет около 844 (оценка), n16w занимает 546; вся UltraRAM даёт около 26 МиБ на
+в области CL их 864 (посчитано в Vivado), n16w занимает 546; вся UltraRAM даёт около 26 МиБ на
 карту вместо 17, но именно память сейчас держит тайминг (запас 1 пс, 91 % пути — трассировка).
 (2) Модели: stories42M в AF4 — 1,047× к float, образ 31,1 МБ, помещается на две карты как они
 есть (7 слоёв на карте A, слой и таблица на карте B, запас 0,9 МБ); stories110M — только в AF3 и
@@ -185,3 +213,13 @@ closed.
 1 228 951 такт (симуляция), около 197 токенов/с (оценка). (5) Рекомендация: вариант A —
 stories42M на двух картах; instruct-модель в этот этап не берём. Политика IAM с f2.12xlarge
 подготовлена и не применена; упаковщик DMA не делаем, n16t остаётся конфигурацией для CNN.
+
+**Решение владельца и шаг 1 нового плана (RU).** Эстафету на двух картах не строим: передача
+через хост ломает «одно число тактов от входа до выхода»; вариант остаётся в этом ADR на будущее,
+политика IAM с f2.12xlarge не применяется. Шаг 1 — тайминг — сделан: половина из 346 путей с
+запасом меньше 0,1 нс была регистром адреса банка памяти, который один вёл восемь разнесённых
+колонок UltraRAM; теперь у каждой колонки свои регистры, а размещение и трассировка идут с
+ужесточением на 0,12 нс. Числа тактов не изменились (лишняя ступень уместилась в задержку чтения
+памяти). Запас +0,125 нс на 250 МГц (было +0,001). Сессия s7 на новом AFI, измерено: 26 520
+прогонов токена, все токены равны эталону, все по 471 198 тактов, равно модели; MNIST и selftest
+равны модели. Шаг 2 (stories42M целиком на одной карте) — после одобрения.

@@ -16,7 +16,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 export AWS_PROFILE=${AWS_PROFILE:-pulsar} AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION:-us-east-1}
 OUT="$ROOT/docs/evidence/cloudtrail"
 mkdir -p "$OUT"
-for i in i-0b576f67fd740b8ea i-0fd1f59927bc7e672 i-0063881d31df4381e i-0216f1a9d6ba71a14 i-049f3fc234170c004 i-01f587b91058eeee3 i-084e0913bfb299025 i-0621b25f95505b8b4; do
+for i in i-0b576f67fd740b8ea i-0fd1f59927bc7e672 i-0063881d31df4381e i-0216f1a9d6ba71a14 i-049f3fc234170c004 i-01f587b91058eeee3 i-084e0913bfb299025 i-0621b25f95505b8b4 i-002b89d74b4fc2e48; do
   aws cloudtrail lookup-events --lookup-attributes "AttributeKey=ResourceName,AttributeValue=$i" \
       --output json |
     python3 -c '

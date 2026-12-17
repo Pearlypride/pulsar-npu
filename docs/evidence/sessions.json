@@ -64,6 +64,19 @@
    "pci_vendor_device": "1d0f:f0aa",
    "public": false,
    "load_permissions": "owner only"
+  },
+  "agfi-056f9889c8ad24d17": {
+   "afi": "afi-012a030ad73c41f4f",
+   "name": "pulsar-2026_12_16-212616.Developer_CL",
+   "created_utc": "2026-12-16T22:28:44Z",
+   "available_utc": "2026-12-16T22:51:41Z",
+   "config": "n16w",
+   "owner_account": "998493219292",
+   "shell_version": "0x10212415",
+   "pci_vendor_device": "1d0f:f0aa",
+   "public": false,
+   "load_permissions": "owner only",
+   "note": "n16w rebuilt for timing (stage 23, ADR-0033): post-route slack +0.125 ns at 250 MHz"
   }
  },
  "sessions": [
@@ -245,6 +258,32 @@
    "hashes": "benchmarks/results/f2_hw/s6b/SHA256SUMS (made on the instance before the copy)",
    "summary": "benchmarks/results/f2_llm_s6b.md",
    "make": "make f2-llm-s6b"
+  },
+  {
+   "session": "s7",
+   "stage": 23,
+   "afi": "agfi-056f9889c8ad24d17",
+   "instance_id": "i-002b89d74b4fc2e48",
+   "instance_type": "f2.6xlarge",
+   "availability_zone": "us-east-1a",
+   "ami": "ami-0ade775ce1137d8d3 (from the instance's metadata service)",
+   "launch_utc": "2026-12-16T22:52:07Z",
+   "terminate_utc": "2026-12-16T23:11:46Z",
+   "cloudtrail": {
+    "file": "docs/evidence/cloudtrail/i-002b89d74b4fc2e48.json",
+    "run_instances_event_id": "e494a38d-119f-4ad3-9370-887afe0d61c1",
+    "terminate_instances_event_id": "0e5257b4-7879-4613-993a-f008e7242169"
+   },
+   "minutes": 19.7,
+   "usd": 0.65,
+   "first_result_utc": "2026-12-16T22:56:32Z",
+   "clock_mhz": 250.0032,
+   "fpga_describe_local_image": "benchmarks/results/f2_hw/s7/evidence/fpga-describe-local-image.{afi-load,pull}.txt (saved on the instance at the AFI load and before the copy)",
+   "host_commit": "6c69bd2: the host software was copied to the instance at setup from a clean tree at that commit (evidence/repo.txt: 0 modified files)",
+   "model_image_sha256": "904416c340e88a6d (first 16 digits; bundle stories15M-n16w: the same image as in session s6b; the whole hash is in the raw files and in the session log, made on the instance by sha256sum)",
+   "hashes": "benchmarks/results/f2_hw/s7/SHA256SUMS (made on the instance before the copy)",
+   "summary": "benchmarks/results/f2_llm_s7.md",
+   "make": "make f2-llm-s7"
   }
  ],
  "gpu_sessions": [
