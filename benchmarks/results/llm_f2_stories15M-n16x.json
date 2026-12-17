@@ -1,0 +1,114 @@
+{
+ "kind": "software: integer reference, golden machine and cycle model, nothing on RTL or on a card",
+ "model": "stories15M",
+ "config": "n16x",
+ "clock_mhz": 250.0,
+ "image_sha256": "904416c340e88a6d3478e3c0c36d8eb3f6a905b1cbbe7ea18f687e33f1977ad5",
+ "image_bytes": 13889536,
+ "memory_bytes": 29360128,
+ "info": {
+  "bytes": 13889536,
+  "weights_and_parameters_bytes": 12809088,
+  "program_bytes": 1080368,
+  "instructions": 67518,
+  "steps": 1112,
+  "early_load": true,
+  "tiles": 59328,
+  "kv_bytes": 884736,
+  "shape": {
+   "d": 288,
+   "heads": 6,
+   "hd": 48,
+   "ctx": 256,
+   "layers": 6,
+   "ffn": 768,
+   "vocab": 32000
+  }
+ },
+ "machine_tokens": 32,
+ "machine_equals_reference": null,
+ "predicted": {
+  "sram": {
+   "counters": {
+    "cycles": 471198,
+    "array_rows": 59616,
+    "array_wait_data": 893,
+    "array_wait_drain": 188976,
+    "array_starve": 39365,
+    "dma_busy": 224143,
+    "dma_wait_sync": 197162,
+    "insns": 67517,
+    "prologue": 364,
+    "array_wait_data_steady": 633
+   },
+   "probe": {
+    "ar": 17834,
+    "r": 161078,
+    "aw": 0,
+    "w": 0,
+    "b": 0,
+    "t_ar0": 3,
+    "t_r0": 19,
+    "t_r1": 471117,
+    "t_w1": 0,
+    "t_b1": 0,
+    "ar_stall": 0,
+    "aw_stall": 0,
+    "w_stall": 0,
+    "r_wait": 120864,
+    "r_gap": 15,
+    "w_busy": 0
+   },
+   "checked": [
+    [
+     1,
+     0
+    ],
+    [
+     31999,
+     255
+    ],
+    [
+     12345,
+     100
+    ]
+   ]
+  },
+  "ddr4": {
+   "counters": {
+    "cycles": 740830,
+    "array_rows": 59616,
+    "array_wait_data": 466,
+    "array_wait_drain": 184845,
+    "array_starve": 312722,
+    "dma_busy": 368461,
+    "dma_wait_sync": 187862,
+    "insns": 67517,
+    "prologue": 646,
+    "array_wait_data_steady": 88
+   },
+   "probe": {
+    "ar": 17831,
+    "r": 161072,
+    "aw": 0,
+    "w": 0,
+    "b": 0,
+    "t_ar0": 3,
+    "t_r0": 134,
+    "t_r1": 740741,
+    "t_w1": 0,
+    "t_b1": 0,
+    "ar_stall": 0,
+    "aw_stall": 0,
+    "w_stall": 0,
+    "r_wait": 395351,
+    "r_gap": 149,
+    "w_busy": 0
+   },
+   "note": "refresh phase 0; on the card the phase is not controlled"
+  }
+ },
+ "cycles": 471198,
+ "tokens_per_s": 530.5625236100323,
+ "seconds": 12.95127248764038
+}
