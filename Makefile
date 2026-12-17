@@ -82,7 +82,7 @@ BOARD_DIR := $(ROOT)/fpga/qmtech_xc7a100t
 
 
 .PHONY: llm-one-card llm-one-card-local bench-llm-one-card bench-llm-one-card-local f2-llm-s7 receipts-s7 receipts-s7-local bench-llm-two-fpga bench-llm-two-fpga-local f2-llm-s6b receipts-s6b receipts-s6b-local f2-wide-predict f2-wide-predict-local llm-wide llm-wide-local f2-llm-s6a receipts-s6a receipts-s6a-local llm-early llm-early-local llm-speed llm-speed-local deep-video deep-video-local deep-short deep-short-local deep-short-stills deep-stills deep-voice-gen deep-voice-select video video-local video-here video-voice video-voice-gen video-voice-select video-voice-check video-shots receipts-s5 receipts-s5-local receipts-s4 receipts-s4-local gpu-prep gpu-prep-local f2-llm f2-hw f2-hw-local f2-bus f2-bus-local f2-det f2-det-local f2-det16 f2-det16-local evidence-check evidence-recompute evidence-recompute-local bench-llm-f2 bench-llm-f2-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
-.PHONY: lab lab-vendor lab-pdf lab-pdf-investor lab-shot help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
+.PHONY: test-llm-one-card test-llm-one-card-local lab lab-vendor lab-pdf lab-pdf-investor lab-shot help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
         test test-sw test-rtl test-rtl-local test-random-init test-random-init-local test-random-init-ci \
         reset-audit synth synth-wfmt synth-wfmt-local ci ci-local clean distclean
 
@@ -353,6 +353,12 @@ llm-one-card-local:
 	$(PYTHON) -m pip install -q huggingface_hub sentencepiece
 	$(PYTHON) $(ROOT)/benchmarks/llm_f2.py --card --config n16x --model stories42M
 	$(PYTHON) $(ROOT)/benchmarks/llm_f2.py --card --config n16x --model stories15M
+test-llm-one-card: ## Stage 23, step 2b: both n16x bundles through the F2 CL in simulation, tokens and cycles against the model (cloud worker)
+	$(call cloud_heavy,test-llm-one-card-local)
+test-llm-one-card-local:
+	@for b in stories15M-n16x stories42M-n16x; do echo "== $$b"; \
+	  LLM_F2_BUNDLE=$$b LLM_F2_TOKENS=$(or $(TOKENS),3) $(PYTEST) $(ROOT)/sim/aws_f2/test_cl.py -k test_cl_llm_bundle -x -q || exit 1; \
+	done
 f2-wide-predict: ## Stage 22: cycle model of the control networks on n16w next to n16t (cloud worker) -> results/f2_n16w_predicted.json
 	$(call cloud_heavy,f2-wide-predict-local)
 f2-wide-predict-local:
