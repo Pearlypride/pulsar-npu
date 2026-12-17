@@ -319,7 +319,7 @@ LINES = [
      "{t:KV|Кей-вэ}-кэш лежит в собственной памяти блока на кристалле: {n:kv_bytes} "
      "{p:kv_bytes:байт|байта|байт}. Внимание всегда проходит все {n:llm_ctx} "
      "{p:llm_ctx:позицию|позиции|позиций}, поэтому время не зависит от места в тексте.",
-     {"k": "code", "path": "rtl/tfm/pulsar_tfm.sv", "a": 375, "b": 386, "hl": [377, 379]}),
+     {"k": "code", "path": "rtl/tfm/pulsar_tfm.sv", "a": 378, "b": 390, "hl": [380, 382]}),
     ("l4", "llm",
      "This is the card, recorded. Every token: {n:sram_cycles} cycles, {n:sram_ms} milliseconds.",
      "Это запись с карты. Каждый токен — {n:sram_cycles} {p:sram_cycles:такт|такта|тактов}, {n:sram_ms} "
