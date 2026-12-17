@@ -190,6 +190,43 @@ closed.
 - Option E of ADR-0032 asked for +0.05 ns of slack; that condition is now met. It is not part
   of this stage.
 
+## Step 2a: does stories42M fit one card? (no, not as planned)
+
+Compiler and cycle model (simulation), integer reference (software); sites of the CL region
+measured in Vivado. [llm_one_card.md](../../benchmarks/results/llm_one_card.md),
+`make bench-llm-one-card`.
+
+- **The image with the dense table is 28,053,696 bytes** (table 9,216,000, layers 14,237,696,
+  parameter rows and small tables 1,843,712, programs 2,756,208); the key / value memory for
+  8 layers and context 256 is 2,097,152. Together 30,150,848 bytes, **930 UltraRAM blocks
+  against 864**. The 23.5 MB of the step-1 study counted weights only: programs (one GEMM
+  instruction of 16 bytes per tile of 144) and parameter rows (16 bytes in a 64-byte beat)
+  add 4.6 MB.
+- The dense table itself is a compiler option (`dense_table`), costs no cycles (1,228,951 per
+  token in both layouts, one count for every token and position) and saves 3,072,000 bytes.
+- Context 128 is not enough (890 blocks). The key / value memory in block RAM is not enough
+  alone (866). What reaches a spare of 5 % or more:
+  - key / value memory and the programs in block RAM (three 1 MiB banks of the memory built
+    from block RAM): 778 blocks, 10.0 % spare, AF4 everywhere (1.047× of float), about 1,140
+    of the 1,707 free block RAM tiles (estimate);
+  - key / value memory in block RAM and AF3 in a part of the layers: layers 4-7 810 blocks
+    (1.084×), MLP 794 (1.100×); attention only 834 (1.075×) is under 5 %. AF3 is not in the
+    512-bit weight path of n16w: new decoder RTL;
+  - AF3 everywhere, key / value in UltraRAM: 802 blocks, 1.153×;
+  - a GEMM instruction that repeats (programs of a few KiB) with context 128: 810 blocks; a
+    change of the instruction set and the fetch unit.
+- **The table in the DDR4 "for the output only" cannot leave the cycle count alone.** The table
+  is tied: the output pass reads all of it in every token (9.2 MB of the 28 MB a token
+  reads), and through the DDR4 the count of a token varies (session s7: 2,175 distinct counts
+  in 22,440 runs of the same image). Nothing in the image is outside the token.
+- Timing at such a fill (forecast, not measured): all three SLRs full of UltraRAM instead of
+  63 %, so every bank's address and data cross SLR boundaries with no freedom of placement;
+  27 or 28 banks need more groups or one more register stage each way (the read latency and
+  with it every cycle count grows by a fixed number; the model follows); block RAM banks need
+  their own cascade registers. The clock may have to go down; the report would say so.
+
+Stopped here for the owner's choice; nothing of step 2b is built.
+
 ## Other decisions of this stage
 
 - The DMA packer for ResNet-18 on `n16w` is not built. `n16t` stays the configuration for
@@ -223,3 +260,11 @@ stories42M на двух картах; instruct-модель в этот эта�
 памяти). Запас +0,125 нс на 250 МГц (было +0,001). Сессия s7 на новом AFI, измерено: 26 520
 прогонов токена, все токены равны эталону, все по 471 198 тактов, равно модели; MNIST и selftest
 равны модели. Шаг 2 (stories42M целиком на одной карте) — после одобрения.
+
+**Шаг 2a (RU).** stories42M в запланированном виде на одну карту не помещается: образ с плотной
+таблицей 28 053 696 байт плюс KV 2 097 152 — это 930 блоков UltraRAM при 864 в области CL. В оценке
+шага 1 (23,5 МБ) не было программ (2,76 МБ) и строк параметров (1,84 МБ). Варианты с запасом от
+5 %: KV и программы в блочную память (778 блоков, качество AF4 1,047×); KV в блочную память и AF3
+в части слоёв (810 блоков при 1,084×, 794 при 1,100×; нужен новый декодер); AF3 везде (802, 1,153×);
+инструкция GEMM с повтором и контекст 128 (810). Таблицу в DDR4 без влияния на число тактов вынести
+нельзя: она читается целиком в каждом токене. Остановлено до решения владельца.

@@ -81,7 +81,7 @@ SV_SRCS := $(sort $(shell find $(ROOT)/rtl $(ROOT)/fpga -type f \( -name '*.sv' 
 BOARD_DIR := $(ROOT)/fpga/qmtech_xc7a100t
 
 
-.PHONY: f2-llm-s7 receipts-s7 receipts-s7-local bench-llm-two-fpga bench-llm-two-fpga-local f2-llm-s6b receipts-s6b receipts-s6b-local f2-wide-predict f2-wide-predict-local llm-wide llm-wide-local f2-llm-s6a receipts-s6a receipts-s6a-local llm-early llm-early-local llm-speed llm-speed-local deep-video deep-video-local deep-short deep-short-local deep-short-stills deep-stills deep-voice-gen deep-voice-select video video-local video-here video-voice video-voice-gen video-voice-select video-voice-check video-shots receipts-s5 receipts-s5-local receipts-s4 receipts-s4-local gpu-prep gpu-prep-local f2-llm f2-hw f2-hw-local f2-bus f2-bus-local f2-det f2-det-local f2-det16 f2-det16-local evidence-check evidence-recompute evidence-recompute-local bench-llm-f2 bench-llm-f2-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
+.PHONY: bench-llm-one-card bench-llm-one-card-local f2-llm-s7 receipts-s7 receipts-s7-local bench-llm-two-fpga bench-llm-two-fpga-local f2-llm-s6b receipts-s6b receipts-s6b-local f2-wide-predict f2-wide-predict-local llm-wide llm-wide-local f2-llm-s6a receipts-s6a receipts-s6a-local llm-early llm-early-local llm-speed llm-speed-local deep-video deep-video-local deep-short deep-short-local deep-short-stills deep-stills deep-voice-gen deep-voice-select video video-local video-here video-voice video-voice-gen video-voice-select video-voice-check video-shots receipts-s5 receipts-s5-local receipts-s4 receipts-s4-local gpu-prep gpu-prep-local f2-llm f2-hw f2-hw-local f2-bus f2-bus-local f2-det f2-det-local f2-det16 f2-det16-local evidence-check evidence-recompute evidence-recompute-local bench-llm-f2 bench-llm-f2-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
 .PHONY: lab lab-vendor lab-pdf lab-pdf-investor lab-shot help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
         test test-sw test-rtl test-rtl-local test-random-init test-random-init-local test-random-init-ci \
         reset-audit synth synth-wfmt synth-wfmt-local ci ci-local clean distclean
@@ -396,6 +396,11 @@ bench-llm-f2-local:
 	$(PYTHON) -m pip install -q huggingface_hub sentencepiece
 	$(PYTHON) $(ROOT)/benchmarks/llm_f2.py $(LLM_ARGS)
 
+bench-llm-one-card: ## Stage 23, step 2a: stories42M on one card, exact image in the candidate layouts, AF3 / AF4 mixes (cloud worker)
+	$(call cloud_heavy,bench-llm-one-card-local)
+bench-llm-one-card-local:
+	$(PYTHON) -m pip install -q huggingface_hub sentencepiece tokenizers pyarrow
+	$(PYTHON) $(ROOT)/benchmarks/llm_one_card.py run $(LLM_ARGS)
 bench-llm-two-fpga: ## Stage 23, step 1: candidates for two FPGAs, AF4 / AF3 quality, image and cycles of a what-if card (cloud worker)
 	$(call cloud_heavy,bench-llm-two-fpga-local)
 bench-llm-two-fpga-local:

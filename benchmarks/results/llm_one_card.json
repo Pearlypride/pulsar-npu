@@ -1,0 +1,224 @@
+{
+ "kind": "compiler and cycle model (simulation), integer reference (software), arithmetic on their numbers; UltraRAM and block RAM sites of the CL region measured in Vivado",
+ "uram_cl": 864,
+ "bram_tiles_cl": 1788,
+ "bram_tiles_free": 1707.5,
+ "dense": {
+  "image_bytes": 28053696,
+  "table": 9216000,
+  "layer_weights": 14237696,
+  "parameters_and_tables": 1843712,
+  "programs": 2756208,
+  "kv": 2097152
+ },
+ "af3_saves_bytes": {
+  "AF3 attention only (q, k, v, o)": 1048576,
+  "AF3 layers 4-7 only": 1581056,
+  "AF3 MLP only (gate, up, down)": 2113536,
+  "AF3 all layers, the table AF4": 3162112,
+  "AF3 the table only": 1024000,
+  "AF3 GPTQ, G = 1, all activations INT8": 4186112,
+  "AF3 MLP and the table": 3137536
+ },
+ "variants": [
+  {
+   "variant": "0. layout of today (step 1 study)",
+   "image_bytes": 31125696,
+   "kv_uram_bytes": 2097152,
+   "uram": 1018,
+   "spare_pct": -17.82407407407407,
+   "bram_tiles": 0,
+   "ppl_ratio": 1.0474261772543167,
+   "cycles": 1228951,
+   "cycles_kind": "simulation",
+   "new_rtl": "memory 30 MiB"
+  },
+  {
+   "variant": "1. dense table (the plan of step 2b)",
+   "image_bytes": 28053696,
+   "kv_uram_bytes": 2097152,
+   "uram": 930,
+   "spare_pct": -7.638888888888884,
+   "bram_tiles": 0,
+   "ppl_ratio": 1.0474261772543167,
+   "cycles": 1228951,
+   "cycles_kind": "simulation",
+   "new_rtl": "memory 27 MiB"
+  },
+  {
+   "variant": "2. dense table, context 128",
+   "image_bytes": 27988160,
+   "kv_uram_bytes": 1048576,
+   "uram": 890,
+   "spare_pct": -3.009259259259256,
+   "bram_tiles": 0,
+   "ppl_ratio": 1.0474261772543167,
+   "cycles": 1147031,
+   "cycles_kind": "simulation",
+   "new_rtl": "memory 27 MiB"
+  },
+  {
+   "variant": "3. dense table, key / value memory in block RAM",
+   "image_bytes": 28053696,
+   "kv_uram_bytes": 0,
+   "uram": 866,
+   "spare_pct": -0.23148148148148806,
+   "bram_tiles": 456,
+   "ppl_ratio": 1.0474261772543167,
+   "cycles": 1228951,
+   "cycles_kind": "simulation",
+   "new_rtl": "key / value memory in block RAM"
+  },
+  {
+   "variant": "4. as 3, programs in block RAM banks too",
+   "image_bytes": 25297488,
+   "kv_uram_bytes": 0,
+   "uram": 778,
+   "spare_pct": 9.95370370370371,
+   "bram_tiles": 1139,
+   "ppl_ratio": 1.0474261772543167,
+   "cycles": 1228951,
+   "cycles_kind": "simulation",
+   "new_rtl": "key / value memory and 3 banks of the memory in block RAM"
+  },
+  {
+   "variant": "5. as 3, AF3 attention only (q, k, v, o)",
+   "image_bytes": 27005120,
+   "kv_uram_bytes": 0,
+   "uram": 834,
+   "spare_pct": 3.472222222222221,
+   "bram_tiles": 456,
+   "ppl_ratio": 1.0746901666039514,
+   "cycles": null,
+   "cycles_kind": "not modelled",
+   "new_rtl": "key / value memory in block RAM; AF3 in the 512-bit weight path"
+  },
+  {
+   "variant": "5. as 3, AF3 layers 4-7 only",
+   "image_bytes": 26472640,
+   "kv_uram_bytes": 0,
+   "uram": 810,
+   "spare_pct": 6.25,
+   "bram_tiles": 456,
+   "ppl_ratio": 1.0841672597488095,
+   "cycles": null,
+   "cycles_kind": "not modelled",
+   "new_rtl": "key / value memory in block RAM; AF3 in the 512-bit weight path"
+  },
+  {
+   "variant": "5. as 3, AF3 MLP only (gate, up, down)",
+   "image_bytes": 25940160,
+   "kv_uram_bytes": 0,
+   "uram": 794,
+   "spare_pct": 8.10185185185185,
+   "bram_tiles": 456,
+   "ppl_ratio": 1.100038340102772,
+   "cycles": null,
+   "cycles_kind": "not modelled",
+   "new_rtl": "key / value memory in block RAM; AF3 in the 512-bit weight path"
+  },
+  {
+   "variant": "6. dense table, AF3 everywhere, key / value in UltraRAM",
+   "image_bytes": 23867584,
+   "kv_uram_bytes": 2097152,
+   "uram": 802,
+   "spare_pct": 7.17592592592593,
+   "bram_tiles": 0,
+   "ppl_ratio": 1.1531429187194697,
+   "cycles": null,
+   "cycles_kind": "not modelled",
+   "new_rtl": "AF3 in the 512-bit weight path"
+  },
+  {
+   "variant": "7. dense table, a GEMM that repeats (program of a few KiB), context 128",
+   "image_bytes": 25231952,
+   "kv_uram_bytes": 1048576,
+   "uram": 810,
+   "spare_pct": 6.25,
+   "bram_tiles": 0,
+   "ppl_ratio": 1.0474261772543167,
+   "cycles": null,
+   "cycles_kind": "not modelled",
+   "new_rtl": "a new instruction in the fetch unit"
+  }
+ ],
+ "quality": [
+  {
+   "name": "FP",
+   "test_ppl": 5.020534447077014,
+   "ratio_to_float": 1.0
+  },
+  {
+   "name": "AF4 GPTQ, G = 1, all activations INT8",
+   "test_ppl": 5.258639203675492,
+   "ratio_to_float": 1.0474261772543167,
+   "weight_bits": 4.5,
+   "af3_weights": 0,
+   "af3_table": false
+  },
+  {
+   "name": "AF3 GPTQ, G = 1, all activations INT8",
+   "test_ppl": 5.789393745834027,
+   "ratio_to_float": 1.1531429187194697,
+   "weight_bits": 3.5,
+   "af3_weights": 41680896,
+   "af3_table": true
+  },
+  {
+   "name": "AF3 the table only",
+   "test_ppl": 5.4183443725156515,
+   "ratio_to_float": 1.0792365692601202,
+   "weight_bits": 4.1069182389937104,
+   "af3_weights": 16384000,
+   "af3_table": true
+  },
+  {
+   "name": "AF3 attention only (q, k, v, o)",
+   "test_ppl": 5.395519001370074,
+   "ratio_to_float": 1.0746901666039514,
+   "weight_bits": 4.29874213836478,
+   "af3_weights": 8388608,
+   "af3_table": false
+  },
+  {
+   "name": "AF3 MLP only (gate, up, down)",
+   "test_ppl": 5.522780379591387,
+   "ratio_to_float": 1.100038340102772,
+   "weight_bits": 4.09433962264151,
+   "af3_weights": 16908288,
+   "af3_table": false
+  },
+  {
+   "name": "AF3 layers 4-7 only",
+   "test_ppl": 5.44309907396199,
+   "ratio_to_float": 1.0841672597488095,
+   "weight_bits": 4.196540880503145,
+   "af3_weights": 12648448,
+   "af3_table": false
+  },
+  {
+   "name": "AF3 layers 0-3 only",
+   "test_ppl": 5.451686650944116,
+   "ratio_to_float": 1.0858777503494914,
+   "weight_bits": 4.196540880503145,
+   "af3_weights": 12648448,
+   "af3_table": false
+  },
+  {
+   "name": "AF3 all layers, the table AF4",
+   "test_ppl": 5.645012443335922,
+   "ratio_to_float": 1.124384764777878,
+   "weight_bits": 3.893081761006289,
+   "af3_weights": 25296896,
+   "af3_table": false
+  },
+  {
+   "name": "AF3 MLP and the table",
+   "test_ppl": 5.679556901391636,
+   "ratio_to_float": 1.1312653983876773,
+   "weight_bits": 3.70125786163522,
+   "af3_weights": 33292288,
+   "af3_table": true
+  }
+ ]
+}

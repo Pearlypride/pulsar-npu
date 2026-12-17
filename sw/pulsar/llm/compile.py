@@ -171,7 +171,7 @@ def _blocks(mem: _Mem, blocks: list, align: int) -> tuple:
     return mem.put(buf.reshape(-1), align), stride
 
 
-def _layer_data(mem: _Mem, cfg: PulsarConfig, L, align: int = 0) -> dict:
+def _layer_data(mem: _Mem, cfg: PulsarConfig, L, align: int = 0, dense: bool = False) -> dict:
     """Weights of one linear layer in the image: tiles in (output block, input block)
     order; affine layers also their side rows, ceil(kt / 4) PBUF rows per output block.
     ``align``: every output block starts on a multiple of it (the indexed table)."""
@@ -204,7 +204,10 @@ def _layer_data(mem: _Mem, cfg: PulsarConfig, L, align: int = 0) -> dict:
         s, ss = w + wsize, ws
     else:
         w, ws = _blocks(mem, wb, align)
-        s, ss = _blocks(mem, sb, align)
+        # dense (stage 23): the side rows of a block are one short burst of their own; a
+        # power of two of bytes never crosses a 4 KiB boundary, whatever the index
+        sal = 1 << (len(sb[0]) - 1).bit_length() if dense and align else align
+        s, ss = _blocks(mem, sb, min(sal, align) if align else 0)
     # what the decoder makes of it must be the reference's weights
     chk = wfmt.decode_tile(wfmt.pack_tile(codes[0, 0], fmt), n, fmt, 0, None, side[0, :, 0], cfg.w_zp)
     assert np.array_equal(chk, L.w8[:n, :n].T.astype(np.int64)), "decoder and reference disagree"
@@ -218,7 +221,7 @@ VEC_LEN = 1024
 
 
 def compile_llm(q: QModel, cfg: PulsarConfig, mem_bytes: int, context: int | None = None,
-                early_load: bool = False) -> LlmImage:
+                early_load: bool = False, dense_table: bool = False) -> LlmImage:
     c, n, bb = q.cfg, cfg.n, cfg.beat_bytes
     ctx = context or c.max_seq
     b = q.bits
@@ -252,7 +255,11 @@ def compile_llm(q: QModel, cfg: PulsarConfig, mem_bytes: int, context: int | Non
     # ------------------------------------------------------------------ the image
     prog_room = mem.put(np.zeros(0, np.uint8))               # programs first, filled in at the end
     ident = None
-    lay = {name: _layer_data(mem, cfg, L, BLOCK * bb // n if name == "head" else 0) for name, L in q.lin.items()}
+    lay, tops = {}, {}
+    for name, L in q.lin.items():
+        t0 = mem.top
+        lay[name] = _layer_data(mem, cfg, L, BLOCK * bb // n if name == "head" else 0, dense_table)
+        tops[name] = mem.top - t0
     head = lay["head"]
     assert head["kt"] * n <= cfg.acc_rows and (head["kt"] + 1) * n <= cfg.abuf_rows
     m_row, m_dim, sh_e = q.emb
@@ -392,7 +399,8 @@ def compile_llm(q: QModel, cfg: PulsarConfig, mem_bytes: int, context: int | Non
     return LlmImage(cfg, mem.data, init_addr, token_addr, init, token, ctx, {
         "bytes": int(mem.top), "weights_and_parameters_bytes": int(weights_end),
         "program_bytes": 16 * (len(init) + len(token)), "instructions": len(token), "steps": st.k,
-        "early_load": bool(early_load),
+        "early_load": bool(early_load), "dense_table": bool(dense_table),
+        "table_bytes": int(tops["head"]), "layer_weight_bytes": int(sum(v for k, v in tops.items() if k != "head")),
         "tiles": tiles, "kv_bytes": c.layers * ctx * 2 * d,
         "shape": {"d": d, "heads": c.heads, "hd": hd, "ctx": ctx, "layers": c.layers, "ffn": f,
                   "vocab": c.vocab}})

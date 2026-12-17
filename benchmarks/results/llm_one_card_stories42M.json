@@ -1,0 +1,399 @@
+{
+ "kind": "software: compiler, cycle model and integer reference; nothing on RTL or on a card",
+ "stage": 23,
+ "model": "stories42M",
+ "weights": 41689600,
+ "shape": {
+  "d": 512,
+  "layers": 8,
+  "heads": 8,
+  "ffn": 1376,
+  "vocab": 32000
+ },
+ "linears": {
+  "head": [
+   32000,
+   512
+  ],
+  "0.q": [
+   512,
+   512
+  ],
+  "0.k": [
+   512,
+   512
+  ],
+  "0.v": [
+   512,
+   512
+  ],
+  "0.o": [
+   512,
+   512
+  ],
+  "0.gate": [
+   1376,
+   512
+  ],
+  "0.up": [
+   1376,
+   512
+  ],
+  "0.down": [
+   512,
+   1376
+  ],
+  "1.q": [
+   512,
+   512
+  ],
+  "1.k": [
+   512,
+   512
+  ],
+  "1.v": [
+   512,
+   512
+  ],
+  "1.o": [
+   512,
+   512
+  ],
+  "1.gate": [
+   1376,
+   512
+  ],
+  "1.up": [
+   1376,
+   512
+  ],
+  "1.down": [
+   512,
+   1376
+  ],
+  "2.q": [
+   512,
+   512
+  ],
+  "2.k": [
+   512,
+   512
+  ],
+  "2.v": [
+   512,
+   512
+  ],
+  "2.o": [
+   512,
+   512
+  ],
+  "2.gate": [
+   1376,
+   512
+  ],
+  "2.up": [
+   1376,
+   512
+  ],
+  "2.down": [
+   512,
+   1376
+  ],
+  "3.q": [
+   512,
+   512
+  ],
+  "3.k": [
+   512,
+   512
+  ],
+  "3.v": [
+   512,
+   512
+  ],
+  "3.o": [
+   512,
+   512
+  ],
+  "3.gate": [
+   1376,
+   512
+  ],
+  "3.up": [
+   1376,
+   512
+  ],
+  "3.down": [
+   512,
+   1376
+  ],
+  "4.q": [
+   512,
+   512
+  ],
+  "4.k": [
+   512,
+   512
+  ],
+  "4.v": [
+   512,
+   512
+  ],
+  "4.o": [
+   512,
+   512
+  ],
+  "4.gate": [
+   1376,
+   512
+  ],
+  "4.up": [
+   1376,
+   512
+  ],
+  "4.down": [
+   512,
+   1376
+  ],
+  "5.q": [
+   512,
+   512
+  ],
+  "5.k": [
+   512,
+   512
+  ],
+  "5.v": [
+   512,
+   512
+  ],
+  "5.o": [
+   512,
+   512
+  ],
+  "5.gate": [
+   1376,
+   512
+  ],
+  "5.up": [
+   1376,
+   512
+  ],
+  "5.down": [
+   512,
+   1376
+  ],
+  "6.q": [
+   512,
+   512
+  ],
+  "6.k": [
+   512,
+   512
+  ],
+  "6.v": [
+   512,
+   512
+  ],
+  "6.o": [
+   512,
+   512
+  ],
+  "6.gate": [
+   1376,
+   512
+  ],
+  "6.up": [
+   1376,
+   512
+  ],
+  "6.down": [
+   512,
+   1376
+  ],
+  "7.q": [
+   512,
+   512
+  ],
+  "7.k": [
+   512,
+   512
+  ],
+  "7.v": [
+   512,
+   512
+  ],
+  "7.o": [
+   512,
+   512
+  ],
+  "7.gate": [
+   1376,
+   512
+  ],
+  "7.up": [
+   1376,
+   512
+  ],
+  "7.down": [
+   512,
+   1376
+  ]
+ },
+ "window": 256,
+ "test_windows": 128,
+ "cards": [
+  {
+   "context": 256,
+   "dense_table": false,
+   "image_bytes": 31125696,
+   "info": {
+    "bytes": 31125696,
+    "weights_and_parameters_bytes": 28369408,
+    "program_bytes": 2756208,
+    "instructions": 172258,
+    "steps": 1365,
+    "early_load": true,
+    "dense_table": false,
+    "table_bytes": 12288000,
+    "layer_weight_bytes": 14237696,
+    "kv_bytes": 2097152
+   },
+   "tiles": 162816,
+   "one_cycle_count_for_every_token_and_position": true,
+   "cycles": 1228951,
+   "cycles_seen": [
+    1228951
+   ],
+   "tokens_per_s_250mhz": 203.42552306804745
+  },
+  {
+   "context": 256,
+   "dense_table": true,
+   "image_bytes": 28053696,
+   "info": {
+    "bytes": 28053696,
+    "weights_and_parameters_bytes": 25297408,
+    "program_bytes": 2756208,
+    "instructions": 172258,
+    "steps": 1365,
+    "early_load": true,
+    "dense_table": true,
+    "table_bytes": 9216000,
+    "layer_weight_bytes": 14237696,
+    "kv_bytes": 2097152
+   },
+   "tiles": 162816,
+   "one_cycle_count_for_every_token_and_position": true,
+   "cycles": 1228951,
+   "cycles_seen": [
+    1228951
+   ],
+   "tokens_per_s_250mhz": 203.42552306804745
+  },
+  {
+   "context": 128,
+   "dense_table": true,
+   "image_bytes": 27988160,
+   "info": {
+    "bytes": 27988160,
+    "weights_and_parameters_bytes": 25231872,
+    "program_bytes": 2756208,
+    "instructions": 172258,
+    "steps": 1365,
+    "early_load": true,
+    "dense_table": true,
+    "table_bytes": 9216000,
+    "layer_weight_bytes": 14237696,
+    "kv_bytes": 1048576
+   },
+   "tiles": 162816,
+   "one_cycle_count_for_every_token_and_position": true,
+   "cycles": 1147031,
+   "cycles_seen": [
+    1147031
+   ],
+   "tokens_per_s_250mhz": 217.9540047304737
+  }
+ ],
+ "rows": [
+  {
+   "name": "FP",
+   "test_ppl": 5.020534447077014,
+   "ratio_to_float": 1.0
+  },
+  {
+   "name": "AF4 GPTQ, G = 1, all activations INT8",
+   "test_ppl": 5.258639203675492,
+   "ratio_to_float": 1.0474261772543167,
+   "weight_bits": 4.5,
+   "af3_weights": 0,
+   "af3_table": false
+  },
+  {
+   "name": "AF3 GPTQ, G = 1, all activations INT8",
+   "test_ppl": 5.789393745834027,
+   "ratio_to_float": 1.1531429187194697,
+   "weight_bits": 3.5,
+   "af3_weights": 41680896,
+   "af3_table": true
+  },
+  {
+   "name": "AF3 the table only",
+   "test_ppl": 5.4183443725156515,
+   "ratio_to_float": 1.0792365692601202,
+   "weight_bits": 4.1069182389937104,
+   "af3_weights": 16384000,
+   "af3_table": true
+  },
+  {
+   "name": "AF3 attention only (q, k, v, o)",
+   "test_ppl": 5.395519001370074,
+   "ratio_to_float": 1.0746901666039514,
+   "weight_bits": 4.29874213836478,
+   "af3_weights": 8388608,
+   "af3_table": false
+  },
+  {
+   "name": "AF3 MLP only (gate, up, down)",
+   "test_ppl": 5.522780379591387,
+   "ratio_to_float": 1.100038340102772,
+   "weight_bits": 4.09433962264151,
+   "af3_weights": 16908288,
+   "af3_table": false
+  },
+  {
+   "name": "AF3 layers 4-7 only",
+   "test_ppl": 5.44309907396199,
+   "ratio_to_float": 1.0841672597488095,
+   "weight_bits": 4.196540880503145,
+   "af3_weights": 12648448,
+   "af3_table": false
+  },
+  {
+   "name": "AF3 layers 0-3 only",
+   "test_ppl": 5.451686650944116,
+   "ratio_to_float": 1.0858777503494914,
+   "weight_bits": 4.196540880503145,
+   "af3_weights": 12648448,
+   "af3_table": false
+  },
+  {
+   "name": "AF3 all layers, the table AF4",
+   "test_ppl": 5.645012443335922,
+   "ratio_to_float": 1.124384764777878,
+   "weight_bits": 3.893081761006289,
+   "af3_weights": 25296896,
+   "af3_table": false
+  },
+  {
+   "name": "AF3 MLP and the table",
+   "test_ppl": 5.679556901391636,
+   "ratio_to_float": 1.1312653983876773,
+   "weight_bits": 3.70125786163522,
+   "af3_weights": 33292288,
+   "af3_table": true
+  }
+ ],
+ "seconds": 1873.5735085010529
+}
