@@ -1,0 +1,16 @@
+{
+ "instance": "f2.6xlarge",
+ "zone": "us-east-1a",
+ "afi": "agfi-0ff647d70d8be5bcb",
+ "config": "n16x",
+ "date": "2026-12-17",
+ "shell": "0x10212415",
+ "clock_mhz": 250.0027,
+ "minutes": 23.2,
+ "usd_per_hour": 1.98,
+ "cost_usd": 0.77,
+ "stage": 23,
+ "bundle": "stories42M-n16x",
+ "control_bundle": "stories15M-n16x",
+ "note": "Stage 23, step 2b (ADR-0033): configuration n16x, the whole of stories42M (42 M weights, 8 layers, AF4) on one card: 28 MiB of on-chip memory in 25 banks of UltraRAM and 3 of block RAM (802 UltraRAM blocks of the region's 864), the key / value memory in block RAM, vectors of 2,048 elements. Post-route slack at the plain 250 MHz clock: +0.128 ns on the main clock, +0.041 ns on the worst clock (the DDR4 controller's). The memory keeps the timing contract of n16w, so stories15M runs on this bitstream with its image and cycle count of sessions s6b and s7 (the control below). ResNet-18 AF4 runs through the DDR4, as on n16w."
+}

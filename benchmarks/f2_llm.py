@@ -40,6 +40,7 @@ SESSION = "s4"
 DATA = OUT / "f2_hw" / SESSION
 MEASURED = "measured on AWS F2 (VU47P)"
 SERIES = ("sram_llm", "sram_llm_repeat", "sram_llm_again", "ddr_llm", "ddr_llm_repeat")
+CTL_SERIES = ("sram_ctl_llm", "sram_ctl_llm_repeat")   # stage 23: a second model on the same bitstream
 BIN = 200                                   # cycles per bar of the DDR4 histogram
 
 
@@ -97,9 +98,16 @@ def run() -> dict:
             control[n] = {"runs": c["runs"], "wrong": len(c["wrong_output"]) + len(c["bad_status"]),
                           "cycles": cy if len(cy) <= 4 else None, "distinct": len(cy), "min": cy[0], "max": cy[-1],
                           "model": pc if isinstance(pc, int) else None}
+    ctl = {n: series(n) for n in CTL_SERIES if (DATA / f"{n}.json.gz").exists()}
     res = {"source": MEASURED, "stage": session.get("stage", 18), "session": session, "model": first["model"],
            "shape": first["shape"], "info": first["info"], "image_sha256": first["image_sha256"],
            "series": se, "texts": texts, "control": control, "ddr_bin": BIN,
+           **({"control_model": {"model": load(CTL_SERIES[0])["model"], "series": ctl,
+                                 "token_runs": sum(x["token_runs"] for x in ctl.values()),
+                                 "wrong": sum(x["wrong"] for x in ctl.values()),
+                                 "cycles": sorted({c for x in ctl.values() for c, _ in x["hist"]}),
+                                 "model_cycles": next(iter(ctl.values()))["model_cycles"],
+                                 "equals_model": all(x["equals_model"] for x in ctl.values())}} if ctl else {}),
            "verdict": {
                "sram_token_runs": sum(s["token_runs"] for s in sram),
                "sram_wrong": sum(s["wrong"] for s in sram),
@@ -158,6 +166,12 @@ def report(r: dict) -> str:
     for t in r["texts"]:
         out += [f"**{t['prompt']}** ({t['tokens']} tokens, {t['tokens_wrong']} differ from the reference)", "",
                 "> " + t["text"].replace("\n", "\n> "), ""]
+    if r.get("control_model"):
+        c = r["control_model"]
+        out += [f"## Control: `{c['model']}` on the same bitstream, from the on-chip memory", "",
+                f"{_n(c['token_runs'])} token runs, {c['wrong']} wrong, {len(c['cycles'])} distinct cycle count(s): "
+                f"{', '.join(_n(x) for x in c['cycles'][:4])} cycles per token (cycle model: {_n(c['model_cycles'])}; "
+                + ("every run equals the model in all ten counters" if c["equals_model"] else "NOT equal to the model") + ").", ""]
     if r["control"]:
         out += ["## 3. Control: the networks of stage 15 on this bitstream", "",
                 "| series | runs | wrong | distinct cycle counts | cycles | model |", "|---|---:|---:|---:|---:|---:|"]
