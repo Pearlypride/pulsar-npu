@@ -81,8 +81,8 @@ SV_SRCS := $(sort $(shell find $(ROOT)/rtl $(ROOT)/fpga -type f \( -name '*.sv' 
 BOARD_DIR := $(ROOT)/fpga/qmtech_xc7a100t
 
 
-.PHONY: bench-llm-one-card bench-llm-one-card-local f2-llm-s7 receipts-s7 receipts-s7-local bench-llm-two-fpga bench-llm-two-fpga-local f2-llm-s6b receipts-s6b receipts-s6b-local f2-wide-predict f2-wide-predict-local llm-wide llm-wide-local f2-llm-s6a receipts-s6a receipts-s6a-local llm-early llm-early-local llm-speed llm-speed-local deep-video deep-video-local deep-short deep-short-local deep-short-stills deep-stills deep-voice-gen deep-voice-select video video-local video-here video-voice video-voice-gen video-voice-select video-voice-check video-shots receipts-s5 receipts-s5-local receipts-s4 receipts-s4-local gpu-prep gpu-prep-local f2-llm f2-hw f2-hw-local f2-bus f2-bus-local f2-det f2-det-local f2-det16 f2-det16-local evidence-check evidence-recompute evidence-recompute-local bench-llm-f2 bench-llm-f2-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
-.PHONY: lab lab-vendor lab-pdf lab-pdf-investor lab-shot help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
+.PHONY: llm-one-card llm-one-card-local bench-llm-one-card bench-llm-one-card-local f2-llm-s7 receipts-s7 receipts-s7-local bench-llm-two-fpga bench-llm-two-fpga-local f2-llm-s6b receipts-s6b receipts-s6b-local f2-wide-predict f2-wide-predict-local llm-wide llm-wide-local f2-llm-s6a receipts-s6a receipts-s6a-local llm-early llm-early-local llm-speed llm-speed-local deep-video deep-video-local deep-short deep-short-local deep-short-stills deep-stills deep-voice-gen deep-voice-select video video-local video-here video-voice video-voice-gen video-voice-select video-voice-check video-shots receipts-s5 receipts-s5-local receipts-s4 receipts-s4-local gpu-prep gpu-prep-local f2-llm f2-hw f2-hw-local f2-bus f2-bus-local f2-det f2-det-local f2-det16 f2-det16-local evidence-check evidence-recompute evidence-recompute-local bench-llm-f2 bench-llm-f2-local bench-llm-v2 bench-llm-v2-local bench-llm bench-llm-local bench-llm-grid bench-llm-grid-local gptq-check gptq-check-local models bench bench-local bench-imagenette bench-imagenette-local latency latency-local latency-wfmt latency-wfmt-local rtl-gptq rtl-gptq-local asic asic-local
+.PHONY: gpu-prep-42 gpu-prep-42-local f2-llm-s8 receipts-s8 receipts-s8-local test-llm-one-card test-llm-one-card-local lab lab-vendor lab-pdf lab-pdf-investor lab-shot help venv check-tools lint lint-verible lint-verilator fmt fmt-check spdx-check \
         test test-sw test-rtl test-rtl-local test-random-init test-random-init-local test-random-init-ci \
         reset-audit synth synth-wfmt synth-wfmt-local ci ci-local clean distclean
 
@@ -283,6 +283,13 @@ receipts-s7: ## Stage 23: receipts for the 8 prompts of session s7 and their che
 	mkdir -p $(ROOT)/docs/evidence/receipts && cp $(ROOT)/benchmarks/results/receipts_s7/*.json $(ROOT)/docs/evidence/receipts/
 receipts-s7-local:
 	$(PYTHON) $(ROOT)/benchmarks/receipts_s4.py s7 stories15M-n16w 6c69bd2
+f2-llm-s8: ## Stage 23, step 2b: summary of session s8 (stories42M on one card, n16x) from the raw files
+	$(PYTHON) $(ROOT)/benchmarks/f2_llm.py --session s8
+receipts-s8: ## Stage 23: receipts for the 8 prompts of session s8 (stories42M) and their check in software (cloud worker)
+	$(call cloud_heavy,receipts-s8-local)
+	mkdir -p $(ROOT)/docs/evidence/receipts && cp $(ROOT)/benchmarks/results/receipts_s8/*.json $(ROOT)/docs/evidence/receipts/
+receipts-s8-local:
+	$(PYTHON) $(ROOT)/benchmarks/receipts_s4.py s8 stories42M-n16x 2c0ff54
 evidence-check: ## Stage 16: hashes of the raw files of every F2 session (seconds, runs anywhere)
 	$(PYTHON) $(ROOT)/benchmarks/evidence.py check
 evidence-recompute: ## Stage 16: every F2 summary again from the raw files, then compare with the repository (cloud worker)
@@ -290,7 +297,7 @@ evidence-recompute: ## Stage 16: every F2 summary again from the raw files, then
 	@$(PYTHON) $(ROOT)/benchmarks/f2_det.py render > /dev/null
 	@$(PYTHON) $(ROOT)/benchmarks/f2_det.py render --session s3 > /dev/null
 	@git -C $(ROOT) diff --stat -- benchmarks/results docs/img
-evidence-recompute-local: evidence-check f2-hw-local f2-bus-local f2-det-local f2-det16-local f2-llm f2-llm-s6a f2-llm-s6b f2-llm-s7
+evidence-recompute-local: evidence-check f2-hw-local f2-bus-local f2-det-local f2-det16-local f2-llm f2-llm-s6a f2-llm-s6b f2-llm-s7 f2-llm-s8
 
 bench-llm-v2: ## Language model with the decoder-v2 formats (AF4 / AF3), integer reference (cloud worker)
 	$(call cloud_heavy,bench-llm-v2-local)
@@ -347,6 +354,18 @@ llm-wide: ## Stage 22, options B + C8 + D: the bundle stories15M-n16w for config
 	$(call cloud_heavy,llm-wide-local)
 llm-wide-local:
 	$(PYTHON) $(ROOT)/benchmarks/llm_f2.py --early --config n16w
+llm-one-card: ## Stage 23, step 2b: the bundles stories42M-n16x and stories15M-n16x, golden machine and cycle model (cloud worker)
+	$(call cloud_heavy,llm-one-card-local)
+llm-one-card-local:
+	$(PYTHON) -m pip install -q huggingface_hub sentencepiece
+	$(PYTHON) $(ROOT)/benchmarks/llm_f2.py --card --config n16x --model stories42M
+	$(PYTHON) $(ROOT)/benchmarks/llm_f2.py --card --config n16x --model stories15M
+test-llm-one-card: ## Stage 23, step 2b: both n16x bundles through the F2 CL in simulation, tokens and cycles against the model (cloud worker)
+	$(call cloud_heavy,test-llm-one-card-local)
+test-llm-one-card-local:
+	@for b in stories15M-n16x stories42M-n16x; do echo "== $$b"; \
+	  LLM_F2_BUNDLE=$$b LLM_F2_TOKENS=$(or $(TOKENS),3) $(PYTEST) $(ROOT)/sim/aws_f2/test_cl.py -k test_cl_llm_bundle -x -q || exit 1; \
+	done
 f2-wide-predict: ## Stage 22: cycle model of the control networks on n16w next to n16t (cloud worker) -> results/f2_n16w_predicted.json
 	$(call cloud_heavy,f2-wide-predict-local)
 f2-wide-predict-local:
@@ -385,6 +404,11 @@ deep-voice-select: ## Stage 21: choose the takes (lowest WER) into media/video/d
 video-shots: ## Stage 20: pictures for the deck in docs/img/llm (video frames at 2x; Lab blocks need `make lab` running)
 	$(PYTHON) $(ROOT)/media/video/build.py --shots --out $(ROOT)/build/video/out
 	node $(ROOT)/scripts/lab_shot.mjs --dir $(ROOT)/docs/img/llm --only lab_f2llm,lab_gpuvs --theme dark
+gpu-prep-42: ## Stage 23: inputs of the GPU comparison for stories42M (prompts and image of the bundle stories42M-n16x; cloud worker)
+	$(call cloud_heavy,gpu-prep-42-local)
+gpu-prep-42-local:
+	$(PYTHON) -m pip install -q huggingface_hub sentencepiece
+	$(PYTHON) $(ROOT)/benchmarks/gpu_llm.py prep --name stories42M --bundle stories42M-n16x
 gpu-prep: ## Stage 19: inputs of the GPU comparison (hashes of the stage-18 files, prompts, neighbour pool; cloud worker)
 	$(call cloud_heavy,gpu-prep-local)
 gpu-prep-local:

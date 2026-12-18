@@ -27,4 +27,8 @@
 `define PULSAR_SRAM_AW 0
 `define PULSAR_SRAM_RD_LAT 10
 `define PULSAR_SRAM_B_LAT 4
+`define PULSAR_SRAM_NBANK 0
+`define PULSAR_SRAM_NBRAM 0
+`define PULSAR_KV_BRAM 0
+`define PULSAR_VEC_AW 10
 `endif

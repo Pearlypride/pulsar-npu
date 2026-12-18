@@ -32,6 +32,13 @@ add_cells_to_pblock -quiet pblock_CL_SLR2 [get_cells -quiet -hierarchical -filte
 # The 16 banks of the 16 MiB memory (stage 15) do not fit one SLR: they and the register
 # tree around them (pulsar_f2_sram g_banks) are left to the placer inside pblock_CL.
 
+# Stage 23, step 2 (ADR-0033): the key / value memory in block RAM (512 blocks) does not fit
+# SLR2 next to everything else. Its groups of slices, with their own registers on both
+# ports, go wherever the placer finds block RAM in pblock_CL; the common registers of the
+# memory and the stages after its last mux stay with the transformer unit in SLR2.
+add_cells_to_pblock -quiet pblock_CL [get_cells -quiet -hierarchical -filter \
+    {IS_PRIMITIVE && NAME =~ WRAPPER/CL/CORE/u_pulsar/*u_tfm/u_kv/g_bram.g_grp*}]
+
 create_pblock pblock_CL_SLR1
 resize_pblock pblock_CL_SLR1 -add {CLOCKREGION_X0Y4:CLOCKREGION_X3Y7}
 resize_pblock pblock_CL_SLR1 -add {CLOCKREGION_X5Y4:CLOCKREGION_X5Y7}

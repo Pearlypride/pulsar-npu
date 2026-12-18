@@ -231,7 +231,7 @@ Stopped here for the owner's choice; nothing of step 2b is built.
 
 Step 2b (variant 4 of step 2a, approved by the owner: key / value memory and programs in block
 RAM, everything else in UltraRAM, AF4 everywhere) was put on hold by the owner the day it
-started. This is the point to continue from.
+started. This is the point to continue from. (Resumed and finished the same day: the next section.)
 
 **Where the code is.** Branch `stage23-2b-wip` (pushed). `main` has nothing of step 2b but
 this section. **The branch is not tested**: no cocotb run of the new RTL has finished, no
@@ -290,6 +290,80 @@ was not started or touched in this stage. AFIs of this stage: `agfi-056f9889c8ad
 (n16w at +0.125 ns, session s7); no AFI of n16x exists. F2 spend: $8.79 in all, $0.65 of it
 in stage 23 (s7); step 2 has spent nothing on F2. IAM unchanged.
 
+## Step 2b: stories42M on one card (done, 2026-12-17)
+
+Continued from the pause above on branch `stage23-2b-wip`; everything listed there as untested
+was run.
+
+**Simulation.** The whole cocotb suite on the branch: 52 passed, 10 opt-in skipped (the mixed
+memory, the block RAM bank, the key / value memory in block RAM with latency 8 inside the
+24-cycle flush, `test_cl_n16x`). `make llm-one-card` built the bundles; the golden machine
+equals the integer reference on the first 32 tokens of all 8 prompts. `make test-llm-one-card`
+(the opt-in `test_cl_llm_bundle`, the whole CL in Verilator, 3 tokens): `stories15M-n16x`
+passes in 714 s, `stories42M-n16x` in 1,520 s; tokens and all ten counters equal the cycle
+model. **Simulation**: 1,228,951 cycles per token for stories42M, 471,198 for stories15M, as
+predicted at the pause: no cycle count changed.
+
+**Vivado 2025.2, r6i.2xlarge.** Synthesis alone (15 min 45 s): 802 UltraRAM, 1,293 RAMB36 and
+40 RAMB18 (the estimate was 1,360 tiles), 156,060 flip-flops. Full build 1 h 34 min 37 s, no
+negative slack. With the build's over-constraint of 0.12 ns removed
+(`analyze_routed.tcl` on the routed checkpoint), **post-route, Vivado**:
+
+| clock | setup slack at the plain constraint |
+|---|---:|
+| `clk_main_a0`, 250 MHz: the whole of PULSAR | **+0.128 ns** |
+| `mmcm_clkout0`: the DDR4 controller (AWS IP) | +0.041 ns |
+| `mmcm_clkout6` | +1.681 ns |
+| hold, worst | +0.010 ns |
+
+The goal was +0.05 ns at 250 MHz. The design's own clock meets it with +0.128 ns (step 1:
++0.125 ns). The worst clock of the build is the DDR4 controller's, +0.041 ns (step 1: +0.158
+ns): **below the goal by 0.009 ns, positive, timing met**. That clock does not drive the
+on-chip memory or the cycle counters; the fuller card left the controller less room. The clock
+was not lowered: the main clock meets the goal and no path fails. Stated as it is, not as a
+goal met on every clock. UltraRAM: 802 of the 864 blocks of the CL region (92.8 %).
+
+**Session s8, measured on AWS F2 (VU47P)**, AFI `agfi-0ff647d70d8be5bcb`, f2.6xlarge, 23.2
+minutes, $0.77; summary [f2_llm_s8.md](../../benchmarks/results/f2_llm_s8.md):
+
+| series | token runs | wrong | distinct cycle counts | cycles per token | model |
+|---|---:|---:|---:|---:|---:|
+| stories42M, on-chip memory (8 prompts, 1 + 10 + 2 passes) | 26,520 | 0 | **1** | **1,228,951** | 1,228,951 = |
+| stories42M, through the DDR4 (contrast) | 22,440 | 0 | 3,094 | 1,788,433 .. 1,793,222 | 1,850,147 (phase 0, not a prediction) |
+| stories15M on the same bitstream (control) | 6,120 | 0 | 1 | 471,198 | 471,198 = |
+| selftest / MNIST AF4 (control) | 2,000 / 2,000 | 0 | 1 / 1 | 2,997 / 17,923 | = / = |
+| ResNet-18 AF4, through the DDR4 (control) | 300 | 0 | 277 | 10,190,485 .. 10,193,868 | - |
+
+stories42M from the on-chip memory: 4.916 ms per token, **203.4 tokens per second** of card
+time at 250 MHz (clock measured against the host: 250.0027 MHz); every run equals the cycle
+model in all ten counters. Through the DDR4 the same image gives 139.6 tokens per second and
+3,094 different cycle counts.
+
+**Against a GPU, stories42M** (GPU session g2, **measured on GPU NVIDIA A10G**, the protocol of
+stage 19; report [gpu_vs_pulsar_s8.md](../../benchmarks/results/gpu_vs_pulsar_s8.md)):
+
+| system | batch | ms per token (p50) | tokens per second |
+|---|---:|---:|---:|
+| PULSAR `n16x`, on-chip memory (measured on AWS F2) | 1 | 4.916 (p50 = max) | 203.4 |
+| A10G fp32 | 1 | 6.355 | 157.4 |
+| A10G fp32, another process loading the GPU | 1 | 5.982 | 167.2 |
+| A10G fp32 | 4 / 16 / 64 | 6.618 / 6.870 / 6.897 | 604 / 2,329 / 9,280 in total |
+
+At batch 1 PULSAR is 1.29 times faster per token (1.22 times against the loaded GPU, which ran
+faster; the GPU clock was not recorded). In batch mode the GPU's total throughput is 3.0, 11.4
+and 45.6 times higher; PULSAR runs one sequence. On stories15M the ratio at batch 1 was 2.60:
+the larger model narrows it. Limits of the comparison: the GPU runs the float model from a
+Python loop without CUDA graphs or torch.compile, the card runs the AF4 image (1.047 times the
+float perplexity, the study above); the GPU ran to the model's context of 1,024, the card to 256 (p50 on
+the first 255 positions: 6.337 ms); **int8 on the GPU is not measured** (the mode had not
+finished when the instance was terminated). GPU fp32 logits change with the batch size (0 of
+88 batched runs bit-equal to batch 1, tokens equal in 88 of 88); bf16 changes tokens too (0 of
+88 sequences equal).
+
+**What this does not show.** One card, one sequence at a time, context 256, a TinyStories
+model of 42 M weights; nothing here is a statement about larger models or about silicon. It is
+an FPGA prototype.
+
 ## Other decisions of this stage
 
 - The DMA packer for ResNet-18 on `n16w` is not built. `n16t` stays the configuration for
@@ -331,3 +405,15 @@ stories42M на двух картах; instruct-модель в этот эта�
 в части слоёв (810 блоков при 1,084×, 794 при 1,100×; нужен новый декодер); AF3 везде (802, 1,153×);
 инструкция GEMM с повтором и контекст 128 (810). Таблицу в DDR4 без влияния на число тактов вынести
 нельзя: она читается целиком в каждом токене. Остановлено до решения владельца.
+
+**Шаг 2b (RU), сделан.** stories42M целиком на одной карте, конфигурация `n16x`: 28 МиБ памяти на
+кристалле (25 банков UltraRAM и 3 банка блочной памяти, 802 блока UltraRAM из 864), память ключей и
+значений в блочной памяти. Числа тактов не изменились. Симуляция: вся прошивка в Verilator равна
+потактовой модели на обеих моделях. Vivado: запас +0,128 нс на основном тактовом сигнале 250 МГц
+(цель +0,05 выполнена), худший во всей сборке — тактовый сигнал контроллера DDR4, +0,041 нс: ниже
+цели на 0,009 нс, но положительный; частоту не понижали. Сессия s8, измерено на AWS F2: 26 520
+прогонов токена, 0 неверных, одно число тактов 1 228 951, равно модели; 203,4 токена в секунду.
+Через DDR4 — 3 094 разных числа тактов. Контроль на той же прошивке: stories15M 471 198 тактов,
+selftest и MNIST равны модели. Сравнение с A10G (сессия g2, измерено на GPU): при пакете 1 PULSAR
+быстрее в 1,29 раза (203,4 против 157,4 токена в секунду); в пакетном режиме GPU суммарно выше в
+3,0–45,6 раза. int8 на GPU не измерен. Чеки: 8 из 8 проверены.

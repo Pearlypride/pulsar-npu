@@ -57,6 +57,20 @@ DDR4 in s6b: 22,440 runs, no wrong token, 708,585 – 711,882 cycles. Post-route
 through the DDR4; the language model's image is 13.9 MB. Summaries:
 [f2_llm_s6a.md](../benchmarks/results/f2_llm_s6a.md), [f2_llm_s6b.md](../benchmarks/results/f2_llm_s6b.md).
 
+**Stage 23, measured on AWS F2 (VU47P)**, [ADR-0033](decisions/0033-llm-two-fpga.md): a larger model
+on one card. Configuration `n16x`, `agfi-0ff647d70d8be5bcb`, session s8.
+
+| model | token runs | wrong | different cycle counts | cycles per token | ms per token | tokens/s |
+|---|---:|---:|---:|---:|---:|---:|
+| stories42M (42 M weights, 8 layers) | 26,520 | 0 | 1 | 1,228,951 | 4.916 | 203.4 |
+| stories15M on the same bitstream (control) | 6,120 | 0 | 1 | 471,198 | 1.885 | 530.6 |
+
+Both from the on-chip memory (28 MiB: 25 banks of UltraRAM, 3 of block RAM), every run equal to the
+cycle model. stories42M through the DDR4: 22,440 runs, no wrong token, 1,788,433 – 1,793,222 cycles.
+Post-route slack at 250 MHz: +0.128 ns on the main clock, +0.041 ns on the DDR4 controller's clock.
+Summary: [f2_llm_s8.md](../benchmarks/results/f2_llm_s8.md); against a GPU:
+[gpu_vs_pulsar_s8.md](../benchmarks/results/gpu_vs_pulsar_s8.md).
+
 ## How a token runs
 
 1. LOAD with an index: the embedding rows of the token (the output table is tied to the

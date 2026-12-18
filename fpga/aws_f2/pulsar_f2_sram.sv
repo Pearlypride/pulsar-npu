@@ -42,7 +42,12 @@ module pulsar_f2_sram #(
     parameter int unsigned B_LAT = 4,
     parameter int unsigned RPIPE = 3,
     parameter int unsigned QDEPTH = 32,  // AR / AW / B-ID queues
-    parameter int unsigned ODEPTH = 16  // read-data FIFO; >= NS + 3 (32 with several banks)
+    parameter int unsigned ODEPTH = 16,  // read-data FIFO; >= NS + 3 (32 with several banks)
+    // Stage 23 (ADR-0033): of the 2**(AW - BANK_AW) banks of the address space only the first
+    // NBANK are there (0: all), and the last NBRAM of those are block RAM. A beat of a bank
+    // that is not there reads as zero and a write to it is dropped. The timing is the same.
+    parameter int unsigned NBANK = 0,
+    parameter int unsigned NBRAM = 0
 ) (
     input  logic           clk_i,
     input  logic           rst_i,
@@ -94,8 +99,12 @@ module pulsar_f2_sram #(
   if (ODEPTH < NS + 3 || B_LAT < 3 || RPIPE < 1) begin : g_bad_params
     $error("pulsar_f2_sram: need ODEPTH >= NS + 3, B_LAT >= 3, RPIPE >= 1");
   end
+  localparam int unsigned NBU = NBANK == 0 ? NB : NBANK;  // banks that are there
   if (NB > 1 && NB < 8) begin : g_bad_banks
     $error("pulsar_f2_sram: several banks come in 4 groups of 2 or more: AW >= BANK_AW + 3");
+  end
+  if (NBU > NB || NBRAM > NBU || (NB == 1 && NBRAM != 0)) begin : g_bad_nbank
+    $error("pulsar_f2_sram: NBANK <= 2**(AW - BANK_AW), NBRAM <= NBANK");
   end
 
   // ================================================================ the array
@@ -189,18 +198,25 @@ module pulsar_f2_sram #(
           b_ra_q <= g_ra_q;
         end
 
-        pulsar_f2_sram_bank #(
-            .AW   (BAW),
-            .RPIPE(RPIPE)
-        ) u_bank (
-            .clk_i,
-            .we_i(b_we_q),
-            .wa_i(b_wa_q),
-            .wd_i(b_wd_q),
-            .ws_i(b_ws_q),
-            .ra_i(b_ra_q),
-            .rd_o(b_rd)
-        );
+        if (g * int'(NPG) + k < int'(NBU)) begin : g_there
+          pulsar_f2_sram_bank #(
+              .AW   (BAW),
+              .RPIPE(RPIPE),
+              .BRAM (g * int'(NPG) + k >= int'(NBU - NBRAM))
+          ) u_bank (
+              .clk_i,
+              .we_i(b_we_q),
+              .wa_i(b_wa_q),
+              .wd_i(b_wd_q),
+              .ws_i(b_ws_q),
+              .ra_i(b_ra_q),
+              .rd_o(b_rd)
+          );
+        end else begin : g_absent
+          logic unused_b;
+          assign unused_b = &{1'b0, b_we_q, b_wa_q, b_wd_q, b_ws_q, b_ra_q};
+          assign b_rd = '0;
+        end
 
         // output stage 1: a fabric register next to the bank
         always_ff @(posedge clk_i) bo_q[k] <= b_rd;

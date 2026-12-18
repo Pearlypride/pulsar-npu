@@ -9,7 +9,7 @@
 # (scripts/f2_run.sh up --minutes N --session s4; setup) and is terminated by
 # `scripts/f2_run.sh down`.
 #
-#   scripts/f2_llm_session.sh <agfi> [repeats] [session] [bundle] [config] [resnet memory: sram|ddr4]
+#   scripts/f2_llm_session.sh <agfi> [repeats] [session] [bundle] [config] [resnet memory: sram|ddr4] [control bundle]
 #       -> build/f2/hw/<session>/*.json on the instance (scripts/f2_run.sh pull)
 #
 # The bundle (image, reference tokens, cycle model) is made by `make bench-llm-f2` and
@@ -27,6 +27,7 @@ S=${3:-s4}
 BUNDLE=${4:-stories15M}     # stage 22: stories15M-early (ADR-0032, option A), the same AFI
 CONFIG=${5:-n16t}           # stage 22: n16w with the bundle stories15M-n16w (options B + C8 + D)
 RESNET_MEM=${6:-sram}       # n16w: ddr4 (its ResNet-18 image, 27.8 MB, does not fit the on-chip memory)
+CTL=${7:-}                 # stage 23: a second model on the same bitstream (stories15M-n16x on n16x)
 RN=$([ "$RESNET_MEM" = sram ] && echo "--mem sram" || echo "")
 RO=$([ "$RESNET_MEM" = sram ] && echo sram || echo ddr)
 O=build/f2/hw/$S
@@ -52,6 +53,12 @@ step \$F llm --bundle \$B --reload --probes --afi \$A --out \$O/ddr_llm.json
 step \$F llm --bundle \$B --repeat $REP --afi \$A --out \$O/ddr_llm_repeat.json
 # 3. back to the on-chip memory after the DDR4 runs: the same number again
 step \$F --mem sram llm --bundle \$B --reload --repeat 2 --afi \$A --out \$O/sram_llm_again.json
+$( [ -n "$CTL" ] && cat << CTLEOF
+# 3b. control: another model on the same bitstream, from the on-chip memory
+step \$F --mem sram llm --bundle build/llm_f2/$CTL --reload --probes --afi \$A --out \$O/sram_ctl_llm.json
+step \$F --mem sram llm --bundle build/llm_f2/$CTL --repeat 2 --afi \$A --out \$O/sram_ctl_llm_repeat.json
+CTLEOF
+)
 # 4. control: the networks of stage 15 on this bitstream (the array and the decoder as before)
 step \$F --mem sram run selftest
 step \$F --mem sram bench selftest --runs 2000 --probes --afi \$A --out \$O/sram_selftest.json

@@ -149,7 +149,7 @@ LINES = [
      "The read latency is longer than a single bank's, but it is always the same.",
      "На карте {t:F2|эф два} память — {n:banks} {p:banks:банк|банка|банков} {t:UltraRAM|ультра-рам} по "
      "{n:bank_mib:dative} мебибайту. Задержка чтения больше, чем у одного банка, но всегда одна и та же.",
-     {"k": "code", "path": "fpga/aws_f2/pulsar_f2_sram.sv", "a": 101, "b": 110, "hl": [104, 105], "banks": True}),
+     {"k": "code", "path": "fpga/aws_f2/pulsar_f2_sram.sv", "a": 110, "b": 119, "hl": [113, 114], "banks": True}),
     ("a7", "arch",
      "A small instruction set drives it all: load, store, matrix multiply, convolution, pooling, activation, a vector "
      "unit for the transformer, and synchronisation. One instruction is {n:insn_bytes} bytes.",
@@ -276,7 +276,7 @@ LINES = [
     ("h7", "hw",
      "The language-model session cost {n:s4_cents} cents.",
      "Сессия с языковой моделью стоила {n:s4_cents} {p:s4_cents:цент|цента|центов}.",
-     {"k": "code", "path": "docs/evidence/sessions.json", "a": 158, "b": 174, "hl": [159, 173, 174], "pill": ("measured", "AWS, session s4")}),
+     {"k": "code", "path": "docs/evidence/sessions.json", "a": 171, "b": 187, "hl": [172, 186, 187], "pill": ("measured", "AWS, session s4")}),
     # 7 -------------------------------------------------------------------------------- CNN results
     ("r1", "cnn",
      "First, convolutional networks. In three sessions the card made {n:cnn_runs} network runs, and every output "
@@ -312,14 +312,14 @@ LINES = [
      "Every operation takes a fixed number of cycles.",
      "Блок трансформера рядом с массивом делает нормализацию, поворотные позиции, внимание и {t:MLP|эм-эл-пэ}. "
      "Каждая операция — фиксированное число тактов.",
-     {"k": "code", "path": "sw/pulsar/llm/compile.py", "a": 359, "b": 382, "hl": [361, 366, 369, 379]}),
+     {"k": "code", "path": "sw/pulsar/llm/compile.py", "a": 354, "b": 377, "hl": [356, 361, 364, 374]}),
     ("l3", "llm",
      "The {t:KV|K V} cache sits in the unit's own on-chip memory, {n:kv_bytes} bytes. Attention always walks all "
      "{n:llm_ctx} positions, so the time does not depend on the place in the text.",
      "{t:KV|Кей-вэ}-кэш лежит в собственной памяти блока на кристалле: {n:kv_bytes} "
      "{p:kv_bytes:байт|байта|байт}. Внимание всегда проходит все {n:llm_ctx} "
      "{p:llm_ctx:позицию|позиции|позиций}, поэтому время не зависит от места в тексте.",
-     {"k": "code", "path": "rtl/tfm/pulsar_tfm.sv", "a": 375, "b": 386, "hl": [377, 379]}),
+     {"k": "code", "path": "rtl/tfm/pulsar_tfm.sv", "a": 378, "b": 390, "hl": [380, 382]}),
     ("l4", "llm",
      "This is the card, recorded. Every token: {n:sram_cycles} cycles, {n:sram_ms} milliseconds.",
      "Это запись с карты. Каждый токен — {n:sram_cycles} {p:sram_cycles:такт|такта|тактов}, {n:sram_ms} "

@@ -1,5 +1,5 @@
 {
- "generated": "stage 16, 2026-12-13; CloudTrail records added 2026-12-14; session s4 (stage 18) added 2026-12-14; session s6a (stage 22) added 2026-12-16; session s6b and the n16w AFI (stage 22) added 2026-12-16",
+ "generated": "stage 16, 2026-12-13; CloudTrail records added 2026-12-14; session s4 (stage 18) added 2026-12-14; session s6a (stage 22) added 2026-12-16; session s6b and the n16w AFI (stage 22) added 2026-12-16; session s8 and the n16x AFI (stage 23, step 2b) added 2026-12-18; GPU session g2 (stage 23) added 2026-12-18",
  "sources": {
   "launch_terminate": "CloudTrail event history (RunInstances, TerminateInstances; docs/evidence/cloudtrail/<instance>.json, read 2026-12-14 by scripts/evidence_cloudtrail.sh), for all three sessions. Cross-checked with the project's ledger (build/cloud/ledger, written by scripts/f2_run.sh at launch and at down) for s1, s2 and with evidence/launch.json (EC2) and evidence/termination.json for s3: equal to the second, except the s2 launch (ledger 12:47:46, CloudTrail 12:47:45; the ledger is written after the call returns)",
   "afi": "EC2 describe-fpga-images and describe-fpga-image-attribute loadPermission, read 2026-12-13 (stage 16)"
@@ -77,6 +77,19 @@
    "public": false,
    "load_permissions": "owner only",
    "note": "n16w rebuilt for timing (stage 23, ADR-0033): post-route slack +0.125 ns at 250 MHz"
+  },
+  "agfi-0ff647d70d8be5bcb": {
+   "afi": "afi-01a692908df11782a",
+   "name": "pulsar-2026_12_17-193958.Developer_CL",
+   "created_utc": "2026-12-17T21:23:41Z",
+   "available_utc": "2026-12-17T21:52:39Z",
+   "config": "n16x",
+   "owner_account": "998493219292",
+   "shell_version": "0x10212415",
+   "pci_vendor_device": "1d0f:f0aa",
+   "public": false,
+   "load_permissions": "owner only",
+   "note": "n16x (stage 23, step 2b, ADR-0033): 28 MiB of on-chip memory in UltraRAM and block RAM; post-route slack +0.128 ns on the main 250 MHz clock, +0.041 ns on the worst clock (the DDR4 controller's)"
   }
  },
  "sessions": [
@@ -284,6 +297,32 @@
    "hashes": "benchmarks/results/f2_hw/s7/SHA256SUMS (made on the instance before the copy)",
    "summary": "benchmarks/results/f2_llm_s7.md",
    "make": "make f2-llm-s7"
+  },
+  {
+   "session": "s8",
+   "stage": 23,
+   "afi": "agfi-0ff647d70d8be5bcb",
+   "instance_id": "i-00e8a27fe2e5d8534",
+   "instance_type": "f2.6xlarge",
+   "availability_zone": "us-east-1a",
+   "ami": "ami-0ade775ce1137d8d3 (from the instance's metadata service)",
+   "launch_utc": "2026-12-17T21:53:57Z",
+   "terminate_utc": "2026-12-17T22:17:12Z",
+   "cloudtrail": {
+    "file": "docs/evidence/cloudtrail/i-00e8a27fe2e5d8534.json",
+    "run_instances_event_id": "6235aa0f-0e7e-4cc5-8178-8f64b918f279",
+    "terminate_instances_event_id": "dc274273-b015-4077-ad59-8aeb0ac7878e"
+   },
+   "minutes": 23.2,
+   "usd": 0.77,
+   "first_result_utc": "2026-12-17T21:58:36Z",
+   "clock_mhz": 250.0027,
+   "fpga_describe_local_image": "benchmarks/results/f2_hw/s8/evidence/fpga-describe-local-image.{afi-load,pull}.txt (saved on the instance at the AFI load and before the copy)",
+   "host_commit": "2c0ff54 with one modified tracked file, benchmarks/f2_llm.py (the script that makes the summary from the raw files; the steps on the instance are the pulsar commands in steps.sh). evidence/repo.txt lists 2 entries: that file and an untracked directory; neither is among the files copied to the instance (sw/, pyproject.toml, README.md, LICENSE)",
+   "model_image_sha256": "782120745bb4463c (first 16 digits; bundle stories42M-n16x; control bundle stories15M-n16x: 904416c340e88a6d, the image of sessions s6b and s7; the whole hashes are in the raw files and in the session log, made on the instance by sha256sum)",
+   "hashes": "benchmarks/results/f2_hw/s8/SHA256SUMS (made on the instance before the copy)",
+   "summary": "benchmarks/results/f2_llm_s8.md",
+   "make": "make f2-llm-s8"
   }
  ],
  "gpu_sessions": [
@@ -310,6 +349,31 @@
    "hashes": "benchmarks/results/gpu_hw/g1/SHA256SUMS.instance (made on the instance before the copy), SHA256SUMS (stored files)",
    "summary": "benchmarks/results/gpu_vs_pulsar.md",
    "make": "benchmarks/gpu_vs_pulsar.py report --session g1"
+  },
+  {
+   "session": "g2",
+   "stage": 23,
+   "instance_id": "i-0ead96160346451c6",
+   "instance_type": "g5.xlarge",
+   "gpu": "NVIDIA A10G",
+   "driver": "580.126.09",
+   "availability_zone": "us-east-1a",
+   "ami": "ami-012ba162b9cd2729c (Deep Learning OSS Nvidia Driver AMI GPU PyTorch 2.7 (Ubuntu 22.04) 20260427)",
+   "launch_utc": "2026-12-17T23:02:50Z",
+   "terminate_utc": "2026-12-18T01:27:26Z",
+   "cloudtrail": {
+    "file": "docs/evidence/cloudtrail/i-0ead96160346451c6.json",
+    "run_instances_event_id": "70d34675-fb28-4c28-98b2-fe2625bea814",
+    "terminate_instances_event_id": "39a19a5e-561c-44f5-b631-89da7ca7d7df"
+   },
+   "minutes": 144.6,
+   "usd": 2.42,
+   "usd_per_hour": 1.006,
+   "host_commit": "benchmarks/gpu_llm.py and sw/ as committed in 0e4b5d7 (copied at setup from the working tree before that commit). evidence/repo.txt was rewritten at the end of the session and names the later commit ffeda81 with one modified document",
+   "hashes": "benchmarks/results/gpu_hw/g2/SHA256SUMS.instance (made on the instance before the copy), SHA256SUMS (stored files)",
+   "summary": "benchmarks/results/gpu_vs_pulsar_s8.md",
+   "make": "benchmarks/gpu_vs_pulsar.py report --session g2 --pulsar s8",
+   "note": "stories42M (stories42M.bin, SHA-256 9f65a1000e17d0bc…, checked on the instance against the file of the PULSAR bundle). fp32 and bf16 ran to the end; int8 did not finish before the instance was terminated and is not measured. The GPU ran each prompt to the model's context of 1,024; the card runs a context of 256."
   }
  ]
 }

@@ -576,7 +576,7 @@ def main(argv=None) -> int:
           f"DDR4 {'ready' if info['ddr_ready'] else 'NOT calibrated yet'}")
     c = spec.cfg
     if ((info["n"], info["axi_w"], info["w_pack"], info["w_aff"], info["w_zp"], info["sram_bytes"], info["tfm"])
-            != (c.n, c.axi_w, c.w_pack, c.w_aff, c.w_zp, spec.sram_bytes, c.tfm)):
+            != (c.n, c.axi_w, c.w_pack, c.w_aff, c.w_zp, spec.sram_space, c.tfm)):
         raise SystemExit(f"the AFI is N = {info['n']} / {info['axi_w']} bit, decoder "
                          f"{info['w_pack']:d}{info['w_aff']:d}{info['w_zp']:d}, transformer unit "
                          f"{info['tfm']:d}, on-chip memory "

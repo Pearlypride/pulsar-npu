@@ -1,0 +1,4 @@
+commit ffeda81397e5804868b406791ea26df84ab5c737
+modified files: 2
+ M docs/decisions/0033-llm-two-fpga.md
+?? presentation/

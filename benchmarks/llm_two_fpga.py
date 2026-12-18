@@ -86,8 +86,7 @@ def whatif(q, jobs: int) -> dict:
     """The image and the cycle model of one n16w card large enough for the whole model."""
     c = q.cfg
     kv_rows = 1 << int(np.ceil(np.log2(c.layers * WINDOW * 2 * c.d // 16)))
-    cfg = replace(F2S.N16W.cfg, kv_rows=kv_rows, wbuf_rows=512, abuf_rows=8192, acc_rows=2048)
-    C.VEC_LEN = 4096
+    cfg = replace(F2S.N16W.cfg, kv_rows=kv_rows, wbuf_rows=512, abuf_rows=8192, acc_rows=2048, vec_len=4096)
     img = C.compile_llm(q, cfg, 512 << 20, context=WINDOW, early_load=True)
     bundle = FL.bundle_of(img)
     aw = int(np.ceil(np.log2(len(bundle.data) / 64)))
