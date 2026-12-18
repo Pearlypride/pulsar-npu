@@ -182,6 +182,33 @@ The memory's timing contract is unchanged, so the cycle model is the one of s6b.
 | hash list | `f2_hw/s7/SHA256SUMS` made on the instance (`make evidence-check`: 17 files match) |
 | receipts | `receipts/s7-prompt0.json` … `s7-prompt7.json`, each checked in full (`verify-s7-0.json` …; `make receipts-s7`) |
 
+### 1.6 The session of stage 23, step 2b (s8): stories42M on one card, `n16x`
+
+ADR-0033, step 2b. Configuration `n16x`: 28 MiB of on-chip memory in 25 banks of UltraRAM and 3
+of block RAM (802 UltraRAM blocks of the region's 864), the key / value memory in block RAM.
+Vivado 2025.2, 1 h 34 min 37 s on an r6i.2xlarge; at the plain 250 MHz constraint
+(`analyze_routed.tcl` on the routed checkpoint) **+0.128 ns on the main clock**, +0.041 ns on the
+worst clock (the DDR4 controller's), hold +0.010 ns. Summary:
+[f2_llm_s8.md](../../benchmarks/results/f2_llm_s8.md) (`make f2-llm-s8`); raw files:
+[f2_hw/s8](../../benchmarks/results/f2_hw/s8/).
+
+| | s8 |
+|---|---|
+| AFI | `agfi-0ff647d70d8be5bcb` (`afi-01a692908df11782a`), configuration `n16x`; created 2026-12-17 21:23:41 UTC, available 21:52:39 |
+| instance | `i-00e8a27fe2e5d8534`, f2.6xlarge, us-east-1a, `ami-0ade775ce1137d8d3` (metadata service and CloudTrail) |
+| launch → terminate (UTC) | 2026-12-17 21:53:57 → 22:17:12 (CloudTrail: [i-00e8a27fe2e5d8534.json](cloudtrail/i-00e8a27fe2e5d8534.json); `evidence/termination.json` agrees to a second) |
+| minutes, cost | 23.2, $0.77 |
+| CL clock against the host clock | 250.003 MHz (one 20 s probe, `session.log`) |
+| host software commit | `2c0ff54`; `evidence/repo.txt` lists 2 entries, the modified summary script `benchmarks/f2_llm.py` and an untracked directory, neither among the files copied to the instance |
+| model image | stories42M: SHA-256 `782120745bb4463c…`, 28 053 696 bytes; control stories15M: `904416c340e88a6d…`, the image of s6b and s7 |
+| result, on-chip memory | 26 520 token runs (8 prompts to the full context; 1 + 10 + 2 passes), every token equal to the integer reference, **all 1 228 951 cycles**, equal to the cycle model in all ten counters: 203.4 tokens per second of card time |
+| result, DDR4 | 22 440 token runs, every token equal to the reference, 1 788 433 – 1 793 222 cycles, 3 094 distinct |
+| control, stories15M on the same bitstream | 6 120 token runs, every token equal to the reference, all 471 198 cycles, equal to the model (as in s6b and s7) |
+| control, on-chip memory | selftest 2 000 runs, 2 997 cycles; MNIST AF4 2 000 runs, 17 923 cycles: bit-exact, one cycle count each, equal to the model |
+| control, ResNet-18 AF4 | through the DDR4: 300 runs, all bit-exact, 10 190 485 – 10 193 868 cycles, 277 distinct |
+| hash list | `f2_hw/s8/SHA256SUMS` made on the instance (`make evidence-check`: 19 files match) |
+| receipts | `receipts/s8-prompt0.json` … `s8-prompt7.json`, each checked in full (`verify-s8-0.json` …; `make receipts-s8`) |
+
 ## 2. What was not collected
 
 - s1, s2: the instance's own metadata (id, AMI as the instance saw it), the host-software
