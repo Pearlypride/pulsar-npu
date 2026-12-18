@@ -89,11 +89,11 @@ module pulsar_f2_sram_bank #(
       logic [31:0] out_q;  // stage 6
 
       always_ff @(posedge clk_i) begin
-        c_we_q <= we_i;
-        c_wa_q <= wa_i;
-        c_wd_q <= wd_i[32*c+:32];
-        c_ws_q <= ws_i[4*c+:4];
-        c_ra_q <= ra_i;
+        c_we_q   <= we_i;
+        c_wa_q   <= wa_i;
+        c_wd_q   <= wd_i[32*c+:32];
+        c_ws_q   <= ws_i[4*c+:4];
+        c_ra_q   <= ra_i;
         sel_q[0] <= c_ra_q[AW-1:RAW];
         for (int i = 1; i < 4; i++) sel_q[i] <= sel_q[i-1];
       end

@@ -62,7 +62,7 @@ module pulsar_sram_pipe #(
     localparam int unsigned Tail = RD_LAT - 6;  // the mux of the groups and the stages after it
 
     if (RD_LAT < 8 || SW < 3 || DEPTH != NSL << SAW) begin : g_bad
-      $error("pulsar_sram_pipe: BRAM needs RD_LAT >= 8 and DEPTH a multiple of 4096, at least 32768");
+      $error("pulsar_sram_pipe: BRAM needs RD_LAT >= 8, DEPTH a multiple of 4096, at least 32768");
     end
 
     // stage 1: common

@@ -24,33 +24,33 @@
 // ports carry a pulsar_f2_probe.
 
 module pulsar_cl_core #(
-    parameter int unsigned N           = 16,
-    parameter int unsigned AXI_DATA_W  = 128,
-    parameter int unsigned WBUF_ROWS   = 1024,
-    parameter int unsigned ABUF_ROWS   = 4096,
-    parameter int unsigned ACC_ROWS    = 1024,
-    parameter int unsigned PBUF_ROWS   = 192,
+    parameter int unsigned N = 16,
+    parameter int unsigned AXI_DATA_W = 128,
+    parameter int unsigned WBUF_ROWS = 1024,
+    parameter int unsigned ABUF_ROWS = 4096,
+    parameter int unsigned ACC_ROWS = 1024,
+    parameter int unsigned PBUF_ROWS = 192,
     parameter int unsigned DMA_MAX_OUT = 4,
-    parameter int unsigned RQ_LANES    = N,
-    parameter int unsigned DSP_CHAIN   = 0,
-    parameter bit          USE_DSP     = 1'b0,
-    parameter bit          ACT_LUT     = 1'b1,
-    parameter bit          W_PACK      = 1'b0,   // weight decoder (ADR-0024)
-    parameter bit          W_AFF       = 1'b0,   // decoder v2: affine formats (ADR-0027)
-    parameter bit          W_ZP        = 1'b0,   // decoder v2: zero points
-    parameter int unsigned W_PAR       = 1,      // weight rows per beat (ADR-0032)
-    parameter bit          TFM         = 1'b0,   // transformer unit (ADR-0030)
-    parameter int unsigned KV_ROWS     = 65536,  // its key / value memory, rows of N bytes
-    parameter int unsigned KV_LAT      = 3,      // read latency of that memory
-    parameter int unsigned AMAX_PAR    = 1,      // logits ARGMAX compares per cycle (ADR-0032)
-    parameter int unsigned SRAM_AW     = 0,      // on-chip memory: 2**SRAM_AW x 64 bytes; 0 none
-    parameter int unsigned SRAM_RD_LAT = 10,     // its timing (pulsar.perf.f2.F2_SRAM)
-    parameter int unsigned SRAM_B_LAT  = 4,
-    parameter int unsigned SRAM_NBANK  = 0,      // banks that are there (0: all of the address space)
-    parameter int unsigned SRAM_NBRAM  = 0,      // the last of them, built from block RAM
-    parameter bit          KV_BRAM     = 1'b0,   // key / value memory in block RAM
-    parameter int unsigned VEC_AW      = 10,     // 2**VEC_AW elements per vector
-    parameter int unsigned CLK_MHZ     = 250
+    parameter int unsigned RQ_LANES = N,
+    parameter int unsigned DSP_CHAIN = 0,
+    parameter bit USE_DSP = 1'b0,
+    parameter bit ACT_LUT = 1'b1,
+    parameter bit W_PACK = 1'b0,  // weight decoder (ADR-0024)
+    parameter bit W_AFF = 1'b0,  // decoder v2: affine formats (ADR-0027)
+    parameter bit W_ZP = 1'b0,  // decoder v2: zero points
+    parameter int unsigned W_PAR = 1,  // weight rows per beat (ADR-0032)
+    parameter bit TFM = 1'b0,  // transformer unit (ADR-0030)
+    parameter int unsigned KV_ROWS = 65536,  // its key / value memory, rows of N bytes
+    parameter int unsigned KV_LAT = 3,  // read latency of that memory
+    parameter int unsigned AMAX_PAR = 1,  // logits ARGMAX compares per cycle (ADR-0032)
+    parameter int unsigned SRAM_AW = 0,  // on-chip memory: 2**SRAM_AW x 64 bytes; 0 none
+    parameter int unsigned SRAM_RD_LAT = 10,  // its timing (pulsar.perf.f2.F2_SRAM)
+    parameter int unsigned SRAM_B_LAT = 4,
+    parameter int unsigned SRAM_NBANK = 0,  // banks that are there (0: all of the address space)
+    parameter int unsigned SRAM_NBRAM = 0,  // the last of them, built from block RAM
+    parameter bit KV_BRAM = 1'b0,  // key / value memory in block RAM
+    parameter int unsigned VEC_AW = 10,  // 2**VEC_AW elements per vector
+    parameter int unsigned CLK_MHZ = 250
 ) (
     input  logic         clk_i,
     input  logic         rst_i,
