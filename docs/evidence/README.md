@@ -209,6 +209,23 @@ worst clock (the DDR4 controller's), hold +0.010 ns. Summary:
 | hash list | `f2_hw/s8/SHA256SUMS` made on the instance (`make evidence-check`: 19 files match) |
 | receipts | `receipts/s8-prompt0.json` … `s8-prompt7.json`, each checked in full (`verify-s8-0.json` …; `make receipts-s8`) |
 
+### 1.7 The GPU session of stage 23 (g2): stories42M
+
+The GPU side of the stories42M comparison (ADR-0033, report
+[gpu_vs_pulsar_s8.md](../../benchmarks/results/gpu_vs_pulsar_s8.md)). The protocol of g1 with another model.
+
+| | g2 |
+|---|---|
+| instance | `i-0ead96160346451c6`, g5.xlarge (NVIDIA A10G, 23 028 MiB, driver 580.126.09), us-east-1a, on demand $1.006/h, the AMI and software of g1 (`env.json`) |
+| launch → terminate (UTC) | 2026-12-17 23:02:50 → 2026-12-18 01:27:26 (CloudTrail [i-0ead96160346451c6.json](cloudtrail/i-0ead96160346451c6.json)) |
+| minutes, cost | 144.6, $2.42 (instance) |
+| model | stories42M.bin downloaded on the instance, SHA-256 `9f65a100…` checked against the file the PULSAR bundle was built from |
+| modes | fp32 (128 runs, 905 s) and bf16 (128 runs, 1 099 s) complete; **int8 not measured**: the mode had not finished when the instance was terminated |
+| context | the GPU ran every prompt to the model's context of 1 024 tokens, the card runs 256; p50 of a batch-1 step on the first 255 positions is 6.337 ms, on all positions 6.355 ms |
+| host software | `benchmarks/gpu_llm.py` and `sw/` as committed in `0e4b5d7`; `evidence/repo.txt` was rewritten at the end of the session and names the later commit `ffeda81` |
+| hash list | `SHA256SUMS.instance`, made on the instance before the copy (14 files) and checked here; `SHA256SUMS` of the stored files |
+| raw files | [gpu_hw/g2](../../benchmarks/results/gpu_hw/g2/) |
+
 ## 2. What was not collected
 
 - s1, s2: the instance's own metadata (id, AMI as the instance saw it), the host-software

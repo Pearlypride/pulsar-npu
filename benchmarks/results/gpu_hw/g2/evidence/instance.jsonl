@@ -1,0 +1,3 @@
+{"label":"setup","collected_utc":"2026-12-17T23:04:57Z","instance_id":"i-0ead96160346451c6","instance_type":"g5.xlarge","availability_zone":"us-east-1a","ami_id":"ami-012ba162b9cd2729c","kernel":"6.8.0-1052-aws"}
+{"label":"end","collected_utc":"2026-12-18T01:26:50Z","instance_id":"i-0ead96160346451c6","instance_type":"g5.xlarge","availability_zone":"us-east-1a","ami_id":"ami-012ba162b9cd2729c","kernel":"6.8.0-1052-aws"}
+{"label":"pull","collected_utc":"2026-12-18T01:27:01Z","instance_id":"i-0ead96160346451c6","instance_type":"g5.xlarge","availability_zone":"us-east-1a","ami_id":"ami-012ba162b9cd2729c","kernel":"6.8.0-1052-aws"}

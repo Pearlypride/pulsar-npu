@@ -276,7 +276,7 @@ LINES = [
     ("h7", "hw",
      "The language-model session cost {n:s4_cents} cents.",
      "Сессия с языковой моделью стоила {n:s4_cents} {p:s4_cents:цент|цента|центов}.",
-     {"k": "code", "path": "docs/evidence/sessions.json", "a": 158, "b": 174, "hl": [159, 173, 174], "pill": ("measured", "AWS, session s4")}),
+     {"k": "code", "path": "docs/evidence/sessions.json", "a": 171, "b": 187, "hl": [172, 186, 187], "pill": ("measured", "AWS, session s4")}),
     # 7 -------------------------------------------------------------------------------- CNN results
     ("r1", "cnn",
      "First, convolutional networks. In three sessions the card made {n:cnn_runs} network runs, and every output "

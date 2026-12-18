@@ -109,6 +109,18 @@ higher (12,703 tokens per second at batch 64). ResNet-18 does not fit the on-chi
 CNNs** (ResNet-18 from the on-chip memory, one cycle count), `n16w` the one for the language model. [ADR-0032](docs/decisions/0032-llm-speed-one-fpga.md),
 [f2_llm_s6b.md](benchmarks/results/f2_llm_s6b.md).
 
+**Stage 23, measured on AWS F2 (VU47P):** the whole of **stories42M** (42 M weights, 8 layers, 4-bit
+weights) on one card: **1,228,951 cycles per token, 203.4 tokens per second**, one cycle count for all
+26,520 token runs, equal to the cycle model, every token equal to the reference. Configuration `n16x`:
+28 MiB of on-chip memory in UltraRAM and block RAM (802 of the region's 864 UltraRAM blocks); post-route
+slack +0.128 ns on the main 250 MHz clock, +0.041 ns on the worst clock of the build (the DDR4
+controller's). stories15M on the same bitstream keeps its 471,198 cycles. Through the DDR4 the same
+model gives 3,094 different cycle counts. Against an A10G at batch 1 (measured on GPU NVIDIA A10G,
+fp32, 6.355 ms per token) that is 1.29×; in batch mode the GPU's total throughput is higher (9,280
+tokens per second at batch 64). An FPGA prototype, not silicon.
+[ADR-0033](docs/decisions/0033-llm-two-fpga.md), [f2_llm_s8.md](benchmarks/results/f2_llm_s8.md),
+[gpu_vs_pulsar_s8.md](benchmarks/results/gpu_vs_pulsar_s8.md).
+
 ## Goals
 
 1. **Performance per watt on edge inference** — CNNs and small transformers,

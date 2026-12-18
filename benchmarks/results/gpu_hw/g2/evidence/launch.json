@@ -1,0 +1,8 @@
+{
+    "instance_id": "i-0ead96160346451c6",
+    "instance_type": "g5.xlarge",
+    "availability_zone": "us-east-1a",
+    "ami_id": "ami-012ba162b9cd2729c",
+    "launch_time": "2026-12-17T23:02:50+00:00",
+    "state": "running"
+}
