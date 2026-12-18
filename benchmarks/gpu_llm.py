@@ -43,6 +43,11 @@ POOL = 512
 MODEL_URL = "https://huggingface.co/karpathy/tinyllamas/resolve/main/stories15M.bin"
 
 
+def inputs_path(name: str) -> Path:
+    """gpu_inputs.json for stories15M (stage 19); gpu_inputs_<name>.json for another model (stage 23)."""
+    return INPUTS if name == "stories15M" else INPUTS.with_name(f"gpu_inputs_{name}.json")
+
+
 def sha256(path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -52,25 +57,29 @@ def sha256(path) -> str:
 
 
 # ------------------------------------------------------------------ prep (cloud worker)
-def prep() -> None:
+def prep(name: str = "stories15M", bundle: str | None = None) -> None:
     import sentencepiece
     import llm_f2
-    wfile, text, tok = llm_f2.files("stories15M")
+    wfile, text, tok = llm_f2.files(name)
     sp = sentencepiece.SentencePieceProcessor(model_file=str(tok))
-    card = json.loads((ROOT / "benchmarks" / "results" / "llm_f2_stories15M.json").read_text())["card"]
+    if bundle:          # stage 23: the prompts and the image of a bundle of llm_f2.py --card
+        b = json.loads((ROOT / "benchmarks" / "results" / "llm_f2_bundle" / bundle / "bundle.json").read_text())
+        card = {"image_sha256": b["sha256"], "prompts": b["prompts"]}
+    else:
+        card = json.loads((ROOT / "benchmarks" / "results" / "llm_f2_stories15M.json").read_text())["card"]
     stories = [s.strip() for s in Path(text).read_text(encoding="utf-8").split("<|endoftext|>") if s.strip()]
     rng = random.Random(19)
     pool = []
     for s in rng.sample(stories, POOL):
         ids = sp.encode(s)[:rng.randint(3, 15)]
         pool.append([llm_f2.BOS, *ids])
-    out = {"model": "stories15M", "model_file": "stories15M.bin", "model_url": MODEL_URL,
+    out = {"model": name, "model_file": f"{name}.bin", "model_url": MODEL_URL.replace("stories15M", name),
            "model_sha256": sha256(wfile), "tokenizer_sha256": sha256(tok),
            "image_sha256": card["image_sha256"],
            "prompts": [{"text": p["text"], "prompt_tokens": p["prompt_tokens"]} for p in card["prompts"]],
            "pool": pool, "pool_source": "openings (3 to 15 tokens) of 512 stories of TinyStories-valid.txt, seed 19"}
-    INPUTS.write_text(json.dumps(out) + "\n")
-    print(f"{INPUTS}: model {out['model_sha256'][:16]}, tokenizer {out['tokenizer_sha256'][:16]}, "
+    inputs_path(name).write_text(json.dumps(out) + "\n")
+    print(f"{inputs_path(name)}: model {out['model_sha256'][:16]}, tokenizer {out['tokenizer_sha256'][:16]}, "
           f"{len(out['prompts'])} prompts, pool {len(pool)}")
 
 
@@ -170,24 +179,25 @@ class Runner:
 
 
 def run(out: Path, modes: list, repeats: int, model_path: str | None, device: str = "cuda",
-        model=None) -> None:
+        model=None, name: str = "stories15M") -> None:
     import torch
     from pulsar.llm import model as M
     out.mkdir(parents=True, exist_ok=True)
-    inp = json.loads(INPUTS.read_text())
-    mp = Path(model_path or (ROOT / "build" / "gpu" / "stories15M.bin"))    # not under out/: not raw data
+    ipath = inputs_path(name)
+    inp = json.loads(ipath.read_text())
+    mp = Path(model_path or (ROOT / "build" / "gpu" / inp.get("model_file", "stories15M.bin")))    # not under out/: not raw data
     mp.parent.mkdir(parents=True, exist_ok=True)
     if model is not None:
         got = "test"
     elif not mp.exists():
         import urllib.request
-        urllib.request.urlretrieve(MODEL_URL, mp)
+        urllib.request.urlretrieve(inp["model_url"], mp)
     if model is None:
         got = sha256(mp)
-        assert got == inp["model_sha256"], f"stories15M.bin differs from stage 18: {got}"
+        assert got == inp["model_sha256"], f"{mp.name} differs from the file of the PULSAR run: {got}"
         model = M.load_llama2c(mp)
     e = env() if device.startswith("cuda") else {"device": device}
-    e.update(model_sha256=got, inputs_sha256=sha256(INPUTS), started_utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+    e.update(model_sha256=got, inputs_sha256=sha256(ipath), started_utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
     (out / "env.json").write_text(json.dumps(e, indent=1) + "\n")
     print(json.dumps({k: v for k, v in e.items() if k != "nvidia_smi"}), flush=True)
     prompts, pool = [p["prompt_tokens"] for p in inp["prompts"]], inp["pool"]
@@ -257,13 +267,15 @@ def main() -> None:
     ap.add_argument("--repeats", type=int, default=3)
     ap.add_argument("--model", default=None, help="stories15M.bin (default: downloaded into --out)")
     ap.add_argument("--stop", default=None)
+    ap.add_argument("--name", default="stories15M", help="the model: stories15M (stage 19) or stories42M (stage 23)")
+    ap.add_argument("--bundle", default=None, help="prep: the bundle whose prompts and image are used")
     a = ap.parse_args()
     if a.cmd == "prep":
-        prep()
+        prep(a.name, a.bundle)
     elif a.cmd == "load":
         load(a.stop)
     else:
-        run(Path(a.out), a.modes.split(","), a.repeats, a.model)
+        run(Path(a.out), a.modes.split(","), a.repeats, a.model, name=a.name)
 
 
 if __name__ == "__main__":

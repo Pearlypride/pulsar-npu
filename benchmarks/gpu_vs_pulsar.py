@@ -178,12 +178,12 @@ def figure(rep: dict, gpu_ms: dict, lang: str, path: Path) -> None:
     import matplotlib.pyplot as plt
     plt.rcParams["svg.fonttype"] = "none"
     T = {"en": {"x": "time per token, ms (log scale, the same for both panels)", "y": "tokens (log scale)",
-                "f2": f"PULSAR, stories15M — measured on AWS F2 (VU47P), session {rep['pulsar']['session']}",
-                "gpu": f"GPU, stories15M {rep['figure_mode']} — measured on GPU {rep['gpu']['name']}",
+                "f2": f"PULSAR, {rep.get('model', 'stories15M')} — measured on AWS F2 (VU47P), session {rep['pulsar']['session']}",
+                "gpu": f"GPU, {rep.get('model', 'stories15M')} {rep['figure_mode']} — measured on GPU {rep['gpu']['name']}",
                 "sram": "on-chip memory", "ddr4": "through the DDR4", "b1": "batch 1", "b1l": "batch 1, another process loading the GPU"},
          "ru": {"x": "время на токен, мс (логарифмическая шкала, одна для обеих панелей)", "y": "токены (лог. шкала)",
-                "f2": f"PULSAR, stories15M — измерено на AWS F2 (VU47P), сессия {rep['pulsar']['session']}",
-                "gpu": f"GPU, stories15M {rep['figure_mode']} — измерено на GPU {rep['gpu']['name']}",
+                "f2": f"PULSAR, {rep.get('model', 'stories15M')} — измерено на AWS F2 (VU47P), сессия {rep['pulsar']['session']}",
+                "gpu": f"GPU, {rep.get('model', 'stories15M')} {rep['figure_mode']} — измерено на GPU {rep['gpu']['name']}",
                 "sram": "память на кристалле", "ddr4": "через DDR4", "b1": "батч 1", "b1l": "батч 1, другой процесс грузит GPU"}}[lang]
     ps = rep["pulsar"]["series"]
     f2 = {k: np.repeat([h[0] / (v["clock_mhz"] * 1e3) for h in v["hist"]], [h[1] for h in v["hist"]]) for k, v in ps.items()}
@@ -230,7 +230,7 @@ def speed(rep: dict, before: dict | None) -> dict:
     b1 = next(r for r in groups if r["batch"] == 1)
     ptps = 1e3 / ps["ms"]["p50"]
     gtps = 1e3 / b1["step_ms"]["p50"]
-    out = {"model": "stories15M", "gpu_mode": rep["figure_mode"],
+    out = {"model": rep.get("model", "stories15M"), **({"weights_m": rep["weights_m"]} if "weights_m" in rep else {}), "gpu_mode": rep["figure_mode"],
            "pulsar": {"ms_per_token": ps["ms"]["p50"], "tokens_per_s": ptps, "cycles": ps["cycles_min"],
                       "config": rep["pulsar"]["config"], "session": rep["pulsar"]["session"]},
            "gpu_batch1": {"ms_per_token_p50": b1["step_ms"]["p50"], "tokens_per_s": gtps},
@@ -246,14 +246,14 @@ def speed(rep: dict, before: dict | None) -> dict:
 def speed_lines(sp: dict, gname: str) -> list:
     p, g, top = sp["pulsar"], sp["gpu_batch1"], sp["gpu_batches"][-1]
     r = sp["batch1_pulsar_over_gpu"]
-    L = [f"On stories15M at batch 1: PULSAR ({p['config']}, on-chip memory, session {p['session']}) takes "
+    L = [f"On {sp['model']} at batch 1: PULSAR ({p['config']}, on-chip memory, session {p['session']}) takes "
          f"{p['ms_per_token']:.3f} ms per token, {p['tokens_per_s']:.1f} tokens per second; the GPU {gname} "
          f"({sp['gpu_mode']}, batch 1, p50) takes {g['ms_per_token_p50']:.3f} ms, {g['tokens_per_s']:.1f} tokens per second. "
          + (f"PULSAR is {r:.2f}× faster per token at batch 1." if r >= 1 else f"The GPU is {1 / r:.2f}× faster per token at batch 1."),
          "In batch mode the GPU's total throughput is higher: "
          + "; ".join(f"batch {b['batch']}: {b['tokens_per_s_total']:,.0f} tokens per second in total "
                      f"({b['over_pulsar']:.1f}× PULSAR)" for b in sp["gpu_batches"] if b["batch"] > 1)
-         + f". PULSAR runs one sequence at a time. This holds for this model (15 M weights) and this GPU; nothing here is "
+         + f". PULSAR runs one sequence at a time. This holds for this model ({sp.get('weights_m', 15)} M weights) and this GPU; nothing here is "
            f"a statement about other models. The largest batch measured is {top['batch']}."]
     if sp.get("pulsar_before"):
         b = sp["pulsar_before"]
@@ -305,6 +305,12 @@ def report(session: str, pulsar: str = "s4") -> dict:
         del s["hist"]
     if pulsar == "s4":
         del rep["pulsar"]["config"]                      # the stage-19 report as published
+    elif f2["model"] != "stories15M":                    # stage 23: another model, its own GPU session
+        rep["stage"], rep["model"] = 23, f2["model"]
+        rep["weights_m"] = int(f2["model"].removeprefix("stories").removesuffix("M"))
+        rep["adr"] = "docs/decisions/0033-llm-two-fpga.md"
+        rep["speed"] = speed(rep, None)
+        rep["speed_note"] = " ".join(speed_lines(rep["speed"], gpu_name)[:2])
     else:
         rep["stage"] = 22
         old = json.loads((RES / "gpu_vs_pulsar.json").read_text())["pulsar"]["series"]["sram"]
@@ -378,7 +384,9 @@ def findings(rep: dict) -> list:
 def markdown(rep: dict) -> str:
     g, p = rep["gpu"], rep["pulsar"]
     L = ["# PULSAR against a GPU: one answer under any load, the spread of token time "
-         + ("(stage 19)" if p["session"] == "s4" else f"(stage 22: the GPU data of stage 19, PULSAR session {p['session']})"), "",
+         + ("(stage 19)" if p["session"] == "s4" else
+            f"(stage 23: {rep['model']}, GPU session {g['session']}, PULSAR session {p['session']})" if rep.get("model") else
+            f"(stage 22: the GPU data of stage 19, PULSAR session {p['session']})"), "",
          f"ADR: `{rep['adr']}`. Generated by `benchmarks/gpu_vs_pulsar.py report --session {g['session']}"
          + ("" if p["session"] == "s4" else f" --pulsar {p['session']}") + "`.", "",
          f"- GPU: **measured on GPU {g['name']}** (AWS, session `{g['session']}`; raw data, logs, evidence and "
@@ -404,7 +412,7 @@ def markdown(rep: dict) -> str:
     s = p["series"]
     L += ["", f"PULSAR (measured on AWS F2, session {p['session']}): 8 prompts × 255 tokens, every token equal to the "
           "golden machine; the card returns only the arg-max token, the logits are bit-exact with the "
-          "golden machine in simulation (stage 18) and are named in the receipts "
+          "golden machine in simulation" + ("" if rep.get("model") else " (stage 18)") + " and are named in the receipts "
           "(`docs/evidence/receipts/`, 8 of 8 checked in full); there is no batch and no other tenant on the card.", "",
           "## Time per token", "",
           "All steps: every step of every run of the group. Steady: without step 0 of each run and without the "

@@ -947,6 +947,23 @@ function renderGpuvs() {
         </table></div>
         <div class="sub" style="margin-top:8px">${t("lab.gpuvs.s22_note")}</div></div>`;
     }
+    const Z = D.speed23;
+    if (Z) {
+      const top = Z.gpu_batches[Z.gpu_batches.length - 1], r = Z.batch1_pulsar_over_gpu, C = Z.control || {};
+      h += `<div class="card" style="grid-column:1/-1"><h3>${t("lab.gpuvs.s23_title", {m: esc(Z.model)})} ${meas(t("lab.f2hw.measured"))} ${meas(t("lab.gpuvs.m_gpu", {g: esc(Z.gpu_name)}))}</h3>
+        <div class="big" style="font-size:18px">${t(r >= 1 ? "lab.gpuvs.s23_big" : "lab.gpuvs.s23_big_gpu", {M: esc(Z.model), p: fmt(Z.pulsar.tokens_per_s, 1), g: fmt(Z.gpu_batch1.tokens_per_s, 1), x: fmt(r >= 1 ? r : 1 / r, 2), n: esc(Z.gpu_name), m: esc(Z.gpu_mode)})}</div>
+        <div class="sub" style="margin-top:6px">${t("lab.gpuvs.s22_batch", {b: top.batch, t: fmt(Math.round(top.tokens_per_s_total)), x: fmt(top.over_pulsar, 1)})}</div>
+        <div style="overflow-x:auto;margin-top:10px"><table><tr><th>${t("lab.gpuvs.c_mode")}</th><th>${t("lab.gpuvs.s22_what")}</th><th class="num">${t("lab.gpuvs.c_batch")}</th>
+          <th class="num">${t("lab.gpuvs.r_cycles")}</th><th class="num">${t("lab.gpuvs.s22_ms")}</th><th class="num">${t("lab.gpuvs.s22_tps")}</th></tr>
+          <tr><td>PULSAR ${esc(Z.config)}</td><td>${t("lab.gpuvs.s23_s8", {M: esc(Z.model)})} · ${fmt(Z.token_runs)} ${t("lab.gpuvs.s22_runs")}</td><td class="num">1</td>
+            <td class="num">${fmt(Z.pulsar.cycles)}</td><td class="num">${fmt(Z.pulsar.ms_per_token, 3)}</td><td class="num">${fmt(Z.pulsar.tokens_per_s, 1)}</td></tr>${
+          C.cycles && C.cycles.length === 1 ? `<tr><td>PULSAR ${esc(Z.config)}</td><td>${t("lab.gpuvs.s23_ctl", {M: esc(C.model)})} · ${fmt(C.token_runs)} ${t("lab.gpuvs.s22_runs")}</td><td class="num">1</td>
+            <td class="num">${fmt(C.cycles[0])}</td><td class="num">${fmt(C.cycles[0] / 250e3, 3)}</td><td class="num">${fmt(250e6 / C.cycles[0], 1)}</td></tr>` : ""}${
+          Z.gpu_batches.map((b) => `<tr><td>GPU ${esc(Z.gpu_mode)}</td><td>${esc(Z.gpu_name)}, ${esc(Z.model)}, p50</td><td class="num">${b.batch}</td><td class="num">–</td>
+            <td class="num">${fmt(b.step_ms_p50, 3)}</td><td class="num">${fmt(Math.round(b.tokens_per_s_total))}</td></tr>`).join("")}
+        </table></div>
+        <div class="sub" style="margin-top:8px">${t("lab.gpuvs.s23_note", {s: esc(Z.gpu_session), a: fmt(Z.ddr_min), b: fmt(Z.ddr_max), d: fmt(Z.ddr_distinct)})}</div></div>`;
+    }
   }
   const R = D.receipts || [];
   if (R.length) h += `<div class="card" style="grid-column:1/-1"><h3>${t("lab.gpuvs.r_title")}</h3>

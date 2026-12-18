@@ -874,6 +874,20 @@ class Collector:
             out["speed22"] = {**sp, "steps": steps}
         except (OSError, ValueError, KeyError):
             pass
+        # stage 23 (ADR-0033): stories42M on one card (session s8) against its own GPU session
+        try:
+            d8 = json.loads(_read(res / "gpu_vs_pulsar_s8.json"))
+            x = json.loads(_read(res / "f2_llm_s8.json"))
+            v, c = x["verdict"], x.get("control_model") or {}
+            out["speed23"] = {**d8["speed"], "gpu_name": d8["gpu"]["name"], "gpu_session": d8["gpu"]["session"],
+                              "config": x["session"]["config"], "afi": x["session"]["afi"],
+                              "token_runs": v["sram_token_runs"], "wrong": v["sram_wrong"],
+                              "distinct": v["sram_distinct_cycles"], "model_cycles": v["model_cycles"],
+                              "ddr_min": v["ddr_min"], "ddr_max": v["ddr_max"], "ddr_distinct": v["ddr_distinct_cycles"],
+                              "control": {"model": c.get("model"), "token_runs": c.get("token_runs"),
+                                          "wrong": c.get("wrong"), "cycles": c.get("cycles")}}
+        except (OSError, ValueError, KeyError):
+            pass
         return out
 
     def snapshot(self) -> dict:

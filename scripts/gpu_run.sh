@@ -205,7 +205,7 @@ case ${1:-status} in
     rsh "mkdir -p $REMOTE/benchmarks/results $REMOTE/build/gpu/hw"
     rsync -a --delete --exclude __pycache__ -e "ssh ${SSH_OPTS[*]}" "$ROOT/sw" "$ROOT/pyproject.toml" "$LOGIN@$H:$REMOTE/"
     rsync -a -e "ssh ${SSH_OPTS[*]}" "$ROOT/benchmarks/gpu_llm.py" "$LOGIN@$H:$REMOTE/benchmarks/"
-    rsync -a -e "ssh ${SSH_OPTS[*]}" "$ROOT/benchmarks/results/gpu_inputs.json" "$LOGIN@$H:$REMOTE/benchmarks/results/"
+    rsync -a -e "ssh ${SSH_OPTS[*]}" "$ROOT"/benchmarks/results/gpu_inputs*.json "$LOGIN@$H:$REMOTE/benchmarks/results/"
     rsh "set -e; cd $REMOTE
       $PY -c 'import torch; assert torch.cuda.is_available(); print(\"torch\", torch.__version__, torch.cuda.get_device_name(0))'
       $PY -m pip install -q --disable-pip-version-check bitsandbytes > ~/bnb.log 2>&1 || echo 'bitsandbytes did not install (int8 mode will be dropped)'
